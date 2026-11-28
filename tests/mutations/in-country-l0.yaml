@@ -1,0 +1,114 @@
+focused: [tests/test_osv_db.py, tests/test_tool_env.py]
+# An in-country review sends nothing of the target out of the country through its L0 tools (#469): osv-scanner runs
+# offline against the workspace's recorded OSV database (mara.tools.osv_db, scripts/osv_db.py) and zizmor offline,
+# the pipeline setting the runner in-country from the config's site. Each mutation lets a tool go online, takes a
+# database that should not stand, or drops a refusal or a check that keeps the database outside the target.
+mutations:
+  - name: an in-country osv-scanner runs online
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_an_in_country_review_runs_osv_scanner_offline_against_the_workspaces_database_and_a_global_one_online
+    old: "                if in_country:\n                    # neither"
+    new: "                if False:\n                    # neither"
+  - name: an in-country osv-scanner is not told where the database is
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_an_in_country_review_runs_osv_scanner_offline_against_the_workspaces_database_and_a_global_one_online
+    old: 'target, env=tool_env(**{osv_db.SCANNER_CACHE_ENV: str(cache)}))'
+    new: 'target, env=tool_env())'
+  - name: an in-country osv-scanner runs without a usable database
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_an_in_country_review_with_no_usable_osv_database_does_not_run_osv_scanner_and_says_how_to_fill_it
+    old: "                    if not db_ok:\n                        note = (f\"in-country"
+    new: "                    if False:\n                        note = (f\"in-country"
+  - name: the note of an osv-scanner not run names no way to fill the database
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_an_in_country_review_with_no_usable_osv_database_does_not_run_osv_scanner_and_says_how_to_fill_it
+    old: '"run scripts/osv_db.py download (or import a bundle)")'
+    new: '"fill the database")'
+  - name: an in-country zizmor runs online
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_an_in_country_review_runs_zizmor_offline_and_without_the_token_whatever_mara_zizmor_online_says
+    old: 'offline = in_country or _offline_zizmor()'
+    new: 'offline = _offline_zizmor()'
+  - name: setting MARA_ZIZMOR_ONLINE aside is not said
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_an_in_country_review_runs_zizmor_offline_and_without_the_token_whatever_mara_zizmor_online_says
+    old: '_log.warning("zizmor: MARA_ZIZMOR_ONLINE=1 set aside'
+    new: '_log.debug("zizmor: MARA_ZIZMOR_ONLINE=1 set aside'
+  - name: the pipeline runs the L0 tools as on a global site whatever the site
+    file: src/mara/pipeline.py
+    caught_by: tests/test_osv_db.py::test_the_pipeline_runs_the_l0_tools_in_country_on_a_site_other_than_global
+    old: 'in_country=cfg.site != "global")'
+    new: 'in_country=False)'
+  - name: a database whose SHA-256 differs from its record stands
+    file: src/mara/tools/osv_db.py
+    caught_by: tests/test_osv_db.py::test_status_refuses_a_database_that_no_longer_matches_its_record
+    old: '        elif sha256_file(db) != digest:'
+    new: '        elif False:'
+  - name: a database older than the bound stands
+    file: src/mara/tools/osv_db.py
+    caught_by: tests/test_osv_db.py::test_status_refuses_a_database_older_than_the_bound
+    old: '        elif hours > max_age:'
+    new: '        elif False:'
+  - name: a download that fails for one ecosystem still writes a record
+    file: scripts/osv_db.py
+    caught_by: tests/test_osv_db.py::test_a_download_that_fails_for_one_ecosystem_leaves_no_record
+    old: "the cache is left as it was\", file=sys.stderr)\n                return 1"
+    new: "the cache is left as it was\", file=sys.stderr)\n                continue"
+  - name: import takes a bundle with no digest given
+    file: scripts/osv_db.py
+    caught_by: tests/test_osv_db.py::test_export_and_import_carry_the_database_and_import_refuses_a_bundle_whose_digest_differs_or_is_not_given
+    old: '    if not a.bundle_sha256 and not a.trust_bundle:'
+    new: '    if False:'
+  - name: import takes a bundle whose digest differs
+    file: scripts/osv_db.py
+    caught_by: tests/test_osv_db.py::test_export_and_import_carry_the_database_and_import_refuses_a_bundle_whose_digest_differs_or_is_not_given
+    old: '    if a.bundle_sha256 and osv_db.sha256_file(bundle) != a.bundle_sha256.strip().lower():'
+    new: '    if False:'
+  - name: the OSV database may lie inside the target
+    file: src/mara/workspace.py
+    caught_by: tests/test_osv_db.py::test_the_osv_database_is_that_of_the_workspace_given_and_lies_outside_the_target
+    error: Failed
+    old: '"the OSV database": workspace.osv_cache, '
+    new: ''
+  - name: the environment's OSV database is not read
+    file: src/mara/workspace.py
+    caught_by: tests/test_osv_db.py::test_the_osv_database_is_that_of_the_workspace_given_and_lies_outside_the_target
+    old: '(base / osv).resolve() if osv else None)'
+    new: 'None)'
+  - name: a download from an address neither https nor file is fetched
+    file: scripts/osv_db.py
+    caught_by: tests/test_osv_db.py::test_a_download_from_an_address_neither_https_nor_file_is_refused_before_it_is_opened
+    old: '    if urllib.parse.urlsplit(url).scheme not in ("https", "file"):'
+    new: '    if False:'
+  - name: a database fetched in the future stands
+    file: src/mara/tools/osv_db.py
+    caught_by: tests/test_osv_db.py::test_status_refuses_a_database_fetched_in_the_future
+    old: '        if hours < -MAX_CLOCK_SKEW_HOURS:'
+    new: '        if False:'
+  - name: a relative MARA_OSV_CACHE_DIR is not below the root
+    file: src/mara/workspace.py
+    caught_by: tests/test_osv_db.py::test_the_osv_database_is_that_of_the_workspace_given_and_lies_outside_the_target
+    old: '(base / osv).resolve() if osv else None)'
+    new: 'Path(osv).resolve() if osv else None)'
+  - name: import takes a bundle whose database differs from its record
+    file: scripts/osv_db.py
+    caught_by: tests/test_osv_db.py::test_import_refuses_a_bundle_whose_database_differs_from_its_record_or_that_holds_another_file
+    old: "        if not ok:\n            print(\"ERROR: \" + \"; \".join(lines) + \"; refusing to import\""
+    new: "        if False:\n            print(\"ERROR: \" + \"; \".join(lines) + \"; refusing to import\""
+  - name: import takes a bundle that holds a file its record does not name
+    file: scripts/osv_db.py
+    caught_by: tests/test_osv_db.py::test_import_refuses_a_bundle_whose_database_differs_from_its_record_or_that_holds_another_file
+    old: '        if names != set(_members(record)):'
+    new: '        if not set(_members(record)) <= names:'
+  - name: a config that is no mapping is read as one
+    file: src/mara/tools/osv_db.py
+    caught_by: tests/test_osv_db.py::test_a_config_or_a_record_of_another_shape_is_read_as_none_and_never_stops_the_review
+    error: AttributeError
+    old: '    return loaded if isinstance(loaded, dict) else {}'
+    new: '    return loaded or {}'
+  - name: a freshness bound that is no number stops the review
+    file: src/mara/tools/osv_db.py
+    caught_by: tests/test_osv_db.py::test_a_config_or_a_record_of_another_shape_is_read_as_none_and_never_stops_the_review
+    error: ValueError
+    old: '    except (TypeError, ValueError):'
+    new: '    except TypeError:'

@@ -162,6 +162,17 @@ python scripts/trivy_db.py download
 python scripts/trivy_db.py status
 ```
 
+境內站點（設定 `site: prc`，政策 P9）的審查，osv-scanner 也只對離線資料庫比對，不連 `api.osv.dev`；資料庫同樣要先抓一次（`tools/osv-db.yaml` 列出的生態系），沒有網路的機器則用 `export` 與 `import` 搬過去：
+
+On an in-country site (`site: prc`, policy P9) osv-scanner too checks an offline database only, never `api.osv.dev`;
+fetch it once as well (the ecosystems `tools/osv-db.yaml` lists), and carry it to a machine without egress with `export`
+and `import`:
+
+```bash
+python scripts/osv_db.py download
+python scripts/osv_db.py status
+```
+
 安裝完成後 `pytest -q` 會多執行使用真實工具的測試：gitleaks（`test_gitleaks_ci.py`）、semgrep（`test_semgrep_ci.py`、`test_tool_target_config.py`），有 node 時另含 csp-evaluator（`test_tools_csp.py`，以及為本機網頁工作台頁面的 CSP 評分的 `test_web_static.py`）。CI 的 tests job 裝的就是這四個工具（`--only gitleaks semgrep semgrep-rules csp-evaluator`），所以這些測試在每個 PR 上都會執行。
 
 After that, `pytest -q` also runs the tests that use the real tools: gitleaks (`test_gitleaks_ci.py`), semgrep (`test_semgrep_ci.py`, `test_tool_target_config.py`) and, with node, csp-evaluator (`test_tools_csp.py`, and `test_web_static.py`, which grades the CSP of the local web workbench's page). The CI tests job installs exactly these four tools (`--only gitleaks semgrep semgrep-rules csp-evaluator`), so these tests run on every pull request.

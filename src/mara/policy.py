@@ -356,9 +356,11 @@ def p9_in_country(cfg: MaraConfig) -> PolicyResult:
     """An in-country pipeline (`site: prc`; report chapter 26, CN-1) sends neither source nor findings out of the
     country. Every model that is not a mock is self-hosted: `openai_compatible`, `on_prem`, on a private host, which no
     setting overrides (`allow_source_code_to_non_on_prem` is refused, where P5 takes it). Findings do not leave as
-    tickets on a hosted tracker, and a PSIRT hand-off goes to a private host. "Private" is what is checked, as P2 and
-    P5 check it (an RFC 1918 or loopback address, a .internal/.local/.lan name, a zone the config declares): it is not
-    a check of where the host stands, and a private name that resolves to a gateway outside the country passes. Nor
+    tickets on a hosted tracker, and a PSIRT hand-off goes to a private host; the review itself runs its L0 tools
+    in-country (mara.tools.runner.run_all: osv-scanner against an offline database, zizmor offline), which the pipeline
+    derives from `site` and no setting turns off, so it is not this policy's check. "Private" is what is checked, as P2
+    and P5 check it (an RFC 1918 or loopback address, a .internal/.local/.lan name, a zone the config declares): it is
+    not a check of where the host stands, and a private name that resolves to a gateway outside the country passes. Nor
     can the config say whose code a target is: a site that reviews in-country code with another config is not caught."""
     if cfg.site != "prc":
         return PolicyResult("P9", "in-country", True, f"site {cfg.site}: no in-country rule applies")

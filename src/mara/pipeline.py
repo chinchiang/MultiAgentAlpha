@@ -76,7 +76,8 @@ class Pipeline:
         self.workspace = Workspace.from_env(root=self.root)
         # a runner with run_all's signature (mara.tools.runner), for the main tool run and the live secret preflight; one
         # that is not given is run_all of this workspace
-        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=self.workspace)
+        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=self.workspace,
+                                                                                     in_country=cfg.site != "global")
         # the live view `mara serve` draws (mara.progress); a no-op unless `mara review --progress-file` is given
         self.progress = progress if progress is not None else Progress()
         self.out_dir = out_dir or self.root / "out"  # below the root, like `mara review --out`
@@ -156,7 +157,9 @@ class Pipeline:
             # of each then counts against the one budget, whoever makes it (mara.providers.budget)
             self.providers = {n: p if isinstance(p, Limited) else Limited(p, self.budget) for n, p in self.providers.items()}
         if self.cfg.site != "global":
-            self._say(f"L0: site {self.cfg.site}: an in-country review under policy P9, nothing of it is to leave the country")
+            self._say(f"L0: site {self.cfg.site}: an in-country review under policy P9, nothing of it is to leave the country: "
+                      "osv-scanner checks the offline OSV database (the packages the target lists, no transitive ones) "
+                      "and zizmor runs offline")
         target = Path(target).resolve()
         # before anything runs: the tools come from, and P8/the backlog were read from, the MARA
         # workspace; none of it may be supplied by the repository under review

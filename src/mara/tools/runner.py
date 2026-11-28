@@ -215,8 +215,11 @@ def has_actions_inputs(target: Path) -> bool:
     return False
 
 
-def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, workspace: Workspace) -> list[ToolRun]:
-    """Run the deterministic tools over `target`, from the tool directory of `workspace`."""
+def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, workspace: Workspace,
+            in_country: bool = False) -> list[ToolRun]:
+    """Run the deterministic tools over `target`, from the tool directory of `workspace`. `in_country` (a site other
+    than global, policy P9) runs osv-scanner against the workspace's offline OSV database (osv_db) and zizmor offline,
+    so that no tool sends anything of the target out of the country."""
     # tools run with cwd=target, so the report path must be absolute or it lands inside the target
     out_dir = out_dir.resolve()
     target = target.resolve()
@@ -279,14 +282,31 @@ def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, wo
                     target,
                 )
             elif tool == "osv-scanner":
-                cp = _run([exe, "scan", "source", "--config", str(neutral["osv-scanner"]), *OSV_TARGET_FLAGS, "--format", "sarif",
-                           "--output-file", str(sarif), "-r", "."], target)
+                scan = [exe, "scan", "source", "--config", str(neutral["osv-scanner"]), *OSV_TARGET_FLAGS]
+                if in_country:
+                    # neither the packages to api.osv.dev nor a manifest to api.deps.dev: the database scripts/osv_db.py
+                    # fetched, and only the packages the target lists (--offline resolves no transitive dependency)
+                    from . import osv_db
+
+                    cache = osv_db.cache_dir(workspace=workspace)
+                    db_ok, db_lines = osv_db.check(cache, osv_db.max_age_hours(workspace=workspace))
+                    if not db_ok:
+                        note = (f"in-country: no usable offline OSV database under {cache} ({'; '.join(db_lines)[:240]}); "
+                                "run scripts/osv_db.py download (or import a bundle)")
+                        runs.append(ToolRun(tool=tool, ran=False, note=note))
+                        continue
+                    cp = _run([*scan, *osv_db.OFFLINE_FLAGS, "--format", "sarif", "--output-file", str(sarif), "-r", "."],
+                              target, env=tool_env(**{osv_db.SCANNER_CACHE_ENV: str(cache)}))
+                else:
+                    cp = _run([*scan, "--format", "sarif", "--output-file", str(sarif), "-r", "."], target)
                 if cp.returncode not in (0, 1):
                     # 127 no packages, 128 general error (e.g. api.osv.dev unreachable): osv-scanner may still write an
                     # empty SARIF, which must not be read as "ran, nothing found"
                     sarif.unlink(missing_ok=True)
             elif tool == "zizmor":
-                offline = _offline_zizmor()
+                offline = in_country or _offline_zizmor()
+                if in_country and os.environ.get("MARA_ZIZMOR_ONLINE") == "1":
+                    _log.warning("zizmor: MARA_ZIZMOR_ONLINE=1 set aside, an in-country review runs zizmor offline (P9)")
                 # the token reaches zizmor only for the online audits it is needed for
                 cp = _run([exe, "--no-progress", "--format", "sarif", *ZIZMOR_TARGET_FLAGS] + (["--offline"] if offline else []) + ["."],
                           target, env=tool_env() if offline else tool_env("GH_TOKEN", "GITHUB_TOKEN"))

@@ -62,14 +62,14 @@ mutations:
   - name: the default tool runner is given the environment's workspace
     file: src/mara/pipeline.py
     caught_by: tests/test_pipeline_workspace.py::test_a_pipeline_runs_the_tools_installed_in_the_workspace_it_is_given_not_below_mara_home
-    old: "        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=self.workspace)"
-    new: "        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=Workspace.from_env())"
+    old: "        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=self.workspace,"
+    new: "        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=Workspace.from_env(),"
   - name: a tool runner that is given is called with the pipeline's workspace too
     file: src/mara/pipeline.py
     caught_by: tests/test_security_regressions.py::test_prerecorded_secret_scan_cannot_authorize_live_egress
     error: TypeError
-    old: "        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=self.workspace)"
-    new: "        self._run_tools = functools.partial(run_tools or run_all, workspace=self.workspace)"
+    old: "        self._run_tools = run_tools if run_tools is not None else functools.partial(run_all, workspace=self.workspace,"
+    new: "        self._run_tools = functools.partial(run_tools or run_all, workspace=self.workspace,"
   - name: the workspace of the pipeline is built on MARA_HOME, not on the root it is given
     file: src/mara/pipeline.py
     caught_by: tests/test_pipeline_workspace.py::test_a_pipeline_reads_its_evidence_from_the_workspace_it_is_given_not_mara_home

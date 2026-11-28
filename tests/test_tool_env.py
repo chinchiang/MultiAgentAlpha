@@ -391,11 +391,75 @@ def test_the_tool_runner_is_not_run_without_the_workspace_whose_tool_directory_i
     lambda: csp_eval.driver_path(),
     lambda: csp_eval.run_csp_eval(Path("."), Path("out.sarif")),
     lambda: __import__("mara.tools.trivy_db", fromlist=["cache_dir"]).cache_dir(),
+    lambda: __import__("mara.tools.osv_db", fromlist=["cache_dir"]).cache_dir(),
     lambda: __import__("mara.mlbom", fromlist=["cosign_sign_blob_cmd"]).cosign_sign_blob_cmd("bom.json", "bundle.json"),
 ], ids=["rules_dir", "installed_rule_paths", "default_configs", "driver_path", "run_csp_eval", "cache_dir",
-        "cosign_sign_blob_cmd"])
+        "osv cache_dir", "cosign_sign_blob_cmd"])
 def test_the_tool_readers_beside_the_runner_are_not_run_without_a_workspace_either(call):
     """The semgrep rules, the CSP driver, the trivy cache and the cosign binary lie below the workspace's tool directory
     or trivy cache, so a caller names it."""
     with pytest.raises(TypeError):
         call()
+
+
+def _osv_database(cache: Path) -> None:
+    """A recorded, fresh offline OSV database of one ecosystem in `cache`, as scripts/osv_db.py download leaves it."""
+    import datetime as dt
+
+    from mara.tools import osv_db
+
+    db = osv_db.zip_path(cache, "PyPI")
+    db.parent.mkdir(parents=True)
+    db.write_bytes(b"PK\x05\x06" + b"\0" * 18)  # an empty zip
+    record = {"url": "file:///nowhere/{ecosystem}/all.zip", "ecosystems": {"PyPI": osv_db.sha256_file(db)},
+              "downloaded_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
+    osv_db.record_path(cache).write_text(json.dumps(record), encoding="utf-8")
+
+
+def _argvs(monkeypatch) -> dict[str, list[str]]:
+    """Each tool's command line, by its name, as run_all calls the captured subprocess.run."""
+    argvs: dict[str, list[str]] = {}
+    run = runner.subprocess.run
+
+    def recording(cmd, *a, **kw):
+        argvs[Path(cmd[0]).name] = [str(c) for c in cmd]
+        return run(cmd, *a, **kw)
+
+    monkeypatch.setattr(runner.subprocess, "run", recording)
+    return argvs
+
+
+def test_an_in_country_review_runs_osv_scanner_offline_against_the_workspaces_database_and_a_global_one_online(every_tool, monkeypatch):
+    """Offline, osv-scanner sends neither the packages to api.osv.dev nor the manifests to api.deps.dev (#469)."""
+    from mara.tools import osv_db
+
+    target, out, calls, ws = every_tool
+    _osv_database(ws.osv_cache)
+    argvs = _argvs(monkeypatch)
+    [run] = runner.run_all(target, out, enabled=["osv-scanner"], workspace=ws, in_country=True)
+    assert run.ran, run.note
+    assert {"--offline", "--offline-vulnerabilities"} <= set(argvs["osv-scanner"])
+    assert dict(calls)["osv-scanner"].get(osv_db.SCANNER_CACHE_ENV) == str(ws.osv_cache.resolve())
+    _clean(dict(calls)["osv-scanner"])
+    calls.clear()
+    runner.run_all(target, out, enabled=["osv-scanner"], workspace=ws)
+    assert not {"--offline", "--offline-vulnerabilities"} & set(argvs["osv-scanner"])
+    assert osv_db.SCANNER_CACHE_ENV not in dict(calls)["osv-scanner"]
+
+
+def test_an_in_country_review_with_no_usable_osv_database_does_not_run_osv_scanner_and_says_how_to_fill_it(every_tool):
+    target, out, calls, ws = every_tool
+    [run] = runner.run_all(target, out, enabled=["osv-scanner"], workspace=ws, in_country=True)
+    assert not run.ran and not calls
+    assert "scripts/osv_db.py download" in run.note and str(ws.osv_cache.resolve()) in run.note
+
+
+def test_an_in_country_review_runs_zizmor_offline_and_without_the_token_whatever_mara_zizmor_online_says(every_tool, monkeypatch, caplog):
+    target, out, calls, ws = every_tool
+    monkeypatch.setenv("MARA_ZIZMOR_ONLINE", "1")
+    argvs = _argvs(monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="mara.tools"):
+        runner.run_all(target, out, enabled=["zizmor"], workspace=ws, in_country=True)
+    assert "--offline" in argvs["zizmor"]
+    _clean(dict(calls)["zizmor"])
+    assert "MARA_ZIZMOR_ONLINE" in caplog.text, "the review says it set the variable aside"
