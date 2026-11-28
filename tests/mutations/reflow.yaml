@@ -88,6 +88,16 @@ mutations:
   caught_by: tests/test_reflow.py::test_a_word_that_would_start_a_block_stays_on_the_line_of_the_word_before_it
   old: '|[>|<]|```|~~~|[-=*_]+$")'
   new: '|[>|<]|```|~~~")'
+- name: a heading's six hashes may start a line
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts_a_block_nor_is_one_of_its_own_and_a_second_run_changes_nothing
+  old: '|#{1,6})$|[>|<]'
+  new: '|#{1,5})$|[>|<]'
+- name: a list item numbered past 9 may start a line
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts_a_block_nor_is_one_of_its_own_and_a_second_run_changes_nothing
+  old: '(?:[-*+]|\d+[.)]|#{1,6})$|[>|<]'
+  new: '(?:[-*+]|\d[.)]|#{1,6})$|[>|<]'
 - name: a word ending in a backslash may end a line
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_a_word_ending_in_a_backslash_keeps_the_next_word_on_its_line_so_a_second_run_changes_nothing

@@ -4,7 +4,10 @@ reflow.reflow on text; those of the command line run main on a file in tmp_path.
 
 from __future__ import annotations
 
+import random
+import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -137,6 +140,65 @@ def test_a_run_of_spaces_between_two_words_on_one_line_is_kept():
 def test_a_paragraph_already_wrapped_greedily_at_the_width_is_unchanged():
     text = "one two three\nfour five six\nseven\n"
     assert reflow.reflow(text, "five", 15).text == text
+
+
+# How Markdown reads the start of a line, written apart from reflow's patterns, which hold more words to the one
+# before them (any word of `-`, `=`, `*` and `_` alone): a list item, a heading, a block quote, a table row, an HTML
+# line, a fence, a thematic break (three or more of `-`, `*` or `_`) or a setext underline
+MARKDOWN_BLOCK = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?: |$)|#{1,6}(?: |$)|[>|<]|```|~~~"
+                            r"|- *- *-[- ]*$|\* *\* *\*[* ]*$|_ *_ *_[_ ]*$|=+ *$|-+ *$")
+# words of every kind the module's docstring names: plain, block-starting (`######` and `10.` among them), a fence's
+# marks, `-`, `=`, `*`, `_` alone, a backslash at the end, East Asian, a code span, two words parted by two spaces
+GENERATED_WORDS = ["a", "bb", "ccc", "-", "*", "+", "1.", "10.", "2)", "#", "######", "###x", ">", ">=3", "|", "|a|",
+                   "<b>", "```", "~~~x", "---", "===", "_", "**", "__", "***", "x\\", "中", "文字", "`c`", "q  r"]
+GENERATED_MARKERS = ["", "   ", "- ", "10. ", "  - "]  # the paragraph's first line: plain, indented, a list item's
+
+
+def _east_asian(char: str) -> bool:
+    return unicodedata.east_asian_width(char) in ("W", "F")
+
+
+def _generated_paragraph(rng: random.Random) -> tuple[str, int]:
+    """A paragraph of 1 to 13 words, "zq" among them, broken into ragged lines at its marker's hanging indent, and the
+    indent. A line breaks only where reflow neither refuses nor ends the paragraph: not before a word Markdown would
+    read as a block, nor after a backslash, nor between two East Asian words, nor before the first line holds a word
+    of its own."""
+    marker = rng.choice(GENERATED_MARKERS)
+    words = [rng.choice(GENERATED_WORDS) for _ in range(rng.randint(0, 12))]
+    words.insert(rng.randint(0, len(words)), "zq")
+    if not marker.strip():
+        words.insert(0, "a")  # a line of no marker opens no block: the paragraph's own first word is plain
+    indent = len(marker)
+    lines = [marker + words[0]]
+    for before, word in zip(words, words[1:], strict=False):
+        free = not (MARKDOWN_BLOCK.match(word) or before.endswith("\\") or (_east_asian(before[-1]) and _east_asian(word[0])))
+        if free and len(lines) == 1:  # nor before the first line holds a word of its own: `  - ---` is a thematic break
+            free = any(not MARKDOWN_BLOCK.match(w) and not re.fullmatch(r"[-=*_]+", w) for w in lines[0][indent:].split())
+        if free and rng.random() < 0.3:
+            lines.append(" " * indent + word)
+        else:
+            lines[-1] += " " + word
+    while blocks := [n for n in range(1, len(lines)) if MARKDOWN_BLOCK.match(lines[n][indent:])]:
+        lines[blocks[0] - 1] += " " + lines.pop(blocks[0])[indent:]  # a whole line Markdown reads as a block (`** *`)
+    return "\n".join(lines) + "\n", indent
+
+
+def test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts_a_block_nor_is_one_of_its_own_and_a_second_run_changes_nothing():
+    """The properties the module's docstring states for every paragraph, on 3,000 ragged paragraphs drawn from a fixed
+    seed, none of which reflow refuses: its words and their order kept, no line but the first starting a block as
+    Markdown reads one, the first line no block of its own (a lone marker, a thematic break, a setext underline), and
+    a second run at the same width unchanged. That every call ends is shown by the test ending."""
+    rng = random.Random(465)
+    for _ in range(3000):
+        text, indent = _generated_paragraph(rng)
+        width = rng.randint(1, 25)
+        out = reflow.reflow(text, "zq", width).text
+        failure = f"{text!r} at width {width}: {out!r}"
+        assert out.split() == text.split(), failure
+        first, *rest = out.rstrip("\n").split("\n")
+        assert not any(MARKDOWN_BLOCK.match(line[indent:]) for line in rest), failure
+        assert not rest or not re.fullmatch(r"(?:[-*+]|\d{1,9}[.)]|#{1,6}|[-=*_ ]+)", first[indent:]), failure
+        assert reflow.reflow(out, "zq", width).text == out, failure
 
 
 REFUSED = [

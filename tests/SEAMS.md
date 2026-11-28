@@ -312,7 +312,11 @@ function, and `test_everything_main_prints_is_flushed_when_it_returns`); `capsys
 `text` of the Reflowed it returns with the text it expects, character for character, and the words of its Refused, word
 for word; it relies on reflow taking the text, the phrase and the width, and raising Refused for what it refuses. The
 tests of the command line run `reflow.main` on a file in `tmp_path`, given its command line as a list, and read stdout
-and stderr with `capsys`, word for word.
+and stderr with `capsys`, word for word. The test of generated paragraphs draws them from the standard library's random
+with a fixed seed, over words the test lists, broken into lines only where reflow neither refuses nor ends the
+paragraph, and checks them with a pattern of its own for how Markdown reads a line's start, not reflow's; it relies on
+reflow refusing none of them, and on its output being the whole text, so a second run on it finds the phrase on one line
+again.
 
 ## The two change checks (`scripts/line_width.py`, `scripts/control_chars.py`)
 

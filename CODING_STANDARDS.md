@@ -18,6 +18,17 @@ skips; in which order it decides. A docstring moved with its code moves verbatim
 rewritten whole. History belongs in the commit message and the pull request; a known gap that a test pins is named by
 pointing at the follow-up.
 
+## A property for every input is tested on generated inputs
+
+A docstring that states a property for every input (that a function ends, keeps its input's parts, or returns what a
+second run leaves unchanged) has a test of it on inputs generated from a fixed seed, beside the tests of examples: the
+examples hold the cases someone thought of, and a property for every input fails on the ones nobody did
+(`tests/test_reflow.py`'s test of generated paragraphs caught, of `scripts/reflow.py`, two mutations every example
+missed). The inputs are drawn over every kind of input the property is stated for, a few thousand of them, the test
+taking at most about a second; it checks the property by means of its own, not by the code's own patterns, and its
+failure names the input. That a function ends is shown by the test ending. A docstring already written is held to it
+when its code next changes, as the review reads that change.
+
 ## An input's shape is checked when catching cannot tell its failures apart
 
 Code that reads an input it does not write (a file a tool writes, a provider's reply, a record read back) finds out in
