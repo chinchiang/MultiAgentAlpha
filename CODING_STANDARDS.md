@@ -44,12 +44,13 @@ readers. The places that already catch are left as they are; the call is made on
 ## One concept, one wording
 
 A concept the glossary names is written with the glossary's word everywhere: code, docstrings, comments, tests, docs
-and the other glossary entries. A change that adds or renames a term rewords the old phrasing in the files it touches,
-and the `_Avoid_` lists name the words to look for. Persisted and public identifiers (audit counter names, incomplete
-reason codes, report and workbench keys) keep their names; the pull request says which ones now differ from the
-glossary. A document that mentions a rule another document states points at that document, and does not restate the
-rule: two statements of one rule drift apart when it changes (`GLOSSARY.md`'s **Marked catch** is the one statement of
-what marks a catch). A review reports a restatement it finds.
+and the other glossary entries. A Chinese text a change writes or rewrites names it by the entry's `_中文_:`, and a
+concept whose entry has none is given one in `GLOSSARY.md` first. A change that adds or renames a term rewords the old
+phrasing in the files it touches, and the `_Avoid_` lists name the words to look for. Persisted and public identifiers
+(audit counter names, incomplete reason codes, report and workbench keys) keep their names; the pull request says
+which ones now differ from the glossary. A document that mentions a rule another document states points at that
+document, and does not restate the rule: two statements of one rule drift apart when it changes (`GLOSSARY.md`'s
+**Marked catch** is the one statement of what marks a catch). A review reports a restatement it finds.
 
 ## An ADR is amended, never rewritten
 
