@@ -62,8 +62,9 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 
 - What arrives: any L5 human reason — judge majority `needs_human`, the per-finding agreement proxy
   (`agreement_proxy`) below the threshold, too few independent judges, position inconsistency, a
-  skeptic refutation the jury overrode, tier C at High or above — and, while policy P8 is locked,
-  every rejected non-D finding. The ticket carries everything the judges were not allowed to see: finder families,
+  skeptic refutation the jury overrode, tier C at High or above — and, while policy P8 is locked, as it
+  stays on the shipped panel (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29), every rejected or
+  dropped finding, for its rejection review. The ticket carries everything the judges were not allowed to see: finder families,
   the skeptic's verdict and named control, the red team's preconditions, every judge vote in both
   passes. Report section 15.1; `docs/human-queue.md`.
 - How to decide: open the file at the quoted line; check whether the control the skeptic named
@@ -80,8 +81,9 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 - Policies P1–P9 (`mara check-config`): covered models, DeepSeek on-prem only, panel size, gate
   bounds, data residency, PSIRT scope, ML-BOM. `docs/…` and report chapter 25.
 - Calibration (`scripts/calibrate.py`, report section 15.3): quarterly and after any model upgrade;
-  inputs are seeded samples and human decisions; outputs are weights and family agreement. Until
-  the Alternative Annotator Test passes, sample every automated rejection.
+  inputs are seeded samples and human decisions; outputs are weights and family agreement. The
+  Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked
+  (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29) and the queue of section 4 holds what it sends.
 - PSIRT hand-off (`docs/psirt-integration.md`): tier A Critical on a shipped product starts the
   EU CRA Article 14 clocks from the review; exploitation status remains the PSIRT's call.
 - Supply chain of the pipeline itself: pinned, verified L0 tools (`docs/tools-provenance.md`),

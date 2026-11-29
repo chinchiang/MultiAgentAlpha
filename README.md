@@ -499,7 +499,7 @@ refuses to load a violating file, so the pipeline cannot run outside policy:
 | P5 data-residency | every non-mock model is `on_prem` or `vendor_api_zdr`, or `vendor_api_retained` with its own `retention_approval_ref`, unless `allow_source_code_to_non_on_prem` is set; `on_prem` must match the endpoint (an OpenAI-compatible server on a private host, not a vendor API or a public URL); an OpenAI-compatible model may claim `vendor_api_zdr`/`vendor_api_retained` only for a host listed in `vendor_api_hosts` |
 | P6 psirt-scope | when the PSIRT hand-off is enabled: HTTPS webhook, product set, token from the environment, trigger tiers within A/B and severities within Critical/High |
 | P7 ml-bom | when `ml_bom.required`: every self-hosted model has a complete CycloneDX ML-BOM component (safetensors hashes, licence, source, signature method), signed when `require_signature` (P7 checks offline that the bundle's digest is the BOM's; each review verifies the signature with the locked cosign, `ml_bom_signature_unverified` otherwise) |
-| P8 unsupervised-reject | `gate.unsupervised_reject_allowed` may be `true` only while `calib/latest.json` records a passing Alternative Annotator Test (current method: chance-corrected agreement and a bounded miss rate on the rejections themselves, see Calibration) on a live calibration within 90 days; while `false` every rejected non-D finding goes to the human queue |
+| P8 unsupervised-reject | `gate.unsupervised_reject_allowed` may be `true` only while `calib/latest.json` records a passing Alternative Annotator Test (current method: chance-corrected agreement and a bounded miss rate on the rejections themselves, see Calibration) on a live calibration within 90 days; while `false` every rejected or dropped finding goes to the human queue for its rejection review |
 | P9 in-country | when `site: prc` (an in-country pipeline, CN-1): every non-mock model is `openai_compatible`, `on_prem` and on a private host, `allow_source_code_to_non_on_prem` is not set (P5 takes it; P9 does not), `human_queue.ticketing` is `none`, and an enabled PSIRT hand-off goes to a private host. "Private" is checked as P2 and P5 check it, not where the host stands, and it cannot tell whose code a target is: the site runs with an in-country config (`config/examples/prc-site.yaml`) whose endpoints are in the country |
 
 `config/examples/violating.yaml` breaks the first five and is what the tests run against. Every
@@ -733,8 +733,8 @@ once the policy is approved, live swap drills are recorded and the rollout has s
 (`docs/governance-templates.md`); G-8 once the quarterly red-team evaluation has run on a host with the
 endpoints (`docs/model-eval-runbook.md`). G-9 passes since the first live calibration (2026-10-08,
 `docs/calibration-2026-10-08.md`: Claude Opus 5.5 on Bedrock, Gemini 3.8 Flash and GLM on the five labelled
-samples, 51 labels; its Alternative Annotator Test has no human decisions to compare yet, so P8 keeps every
-rejected non-D finding in the human queue). G-10, G-11 and G-13 read their evidence (the baseline
+samples, 51 labels; its Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked:
+`docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-10, G-11 and G-13 read their evidence (the baseline
 report, the backlog and decision records, the Sync record, the training register) from the MARA workspace: on the
 shadow phase's host the Weekly governance check (`scripts/governance_weekly.py`, `docs/pilot-runbook.md` section 6)
 judges them, and this repository's tracking issue keeps showing them failing. Nothing is
@@ -848,7 +848,8 @@ governance check G-13 fails naming the three roles. See `docs/ai-literacy-traini
 Findings the pipeline will not decide on its own (any L5 `human_reasons`: a judge majority of
 `needs_human`, the per-finding `agreement_proxy` below `gate.human_threshold_alpha`, too few independent
 judges, invalid or incomplete judge passes or CVSS vector, position inconsistency, a skeptic refutation
-the jury overrode, tier C at High or above; and, while policy P8 is locked, every rejected non-D finding)
+the jury overrode, tier C at High or above; and, while policy P8 is locked, as it stays on the shipped panel
+(`docs/adr/0005-jury-outcome.md`, amended 2026-11-29), every rejected or dropped finding, for its rejection review)
 become `HumanQueueItem`s in
 `out/human_queue.md/json` with the full un-blinded context: finder families, the skeptic's verdict,
 the red team's call and every judge vote from both passes. `scripts/human_queue_issues.py` opens one

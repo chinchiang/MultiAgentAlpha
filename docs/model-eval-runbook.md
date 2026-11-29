@@ -155,7 +155,8 @@ egress for any other secret.
 
 The report's section 7 states that the Alternative Annotator Test the report requires cannot be
 computed until each item has at least two independent human annotations; until then every
-automated rejection is to be sampled by a person.
+automated rejection is to be sampled by a person. What holds on the shipped panel is policy P8 as `README.md`'s
+table of policies states it, and `docs/adr/0005-jury-outcome.md`, amended 2026-11-29.
 
 The mock loop remains reproducible locally without endpoints:
 
@@ -169,9 +170,9 @@ python3 scripts/calibration_run.py --mode mock --date <date> --report /tmp/calib
   on Bedrock, Gemini 3.8 Flash, GLM on the internal gateway), five samples and 51 labels, about four hours:
   `docs/calibration-2026-10-08.md`, `calib/history.json`, `calib/latest.json`. Precision / recall / F1 were
   anthropic 0.45 / 0.82 / 0.58, gemini 0.58 / 0.55 / 0.57 and glm 0.41 / 0.80 / 0.54; the suggested weights
-  were not written into `config/mara.yaml`. Its Alternative Annotator Test did not pass because there are no
-  human decisions to compare yet (no trained adjudicator, G-13), so P8 keeps every rejected non-D finding in
-  the human queue. Run section 3 again within 90 days and after any model upgrade.
+  were not written into `config/mara.yaml`. Its Alternative Annotator Test did not pass, and on the shipped panel
+  it cannot, human decisions or none, so P8 stays locked (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29).
+  Run section 3 again within 90 days and after any model upgrade, for calibration's other outputs.
 - **G-8 is still red, but the garak half is wired and runs.** On 2026-11-11 `scripts/model_eval.py run --tool garak`
   ran against all three families with garak 0.17.1, using a copy of the config whose `garak_probes` was only
   `test.Test` (8 prompts, 5 generations each, 40 attempts per family, no source code sent): Claude Opus 5.5 on Bedrock,
