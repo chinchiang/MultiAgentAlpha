@@ -130,6 +130,7 @@ _Avoid_: valid decision (ambiguous between well-formed and usable)
 
 **Jury**:
 The judges of a review as their votes are counted: one judge family each, the weight each family's vote carries, the discount on a vote from a family among the finding's finders, and how many families independent of its finders a finding needs for a quorum.
+_中文_: 評審團
 _Avoid_: panel (see Panel: every model the config names, reviewers included), judges (the judges are the models; the jury is how their votes count)
 
 **Finder corroboration**:
@@ -138,7 +139,8 @@ _Avoid_: finder vote (the finders do not vote on it), tool corroboration (a tool
 
 **Panel**:
 The models a config names, each with the role it plays in a review (context builder, reviewer, skeptic, red team, judge). The workbench shows it three ways: a run's record holds the panel of its config at launch, the environment page lists the panel of each config, and, for a report without a run record, the models the report's provider manifest lists, each under the roles the report's audit counted its family calling for, since the report holds no roles. Of a model's endpoint the workbench shows the host and nothing else.
-_Avoid_: jury (the jury is how the judges' votes count), team, roster
+_中文_: 面板
+_Avoid_: jury (the jury is how the judges' votes count), team, roster, 審查小組, 評審團 (the jury's)
 
 **Jury signals**:
 What the pipeline measures about one finding before it concludes anything: its evidence tier, weighted score and CVSS severity, whether its provenance is verified, whether the skeptic refuted it or left it unchallenged, whether enough independent judges voted, whether every judge family gave both passes, and their agreement and position consistency. They come from the finding's ballots, its finders, the tool evidence and the jury; the jury outcome is decided from them alone.
@@ -150,11 +152,13 @@ _Avoid_: consensus (the weighted score is one input to it), verdict
 
 **Rejected finding**:
 A finding with enough evidence to stand (any tier but D) that the jury did not accept: the pipeline's own rejection, the kind the Alternative Annotator Test checks.
-_Avoid_: dropped finding, false positive (that is a human ruling)
+_中文_: 不採納
+_Avoid_: dropped finding, false positive (that is a human ruling), 否決
 
 **Dropped finding**:
 A finding at evidence tier D that the pipeline put out without a human reason: too little support, or refuted by the skeptic and not carried by the jury. It is out on the evidence, not on the jury's vote. Until policy P8 allows otherwise it still gets a rejection review.
-_Avoid_: rejected finding
+_中文_: 剔除
+_Avoid_: rejected finding, 被捨棄
 
 **Human queue**:
 The findings of one review a human must look at: every finding needing a human and every finding in rejection review, unless a usable decision already resolved it; each under its queue key, with its human reasons.
@@ -166,7 +170,8 @@ _Avoid_: incomplete reason (that is the review's, not the finding's), why
 
 **Rejection review**:
 The human look at every rejected finding and every dropped finding that policy P8 requires until the Alternative Annotator Test passes. The finding enters the human queue, its jury outcome stays as the jury concluded it, and the review is not incomplete because of it.
-_Avoid_: needing a human (that outcome is undecided; a rejection under review is decided)
+_中文_: 不採納覆核
+_Avoid_: needing a human (that outcome is undecided; a rejection under review is decided), 否決檢視
 
 **Queue tightening**:
 What the human queue does while its ticket backlog is over the limit: the agreement a finding needs to avoid a human rises, and tier C findings are left to the jury unless the config keeps them queued. Fewer findings reach a human, and those tier C ones block the gate instead. It never loosens on its own.
