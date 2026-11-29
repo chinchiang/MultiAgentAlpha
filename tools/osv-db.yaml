@@ -1,0 +1,6 @@
+# The offline OSV vulnerability database an in-country review's osv-scanner checks against (#469; mara.tools.osv_db):
+# one all.zip per ecosystem from OSV's public bucket, fetched by `scripts/osv_db.py download` and carried to a runner
+# without egress by its export and import. A target that uses an ecosystem not listed here leaves osv-scanner not run.
+url: https://osv-vulnerabilities.storage.googleapis.com/{ecosystem}/all.zip
+ecosystems: [PyPI, npm, Go, Maven, crates.io, RubyGems, NuGet]
+max_age_hours: 168  # older than this, the database no longer stands for a review's dependency coverage

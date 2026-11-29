@@ -29,7 +29,7 @@ def test_a_workspace_given_a_tool_directory_derives_the_trivy_cache_below_it_and
 
 
 def _environment(monkeypatch, **variables):
-    for name in ("MARA_HOME", "MARA_TOOLS_DIR", "MARA_TRIVY_CACHE_DIR"):
+    for name in ("MARA_HOME", "MARA_TOOLS_DIR", "MARA_TRIVY_CACHE_DIR", "MARA_OSV_CACHE_DIR"):
         monkeypatch.delenv(name, raising=False)
     for name, value in variables.items():
         monkeypatch.setenv(name, str(value))

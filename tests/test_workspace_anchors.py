@@ -163,7 +163,8 @@ def _outside_environment(monkeypatch, tmp_path):
     return env
 
 
-@pytest.mark.parametrize("anchor, match", [("root", "MARA workspace"), ("tools_dir", "tool directory"), ("trivy_cache", "trivy")])
+@pytest.mark.parametrize("anchor, match", [("root", "MARA workspace"), ("tools_dir", "tool directory"), ("trivy_cache", "trivy"),
+                                           ("osv_cache", "OSV database")])
 def test_check_outside_refuses_a_target_that_holds_an_anchor_of_the_workspace_it_is_given(tmp_path, monkeypatch, anchor, match):
     """Each anchor is the given workspace's own, never the environment's, which here lies outside the target."""
     from mara import workspace
@@ -173,9 +174,9 @@ def test_check_outside_refuses_a_target_that_holds_an_anchor_of_the_workspace_it
     target = tmp_path / "target"
     target.mkdir()
     safe = tmp_path / "safe"
-    anchors = {"root": safe / "root", "tools_dir": safe / "tools", "trivy_cache": safe / "cache"}
+    anchors = {"root": safe / "root", "tools_dir": safe / "tools", "trivy_cache": safe / "cache", "osv_cache": safe / "osv"}
     anchors[anchor] = target / anchor
-    ws = Workspace(anchors["root"], anchors["tools_dir"], anchors["trivy_cache"])
+    ws = Workspace(anchors["root"], anchors["tools_dir"], anchors["trivy_cache"], anchors["osv_cache"])
     with pytest.raises(workspace.WorkspaceInsideTarget, match=match):
         workspace.check_outside(target, workspace=ws)
 

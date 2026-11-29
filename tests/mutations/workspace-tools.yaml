@@ -18,8 +18,8 @@ mutations:
 - name: from_env ignores MARA_TRIVY_CACHE_DIR
   file: src/mara/workspace.py
   caught_by: tests/test_workspace.py::test_a_workspace_from_the_environment_takes_its_tool_directory_and_trivy_cache_from_the_variables
-  old: '        cache = os.environ.get("MARA_TRIVY_CACHE_DIR")'
-  new: '        cache = None'
+  old: '        cache, osv = os.environ.get("MARA_TRIVY_CACHE_DIR"),'
+  new: '        cache, osv = None,'
 - name: from_env ignores the root it is given
   file: src/mara/workspace.py
   caught_by: tests/test_workspace.py::test_a_workspace_from_the_environment_at_a_given_root_ignores_MARA_HOME_and_keeps_the_other_variables
@@ -45,8 +45,8 @@ mutations:
   file: src/mara/workspace.py
   caught_by: 'tests/test_workspace_anchors.py::test_check_outside_refuses_a_target_that_holds_an_anchor_of_the_workspace_it_is_given[trivy_cache-trivy]'
   error: Failed
-  old: '"the trivy database": workspace.trivy_cache, **(extra or {})}'
-  new: '"the trivy database": Workspace.from_env().trivy_cache, **(extra or {})}'
+  old: '"the trivy database": workspace.trivy_cache, "the OSV database"'
+  new: '"the trivy database": Workspace.from_env().trivy_cache, "the OSV database"'
 - name: tools_dir ignores the workspace it is given
   file: src/mara/tools/runner.py
   caught_by: tests/test_tool_env.py::test_no_tool_subprocess_sees_the_reviews_secrets

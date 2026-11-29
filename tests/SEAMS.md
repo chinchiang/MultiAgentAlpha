@@ -180,14 +180,15 @@ code that writes it, so it changes with that code:
 
 ## The MARA workspace (`src/mara/workspace.py`)
 
-- `Workspace(root, tools_dir=None, trivy_cache=None)`: the tool directory is `<root>/.mara-tools` and the trivy cache
-  `<tool directory>/trivy-cache` when not given, and building one reads no environment variable, whatever MARA_HOME,
-  MARA_TOOLS_DIR and MARA_TRIVY_CACHE_DIR say. `Workspace.from_env(root=None)` reads them (a reader given no workspace
-  still does too): the root is `root`, else MARA_HOME, else the working directory; MARA_TOOLS_DIR and
-  MARA_TRIVY_CACHE_DIR win over what the root derives, and a relative one of either is below the root, wherever the
-  process runs (a relative cache was below the working directory until v0.13.73). A test starts by removing the three from
-  the environment, and for a relative cache puts the working directory somewhere else than the root.
-  `test_workspace.py`, `test_trivy_db.py::test_the_trivy_cache_the_environment_names_follows_one_rule_wherever_the_process_runs`.
+- `Workspace(root, tools_dir=None, trivy_cache=None, osv_cache=None)`: the tool directory is `<root>/.mara-tools`, the
+  trivy cache `<tool directory>/trivy-cache` and the offline OSV database `<tool directory>/osv-cache` when not given,
+  and building one reads no environment variable, whatever MARA_HOME, MARA_TOOLS_DIR, MARA_TRIVY_CACHE_DIR and
+  MARA_OSV_CACHE_DIR say. `Workspace.from_env(root=None)` reads them (a reader given no workspace still does too): the
+  root is `root`, else MARA_HOME, else the working directory; MARA_TOOLS_DIR, MARA_TRIVY_CACHE_DIR and
+  MARA_OSV_CACHE_DIR win over what the root derives, and a relative one of each is below the root, wherever the process
+  runs (a relative cache was below the working directory until v0.13.73). A test starts by removing the four from the
+  environment, and for a relative cache puts the working directory somewhere else than the root. `test_workspace.py`,
+  `test_trivy_db.py::test_the_trivy_cache_the_environment_names_follows_one_rule_wherever_the_process_runs`.
 - `scripts/trivy_db.py` finds the repository from its own path, not the working directory, so the two helpers that run
   it, `_setup` (`test_trivy_ci.py`) and `_run` (`test_trivy_db.py`), run it in the test's `tmp_path` (`_run`: the
   parent of the `tools` it is given, which each test makes directly below `tmp_path`). A mutant whose trivy cache is
@@ -212,20 +213,29 @@ code that writes it, so it changes with that code:
   Evidence record below the `tmp_path` it lists and sets MARA_HOME elsewhere. `mara check-config` passes the workspace it
   read from the environment once, which is the environment's. `test_policy.py::test_a_config_file_is_checked_against_the_workspace_it_is_given_not_the_environment`,
   `test_panel.py::test_the_environment_page_lists_policies_as_the_workspace_it_is_given_holds_evidence_for_them`.
-- `mara.workspace.check_outside(target, extra, workspace=...)` judges the root, the tool directory and the trivy cache of
-  the `Workspace` it is given, so a test puts them inside or outside `target` through that workspace and sets the
-  environment's elsewhere; the workspace is required, and so is the `base` of `mara.workspace.resolve(path, base)`, the root
-  a relative path lies below. `test_workspace_anchors.py`, `test_workspace.py`.
+- `mara.workspace.check_outside(target, extra, workspace=...)` judges the root, the tool directory, the trivy cache and
+  the OSV database of the `Workspace` it is given, so a test puts them inside or outside `target` through that workspace
+  and sets the environment's elsewhere; the workspace is required, and so is the `base` of `mara.workspace.resolve(path,
+  base)`, the root a relative path lies below. `test_workspace_anchors.py`, `test_workspace.py`.
 - The tool runner reads the tool directory of a workspace passed as the required keyword `workspace=`, and a call that
   leaves it out raises TypeError (`test_tool_env.py`): `mara.tools.runner.tools_dir`, `tool_path`,
   `installed_manifest_entry`, `installed_version` and `run_all`; `mara.tools.trivy_db.cache_dir`,
-  `mara.tools.csp_eval.driver_path` and `run_csp_eval`, `mara.tools.semgrep_rules.rules_dir`,
-  `installed_rule_paths` and `default_configs`, `mara.web.env.trivy`; `mara.mlbom.cosign_verify_blob_cmd` and
-  `cosign_sign_blob_cmd` take the tool directory itself. A test that sets MARA_TOOLS_DIR to drive the entry passes
-  `Workspace.from_env()`; one that calls the reader directly passes `Workspace(root, tools_dir=...)`. A test that replaces
-  `runner.tool_path` or `semgrep_rules.installed_rule_paths` with a fake gives it a `workspace` parameter too, since `run_all`
-  calls them with the keyword (the `every_tool` fixture of `test_tool_env.py`); so does a fake of `tool_path` or
-  `installed_version` in `scripts/osv_ci.py` (`test_security_regressions.py`). `test_tool_env.py`, `test_trivy_db.py`.
+  `mara.tools.osv_db.cache_dir`, `mara.tools.csp_eval.driver_path` and `run_csp_eval`,
+  `mara.tools.semgrep_rules.rules_dir`, `installed_rule_paths` and `default_configs`, `mara.web.env.trivy`;
+  `mara.mlbom.cosign_verify_blob_cmd` and `cosign_sign_blob_cmd` take the tool directory itself. A test that sets
+  MARA_TOOLS_DIR to drive the entry passes `Workspace.from_env()`; one that calls the reader directly passes
+  `Workspace(root, tools_dir=...)`. A test that replaces `runner.tool_path` or `semgrep_rules.installed_rule_paths` with
+  a fake gives it a `workspace` parameter too, since `run_all` calls them with the keyword (the `every_tool` fixture of
+  `test_tool_env.py`); so does a fake of `tool_path` or `installed_version` in `scripts/osv_ci.py`
+  (`test_security_regressions.py`). `test_tool_env.py`, `test_trivy_db.py`.
+- An in-country review's L0 (#469): `run_all` takes `in_country=` as a keyword; the `Pipeline` sets it from the config's
+  `site` when it builds its default tool runner, so the test of that replaces `mara.pipeline.run_all`, where the
+  pipeline looks it up, before it builds one, with a fake that takes `in_country`, and gives the mock config another
+  `site` by `model_copy`. The tests of the runner's offline osv-scanner and zizmor wrap the `every_tool` fixture's
+  captured subprocess.run to read each tool's command line, and write a recorded database below the workspace's
+  `osv_cache` as `scripts/osv_db.py download` leaves it (`mara.tools.osv_db.zip_path`, `record_path`). `test_osv_db.py`
+  imports `scripts/osv_db.py` as a module (`osv_db_script`) and calls its `main` with `--cache-dir` in `tmp_path`, its
+  downloads from `file://` addresses in `tmp_path`, never the network. `test_tool_env.py`, `test_osv_db.py`.
 - The environment page lists the tools and the trivy database of the workspace it lists: `mara.web.env.tools(root)`
   and `mara.web.env.environment` take the tool directory MARA_TOOLS_DIR names, else the one below that workspace, so a
   test installs a tool below the workspace it lists and unsets MARA_TOOLS_DIR; `mara.web.env.trivy(cache, workspace=...)`
@@ -235,18 +245,19 @@ code that writes it, so it changes with that code:
   (`test_invocation_admit.py::test_an_admitted_invocation_remembers_the_root_it_was_admitted_against`); `cli._review`
   hands it to `Pipeline(root=...)`, which a test reads through the `cli.Pipeline.__init__` seam (above,
   `test_security_regressions.py::test_the_command_line_hands_the_pipeline_the_root_it_admitted_the_invocation_against`).
-- Who reads the environment. `review`, `export-summary`, `check-config` and `serve` of `mara.cli` each read it once, with
-  `Workspace.from_env()`, and hand that value down (`review` through `admit` and `AdmittedInvocation.root`). Four
-  places are given a root and take from the environment only what a root does not say, the tool directory and the trivy
-  cache MARA_TOOLS_DIR and MARA_TRIVY_CACHE_DIR name, with `Workspace.from_env(root=...)`: `Pipeline` (the root it was
-  given, else the environment's root, for its default tool runner), `mara.web.env` (`tools`, `trivy`, `environment`),
-  `mara.invocation.check_paths` and `mara.web.procs.child_env` (which writes the three anchors, absolute, into the
-  environment of a child). A test of any of them installs a tool or a cache below the workspace it passes and unsets
-  MARA_TOOLS_DIR and MARA_TRIVY_CACHE_DIR (`tests/conftest.py` sets the first for every test). Every other reader of
-  `src/` takes the workspace or root with no default. Four readers that have none to take read the environment's root
-  with `mara.workspace.root()`: `Pipeline` (given none), the trusted CA bundle of `mara.providers.openai_compatible` and of
-  `mara.model_eval` (both through `mara.workspace.resolve_user_path`), and `trivy_db.max_age_hours`; the scripts are the
-  next bullet.
+- Who reads the environment. `review`, `export-summary`, `check-config` and `serve` of `mara.cli` each read it once,
+  with `Workspace.from_env()`, and hand that value down (`review` through `admit` and `AdmittedInvocation.root`). Four
+  places are given a root and take from the environment only what a root does not say, the tool directory, the trivy
+  cache and the OSV database MARA_TOOLS_DIR, MARA_TRIVY_CACHE_DIR and MARA_OSV_CACHE_DIR name, with
+  `Workspace.from_env(root=...)`: `Pipeline` (the root it was given, else the environment's root, for its default tool
+  runner), `mara.web.env` (`tools`, `trivy`, `environment`), `mara.invocation.check_paths` and
+  `mara.web.procs.child_env` (which writes the root, the tool directory and the trivy cache, absolute, into the
+  environment of a child, which inherits MARA_OSV_CACHE_DIR as it is). A test of any of them installs a tool or a cache
+  below the workspace it passes and unsets MARA_TOOLS_DIR and MARA_TRIVY_CACHE_DIR (`tests/conftest.py` sets the first
+  for every test). Every other reader of `src/` takes the workspace or root with no default. Four readers that have none
+  to take read the environment's root with `mara.workspace.root()`: `Pipeline` (given none), the trusted CA bundle of
+  `mara.providers.openai_compatible` and of `mara.model_eval` (both through `mara.workspace.resolve_user_path`), and
+  `trivy_db.max_age_hours`; the scripts are the next bullet.
 - The scripts read the environment once, in their `main`, with `Workspace.from_env()`, and hand the value to every reader
   that takes one; the workspace of `--root` is not derived. `trivy_db`, `ml_bom`, `model_swap_drill`, `psirt_ops`,
   `rollout_phase` and `model_eval` put it on the parsed arguments, as their `workspace` attribute, so a subcommand's
