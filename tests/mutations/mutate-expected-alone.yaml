@@ -12,8 +12,8 @@ mutations:
 - name: the caught_by runs alone against the original, not the mutant
   file: scripts/mutate.py
   caught_by: tests/test_mutate.py::test_a_mutation_s_caught_by_runs_first_alone_so_an_earlier_test_of_its_file_does_not_catch_it_first
-  old: '            alone_code, alone_by, alone_out = _pytest(root, [m["caught_by"]])'
-  new: '            path.write_bytes(original); alone_code, alone_by, alone_out = _pytest(root, [m["caught_by"]]); path.write_bytes(mutant)'
+  old: '            alone_code, alone_by, alone_out = _pytest(root, [m["caught_by"]], python)'
+  new: '            path.write_bytes(original); alone_code, alone_by, alone_out = _pytest(root, [m["caught_by"]], python); path.write_bytes(mutant)'
 - name: the alone run's log is not listed
   file: scripts/mutate.py
   caught_by: tests/test_mutate.py::test_a_catch_by_another_test_than_the_one_caught_by_names_is_marked_and_still_a_catch

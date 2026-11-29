@@ -33,13 +33,13 @@ mutations:
   - name: each list runs with the whole suite as well
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
-    old: "run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=False)"
-    new: "run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=True)"
+    old: "run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=False, python=python)"
+    new: "run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=True, python=python)"
   - name: only the first list runs
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
-    old: "    for name, focused, mutations, why in loaded:\n"
-    new: "    for name, focused, mutations, why in loaded[:1]:\n"
+    old: "    for name, focused, mutations, python, why in loaded:\n"
+    new: "    for name, focused, mutations, python, why in loaded[:1]:\n"
   - name: a marked catch is not gathered
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks

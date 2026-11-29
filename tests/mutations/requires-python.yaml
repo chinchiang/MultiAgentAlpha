@@ -8,8 +8,8 @@ mutations:
   - name: a list run alone under a Python it does not take runs
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_is_refused_before_any_file_is_touched_and_one_it_satisfies_runs
-    old: "    if why := needs_python(requires_python):\n        print(f\"ERROR: {a.mutations} {why}\", file=sys.stderr)\n        return 2\n"
-    new: ""
+    old: "    python, why = interpreter(requires_python, given)\n    if why:\n        print(f\"ERROR: {a.mutations} {why}\", file=sys.stderr)\n        return 2\n"
+    new: "    python, why = interpreter(requires_python, given)\n"
   - name: a list is refused under a Python it takes as well
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_is_refused_before_any_file_is_touched_and_one_it_satisfies_runs
@@ -18,8 +18,8 @@ mutations:
   - name: the refusal names the minor version only
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_is_refused_before_any_file_is_touched_and_one_it_satisfies_runs
-    old: "    version = platform.python_version()\n"
-    new: "    version = \".\".join(platform.python_version_tuple()[:2])\n"
+    old: "    version = version or platform.python_version()\n"
+    new: "    version = version or \".\".join(platform.python_version_tuple()[:2])\n"
   - name: --base runs a list it should skip
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_skips_a_list_this_python_does_not_satisfy_says_so_in_the_summary_and_the_skip_fails_nothing
