@@ -120,3 +120,30 @@ The persisted shape stays `ConsensusResult` in `report.json`, so retained report
   are merged by place, not by claim, so "two families found it" still says two families reported that weakness there,
   not the same sentence. `tests/test_gate_severity.py::test_a_merged_finding_is_the_highest_vector_member_whole_so_its_title_carries_its_severity`
   pins it.
+- Amended 2026-11-29, the owner's call on the open question above (#481): **P8 stays locked on a panel of three judge
+  families that also review**, as `config/mara.yaml` has it, and nothing is changed to unlock it. On such a panel the
+  jury rejects no finding (the open question as sharpened on 2026-10-15), and finder corroboration, which can only
+  accept (the amendment of 2026-11-22), adds no rejection; so the Alternative Annotator Test's rejection sample stays
+  empty and `gate.unsupervised_reject_allowed` stays false.
+  - **The run behind it** (on 5e47d57). The 30 findings of the mock review, each scored again under every vote pattern
+    of `tests/test_sarif_final_outcome.py`'s `_variants`, 210 rows a panel: on the three-family mock panel the jury
+    rejected none (20 accepted, 7 dropped, 183 needing a human); with mistral added as a fourth judge family that does
+    not review, it rejected 2.
+  - **The ways named above.** The owner takes "accept that unsupervised rejection stays off for this panel". Seeded
+    rejections in the calibration samples would not fill the sample: it is the rejected findings, and on this panel
+    the jury rejects none for a seeded one to be among. Widening the AAT's sample to dropped findings, changing the
+    tier rules and changing how agreement is read with two judges are not taken; the owner gave no reason for them. A
+    fourth judge family, or a judge family that does not review, is not planned: it needs a model endpoint and its
+    credentials.
+  - **What stands.** P8 is a rejection review, as decided: every rejected finding, and since 2026-11-22 every dropped
+    finding, goes to the human queue for a look. Finder corroboration still accepts. The AAT and P8 are left as they
+    are, so on a panel where the jury can reject, P8 unlocks on the same evidence as before.
+  - **What it makes stale**, those sentences left as they were decided:
+    - the last sentence of the open question ("whether to accept that unsupervised rejection stays off, to widen what
+      the AAT samples ..., or to change the tier rules is the owner's decision"): the owner has decided to accept it,
+      for this panel;
+    - the list "For the owner, beside the choices above" of 2026-10-15, item by item. "Accept that unsupervised
+      rejection stays off for this panel" is taken. "Change how agreement is read with two judges" is not taken for a
+      rejection (the owner's call of 2026-11-22 was finder corroboration, which only accepts). "Add a fourth judge
+      family, or a judge that is not a reviewer" still stands as the way out, on an issue of its own once one is
+      planned.
