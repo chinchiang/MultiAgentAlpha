@@ -1,0 +1,7 @@
+focused: [tests/test_policy.py]
+mutations:
+  - name: P8's reason while it is off names the rejected findings alone
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p8_while_unsupervised_rejection_is_off_says_rejected_and_dropped_findings_go_to_the_human_queue
+    old: "every rejected or dropped finding goes to the human queue for its "
+    new: "every rejected finding goes to the human queue for its "

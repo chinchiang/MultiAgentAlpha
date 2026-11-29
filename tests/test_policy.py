@@ -389,6 +389,15 @@ def _allow(workspace, **gate_over):
     return load_config(config, workspace)
 
 
+def test_p8_while_unsupervised_rejection_is_off_says_rejected_and_dropped_findings_go_to_the_human_queue(tmp_path):
+    """While `gate.unsupervised_reject_allowed` is false, P8's reason names what it queues for rejection review: rejected
+    findings and dropped ones (docs/adr/0005-jury-outcome.md, the amendment "rejection review covers dropped findings
+    too"), as README's table of policies has it."""
+    result = _p8(MaraConfig.model_validate(_base()), Workspace(tmp_path))
+    assert result.passed
+    assert "every rejected or dropped finding" in result.reason, result.reason
+
+
 def test_p8_unsupervised_reject_needs_a_recent_passing_live_aat(tmp_path):
     from mara.workspace import Workspace
 

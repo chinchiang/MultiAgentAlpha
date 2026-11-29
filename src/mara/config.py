@@ -125,9 +125,9 @@ class GateConfig(BaseModel):
     )
     unsupervised_reject_allowed: bool = Field(
         default=False,
-        description="Policy P8: may the pipeline reject a non-D finding without a human? Only valid while calib/latest.json "
-        "records a passing Alternative Annotator Test (live mode) within 90 days; when false every rejected non-D "
-        "finding is queued for a human instead",
+        description="Policy P8: may the pipeline put out a rejected or dropped finding without a human look? Only valid "
+        "while calib/latest.json records a passing Alternative Annotator Test (live mode) within 90 days; when false "
+        "every rejected or dropped finding no human has ruled on is queued for its rejection review instead",
     )
     finder_corroboration: bool = Field(
         default=False,

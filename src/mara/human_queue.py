@@ -6,8 +6,8 @@ that settle() records decisions on the consensus rows it is given: the pipeline 
 (mara.decisions) and writes the audit; mara.report.human_queue_out writes the queue.
 
 The queue takes the human reasons the jury outcome recorded on each consensus row (quorum,
-disagreement, unverified provenance, tier C at the severity floor) and the rejected findings under
-rejection review (policy P8). Queue tightening never drops a finding that still needs a human.
+disagreement, unverified provenance, tier C at the severity floor) and the rejected and dropped
+findings under rejection review (policy P8). Queue tightening never drops a finding that still needs a human.
 Each item carries un-blinded context and the reviewed content it binds to (mara.reviewed_content).
 """
 
