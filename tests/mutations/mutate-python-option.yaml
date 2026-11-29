@@ -1,0 +1,62 @@
+# --python (#494): a list the interpreter running mutate.py does not take (its requires-python) runs its pytest under
+# the interpreter --python gives, when that one takes it; one that does not give its version is a usage error. Each
+# mutation puts back one thing the option rules out. The tests give a stand-in interpreter (_stand_in_python): a shell
+# script that says a version when asked and hands every other run to the interpreter running the tests, logging it.
+focused: [tests/test_mutate.py]
+mutations:
+  - name: a list --python takes runs its pytest under the interpreter running mutate.py
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it
+    old: "    return given.path, needs_python(requires_python, given.version)\n"
+    new: "    return sys.executable, needs_python(requires_python, given.version)\n"
+  - name: a list is checked against the version of the interpreter running mutate.py, not the one --python gives
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it
+    old: "    return given.path, needs_python(requires_python, given.version)\n"
+    new: "    return given.path, needs_python(requires_python)\n"
+  - name: every pytest runs under the interpreter running mutate.py, whatever interpreter it is given
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it
+    old: '[python, "-m", "pytest",'
+    new: '[sys.executable, "-m", "pytest",'
+  - name: the baseline's focused tests run under the interpreter running mutate.py
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it
+    old: "        code, by, out = _pytest(root, tests, python)\n"
+    new: "        code, by, out = _pytest(root, tests, sys.executable)\n"
+  - name: the baseline's caught_by alone runs under the interpreter running mutate.py
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it
+    old: "        code, by, out = _pytest(root, [test], python)\n"
+    new: "        code, by, out = _pytest(root, [test], sys.executable)\n"
+  - name: the alone run of a mutation runs under the interpreter running mutate.py
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it
+    old: "            alone_code, alone_by, alone_out = _pytest(root, [m[\"caught_by\"]], python)\n"
+    new: "            alone_code, alone_by, alone_out = _pytest(root, [m[\"caught_by\"]], sys.executable)\n"
+  - name: a list the interpreter running mutate.py takes runs under the one --python gives
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_list_this_python_satisfies_runs_under_it_whatever_python_is_given
+    old: "    if not why or given is None:\n"
+    new: "    if given is None:\n"
+  - name: an interpreter --python names that does not run is taken, as one of version 0
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_that_does_not_run_is_a_usage_error_before_any_file_is_touched
+    old: "        raise ValueError(f\"it does not run ({e})\") from e\n"
+    new: "        return \"0\"\n"
+  - name: an interpreter --python names that prints no version is taken
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_that_prints_no_version_is_a_usage_error_before_any_file_is_touched
+    old: "        Version(version)\n"
+    new: "        pass\n"
+  - name: --python is taken beside --lists-for and --realign
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_python_is_refused_beside_lists_for_and_realign_which_run_no_pytest
+    error: Failed
+    old: "    if a.python is not None and (a.lists_for is not None or a.realign):\n"
+    new: "    if False:\n"
+  - name: --base checks each list against the interpreter running mutate.py alone, whatever --python gives
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_base_runs_a_list_this_python_does_not_satisfy_under_the_python_given_and_skips_none
+    old: "*interpreter(requires_python, given)))"
+    new: "*interpreter(requires_python, None)))"

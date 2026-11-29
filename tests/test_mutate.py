@@ -683,6 +683,90 @@ def test_a_list_this_python_does_not_satisfy_is_refused_before_any_file_is_touch
     assert untouched, "the refused list touched no file and made no run directory"
 
 
+def _stand_in_python(tmp_path: Path, version: str) -> tuple[Path, Path]:
+    """An interpreter for --python: asked its version (a -c that reads platform.python_version), it says `version`;
+    any other run it logs, its arguments on a line, and hands to the interpreter that runs these tests."""
+    log = tmp_path / "stand-in.log"
+    script = tmp_path / "stand-in-python"
+    script.write_text(f"""#!/bin/sh
+case "$*" in
+  *python_version*) echo {version}; exit 0 ;;
+esac
+echo "$*" >> {log}
+exec {sys.executable} "$@"
+""", encoding="utf-8")
+    script.chmod(0o755)
+    return script, log
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a stand-in interpreter is a shell script")
+def test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it(tmp_path, capsys):
+    """`>=99` the interpreter that runs this does not take, and the stand-in, which says 99.0.0, does: the list runs, every
+    pytest of it under the stand-in. Focused only, with a caught_by its alone run catches, the run makes three: the
+    baseline's focused tests and its caught_by alone, then the mutation's alone run. `<3` neither takes, and the
+    refusal names the stand-in's version."""
+    root = _repo(tmp_path)
+    mutations = [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 4",
+                  "caught_by": "tests/test_window.py::test_limit"}]
+    path = _list(tmp_path, mutations, ["tests/test_window.py"])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    python, log = _stand_in_python(tmp_path, "99.0.0")
+    path.write_text(json.dumps({**data, "requires-python": ">=99"}), encoding="utf-8")
+    argv = [str(path), "--root", str(root), "--runs", str(tmp_path / "runs"), "--focused-only", "--python", str(python)]
+    run = mutate.main(argv)
+    assert run == 0 and "1 of 1 caught" in capsys.readouterr().out
+    pytests = [line for line in log.read_text(encoding="utf-8").splitlines() if "-m pytest" in line] if log.exists() else []
+    assert len(pytests) == 3, f"every pytest of the list ran under the interpreter given: {pytests}"
+    path.write_text(json.dumps({**data, "requires-python": "<3"}), encoding="utf-8")
+    refused = mutate.main(argv)
+    assert refused == 2 and capsys.readouterr().err == f"ERROR: {path} needs Python <3, this is 99.0.0\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a stand-in interpreter is a shell script")
+def test_a_list_this_python_satisfies_runs_under_it_whatever_python_is_given(tmp_path, capsys):
+    """`>=3` every interpreter takes: the list runs under the one running mutate.py, and the stand-in is asked its version
+    alone, which it does not log."""
+    root = _repo(tmp_path)
+    path = _list(tmp_path, [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 4"}],
+                 ["tests/test_window.py"])
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "requires-python": ">=3"}), encoding="utf-8")
+    python, log = _stand_in_python(tmp_path, "99.0.0")
+    run = mutate.main([str(path), "--root", str(root), "--runs", str(tmp_path / "runs"), "--focused-only", "--python", str(python)])
+    assert run == 0 and "1 of 1 caught" in capsys.readouterr().out
+    assert not log.exists(), "no pytest ran under the interpreter given"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a stand-in interpreter is a shell script")
+def test_a_python_given_that_prints_no_version_is_a_usage_error_before_any_file_is_touched(tmp_path, capsys):
+    root = _repo(tmp_path)
+    path = _list(tmp_path, [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 4"}],
+                 ["tests/test_window.py"])
+    python, _ = _stand_in_python(tmp_path, "not-a-version")
+    code = mutate.main([str(path), "--root", str(root), "--runs", str(tmp_path / "runs"), "--python", str(python)])
+    assert code == 2 and capsys.readouterr().err == f"ERROR: --python {python}: it prints no version: 'not-a-version'\n"
+    assert not (tmp_path / "runs").exists(), "no run directory made"
+
+
+def test_python_is_refused_beside_lists_for_and_realign_which_run_no_pytest(tmp_path, capsys):
+    root = _repo(tmp_path)
+    path = _list(tmp_path, [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 4"}])
+    for argv in (["--lists-for", "base"], [str(path), "--realign"]):
+        with pytest.raises(SystemExit) as stop:
+            mutate.main([*argv, "--root", str(root), "--python", sys.executable])
+        assert stop.value.code == 2 and "--python runs a list's pytest" in capsys.readouterr().err, argv
+
+
+def test_a_python_given_that_does_not_run_is_a_usage_error_before_any_file_is_touched(tmp_path, capsys):
+    root = _repo(tmp_path)
+    path = _list(tmp_path, [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 4"}],
+                 ["tests/test_window.py"])
+    missing = tmp_path / "no-such-python"
+    code = mutate.main([str(path), "--root", str(root), "--runs", str(tmp_path / "runs"), "--python", str(missing)])
+    assert code == 2 and capsys.readouterr().err.startswith(f"ERROR: --python {missing}: "), "a usage error naming it"
+    untouched = (root / "src" / "window.py").read_text(encoding="utf-8") == SOURCE and not (tmp_path / "runs").exists()
+    assert untouched, "no file touched and no run directory made"
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="SIGKILL to a process group")
 def test_a_mutant_left_by_a_killed_run_is_restored_before_the_next_run(tmp_path, capsys):
     """Killed, a run never reaches the finally that restores the file: the next one restores it from the run's copy."""
@@ -991,6 +1075,21 @@ def test_base_skips_a_list_this_python_does_not_satisfy_says_so_in_the_summary_a
     assert summary[1].startswith("tests/mutations/c-wall.yaml: 1 of 1 caught; ")
     assert summary[2:] == ["1 lists, 1 skipped, 1 of 1 caught, 0 marked, 0 with no at:, 0 left"]
     assert code == 0, "b-door.yaml, which misses its mutation, did not run, and a skip fails nothing"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a stand-in interpreter is a shell script")
+def test_base_runs_a_list_this_python_does_not_satisfy_under_the_python_given_and_skips_none(tmp_path, capsys):
+    root = _base_repo(tmp_path)
+    path = root / "tests" / "mutations" / "b-door.yaml"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "requires-python": ">=99"}), encoding="utf-8")
+    (root / "src" / "wall.py").write_text("WALL = 1  # a change\n", encoding="utf-8")
+    python, log = _stand_in_python(tmp_path, "99.0.0")
+    mutate.main(["--base", "base", "--root", str(root), "--python", str(python)])
+    out = capsys.readouterr().out
+    assert [line for line in out.splitlines() if line.startswith("== ")] == ["== tests/mutations/b-door.yaml",
+                                                                          "== tests/mutations/c-wall.yaml"]
+    assert not [line for line in out.split("\nsummary\n")[1].splitlines() if line.startswith("SKIP ")]
+    assert log.exists() and "-m pytest" in log.read_text(encoding="utf-8"), "b-door.yaml's pytest ran under the interpreter given"
 
 
 def test_base_gathers_a_catch_marked_for_another_error_than_its_mutation_names_and_not_one_that_ends_in_it(tmp_path, capsys):

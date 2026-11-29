@@ -99,10 +99,19 @@ A change that becomes a pull request goes through these steps in order. Each end
    the marked catches, the catches with no `at:` and the `LEFT` lines of all of them, then the line of totals its
    docstring gives: the run's numbers the body states as this step's, beside the counts of the change's tests and
    mutations `scripts/change_counts.py` gives (step 3).
-   Re-run one list alone with `scripts/mutate.py <list> --focused-only`. A list whose `requires-python` this interpreter
-   does not take is a `SKIP` line of the summary: run it alone with an interpreter it takes (`>=3.13`: a venv of
-   `tools/dev-requirements-py313.txt`, as CI's 3.13 job installs). A mutation edits `src/`, so never run two of these at
-   once. Done when every check `check_local.py` runs is `ok`, its osv scans included when `AGENTS.md` asks for them, and
+   Re-run one list alone with `scripts/mutate.py <list> --focused-only`. A `SKIP` line of the summary is a list that
+   needs another Python, and `--python` runs it (`scripts/mutate.py`'s docstring says how). The 3.13 one is a venv built
+   once at `scratch/venv313` as CI's `tests-py313` job (`.github/workflows/mara-review.yml`) installs it:
+
+   ```sh
+   python3.13 -m venv scratch/venv313
+   scratch/venv313/bin/python -m pip install --require-hashes --only-binary=:all: -r tools/dev-requirements-py313.txt
+   scratch/venv313/bin/python -m pip install --require-hashes --only-binary=:all: -r tools/build-requirements.txt
+   scratch/venv313/bin/python -m pip install --no-deps --no-build-isolation -e .
+   ```
+
+   Then give the `--base` run `--python scratch/venv313/bin/python`. A mutation edits `src/`, so never run two of these
+   at once. Done when every check `check_local.py` runs is `ok`, its osv scans included when `AGENTS.md` asks for them, and
    every mutation of those lists is caught for the reason its name says. Of every other mutation of those lists, read
    each marked catch and each `LEFT` line the summary gathers: a change of the code or of a test can make a `caught_by`
    miss an old mutation. Of the endings of an `(expected …)` mark (**Marked catch**, `GLOSSARY.md`), `passes` asks for

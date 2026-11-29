@@ -726,6 +726,13 @@ gives one that passes only after another test's setup, and reads the run's last 
 `--base` summary's left path stays the baseline's.
 The tests of `requires-python` run under whatever interpreter runs the suite, so they give the specifiers `<3`, which
 none takes, and `>=3`, which every one does, and read the version the refusal names from the start of sys.version.
+The tests of `--python` that run a list give a stand-in interpreter (`_stand_in_python`, a shell script, so they skip
+on Windows): it says the version it is made with when its arguments hold `python_version`, as `mutate.VERSION_QUERY`
+does, and hands every other run to the interpreter running the suite, logging its arguments, a line a run. They give
+`>=99`, which only the stand-in's `99.0.0` takes, `>=3`, which the interpreter running the suite takes, and `<3`, which
+neither does, and read the log's `-m pytest` lines, counted: a focused run with a `caught_by` makes three. The test of
+an interpreter that does not run gives a path that is not there; the one of no version, a stand-in made with
+`not-a-version`.
 The tests of `--realign` build on `_git_repo` a repository with a list under `tests/mutations/` written by hand
 (`_realign_repo`; most give it MOVED_LIST, in single quotes, double quotes and a block, with comments, or a variant of
 it), committed; they move or delete the code with real git or by writing files left untracked, run `main`, and compare

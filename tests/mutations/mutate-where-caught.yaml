@@ -28,8 +28,8 @@ mutations:
 - name: a catch by the whole suite is read from the focused tests' output
   file: scripts/mutate.py
   caught_by: tests/test_mutate.py::test_a_catch_by_the_whole_suite_says_where_from_its_log_and_a_failure_with_no_traceback_says_nothing
-  old: code, by, out = _pytest(root, [])
-  new: code, by, _ = _pytest(root, [])
+  old: code, by, out = _pytest(root, [], python)
+  new: code, by, _ = _pytest(root, [], python)
 - name: a caught_by that names no test loads
   file: scripts/mutate.py
   caught_by: tests/test_mutate.py::test_a_caught_by_naming_a_test_that_does_not_exist_is_refused_before_any_file_is_touched

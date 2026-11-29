@@ -7,6 +7,7 @@ of a list to where their `old` now is (--realign).
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml --focused-only   # the focused tests alone, never the whole suite
   .venv/bin/python scripts/mutate.py --lists-for origin/main   # the lists the change touches, one per line; runs nothing
   .venv/bin/python scripts/mutate.py --base origin/main        # run each of them, focused, and sum them up
+  .venv/bin/python scripts/mutate.py --base origin/main --python scratch/venv313/bin/python   # and those that need 3.13
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml --realign   # move each stale mutation's file; runs nothing
 
 A mutation list (GLOSSARY.md) is a YAML file in tests/mutations/, where tests/test_mutation_lists.py checks that each
@@ -21,11 +22,14 @@ one loads, that each of its mutations has a caught_by, and that no two lists mak
       new: 'ALERT_LEVELS = ("error", "warning", "note")'
 
 A list whose mutations only a later Python catches says the Python it needs, a specifier as pyproject.toml's
-requires-python is: `requires-python: ">=3.13"`. Run alone under an interpreter the specifier does not take (the one
-that runs mutate.py, which runs pytest), the list is refused, `ERROR: <list> needs Python <specifier>, this is
-<version>`, exit 2, before any file is touched; run it with one it takes (for >=3.13, a venv of
-tools/dev-requirements-py313.txt, as CI's 3.13 job installs). A pre-release is compared as PEP 440 orders it:
-3.14.0rc1 is taken by >=3.13, and not by >=3.14.
+requires-python is: `requires-python: ">=3.13"`. A list the interpreter running mutate.py takes runs every pytest under
+it. One it does not take runs every pytest under the interpreter --python <interpreter> gives, when that one's version
+takes it (interpreter); else, run alone, it is refused, `ERROR: <list> needs Python <specifier>, this is <version>`,
+the version of the last interpreter asked, exit 2, before any file is touched. For >=3.13 that interpreter is a venv of
+tools/dev-requirements-py313.txt, installed as CI's 3.13 job installs it (docs/agents/pr-flow.md, step 4). An
+interpreter --python gives that does not run, exits otherwise than 0 or prints no version when asked it is refused,
+`ERROR: --python <interpreter>: <why>`, exit 2, before any file is touched. A pre-release is compared as PEP 440
+orders it: 3.14.0rc1 is taken by >=3.13, and not by >=3.14.
 
 Quote every value with a ` #` in it: YAML ends an unquoted value at ` #` and reads the rest as a comment, so
 `name: the PR #141 rule` loads as "the PR".
@@ -98,8 +102,9 @@ when the change holds the list itself, the file of one of its mutations or one o
 With --base BASE it runs each of those lists, one after the other, as --focused-only runs one (run_mutation_list: its
 own run directory, results.json and lines, the line of totals aside, after a `== <list>` line), every one loaded first,
 so a list that does not load, or names no focused tests, stops the run before any mutation is applied. A list whose
-requires-python this interpreter does not take is not run. Then it prints `summary`: each list's last line after its
-name (`SKIP <list>: needs Python <specifier>, this is <version>` for one not run), and, across all of them, the marked
+requires-python neither the interpreter running mutate.py nor --python's takes is not run (above). Then it prints
+`summary`: each list's last line after its name (`SKIP <list>: needs Python <specifier>, this is <version>` for one not
+run), and, across all of them, the marked
 catches, the catches with no `at:` and the LEFT lines, each after its list, then, last of every summary, the line of
 totals over the lists run, as a run of one list ends on it (above), `<s>` the lists not run for their Python (run_base).
 It exits 0 when every list caught all, 1 when a mutation was missed or an error, 2 when a list was refused (none runs)
@@ -119,10 +124,12 @@ YAML or gives a key twice, git fails, or restore_left refuses (a run still going
 With --focused-only the whole suite never runs, for checking the tests of one module: the baseline is the focused
 tests, and a mutation they miss is missed.
 Exit 0 when every mutation was caught, 1 when one was missed or was an error, 2 when the list is wrong (or names no
-focused tests for --focused-only), needs another Python, or the tests fail without a mutation.
+focused tests for --focused-only), needs another Python, --python names an interpreter that gives no version, or the
+tests fail without a mutation.
 
 GLOSSARY.md terms: Mutation list, Stale mutation, Left path, Marked catch, Change. Not pure: it edits the files it
-mutates, and the list --realign re-aligns, and runs pytest and git in the root.
+mutates, and the list --realign re-aligns, runs pytest and git in the root, and asks --python's interpreter its
+version.
 """
 
 from __future__ import annotations
@@ -142,6 +149,7 @@ from typing import NamedTuple
 
 import yaml
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import InvalidVersion, Version
 
 ROOT = Path(__file__).resolve().parents[1]
 BANNER = re.compile(r"^=+ (?:FAILURES|ERRORS) =+$")  # where pytest's output starts telling its failures
@@ -244,14 +252,52 @@ def load(path: Path, root: Path) -> tuple[list[str], list[dict], str | None]:
     return focused, mutations, requires_python
 
 
-def needs_python(requires_python: str | None) -> str:
-    """Why this interpreter cannot run a list that needs `requires_python`, a specifier as pyproject.toml's
-    (`>=3.13`); empty when it can, or when the list needs none. A pre-release is compared as PEP 440 orders it: 3.14.0rc1
-    is taken by >=3.13, and not by >=3.14."""
-    version = platform.python_version()
+def needs_python(requires_python: str | None, version: str | None = None) -> str:
+    """Why an interpreter of `version` (default: this one's) cannot run a list that needs `requires_python`, a specifier
+    as pyproject.toml's (`>=3.13`); empty when it can, or when the list needs none. A pre-release is compared as PEP 440
+    orders it: 3.14.0rc1 is taken by >=3.13, and not by >=3.14."""
+    version = version or platform.python_version()
     if requires_python is None or SpecifierSet(requires_python).contains(version, prereleases=True):
         return ""
     return f"needs Python {requires_python}, this is {version}"
+
+
+VERSION_QUERY = "import platform; print(platform.python_version())"  # what --python's interpreter is asked for its version
+
+
+class Interpreter(NamedTuple):
+    """An interpreter --python gives: its path, made absolute where it was given, and the version it prints."""
+
+    path: str
+    version: str
+
+
+def python_version(path: str) -> str:
+    """The version the interpreter at `path` prints when asked (VERSION_QUERY); ValueError, naming why, when it does not
+    run, exits otherwise than 0, or prints no version."""
+    try:
+        cp = subprocess.run([path, "-c", VERSION_QUERY], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ValueError(f"it does not run ({e})") from e
+    if cp.returncode != 0:
+        raise ValueError(f"it exits {cp.returncode}: {cp.stderr.strip()[-200:]!r}")
+    version = cp.stdout.strip()
+    try:
+        Version(version)
+    except InvalidVersion:
+        raise ValueError(f"it prints no version: {version!r}") from None
+    return version
+
+
+def interpreter(requires_python: str | None, given: Interpreter | None) -> tuple[str, str]:
+    """(the path of the interpreter a list that needs `requires_python` runs its pytest under, why none can: empty when
+    one can). The one running mutate.py when it takes the list; else `given` (--python), when there is one; the reason
+    names the version of the last one asked."""
+    why = needs_python(requires_python)
+    if not why or given is None:
+        return sys.executable, why
+    return given.path, needs_python(requires_python, given.version)
 
 
 def _clear_bytecode(root: Path) -> None:
@@ -266,10 +312,11 @@ def _slug(name: str) -> str:
     return re.sub(r'[\s/\\:*?"<>|]', "_", name)[:80]
 
 
-def _pytest(root: Path, tests: list[str]) -> tuple[int, str, str]:
-    """(pytest's exit code, the first failing test, the whole output) of one pytest run that stops at a failure."""
+def _pytest(root: Path, tests: list[str], python: str) -> tuple[int, str, str]:
+    """(pytest's exit code, the first failing test, the whole output) of one pytest run that stops at a failure, under
+    the interpreter at `python`."""
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GITHUB_ACTIONS": "true"}
-    cp = subprocess.run([sys.executable, "-m", "pytest", "-x", "-q", "-rf", "-p", "no:cacheprovider", *tests], cwd=root, env=env,
+    cp = subprocess.run([python, "-m", "pytest", "-x", "-q", "-rf", "-p", "no:cacheprovider", *tests], cwd=root, env=env,
                         capture_output=True, text=True, encoding="utf-8", errors="replace")
     failed = [line.removeprefix("FAILED ").split(" - ")[0] for line in cp.stdout.splitlines() if line.startswith("FAILED ")]
     return cp.returncode, failed[0] if failed else "", cp.stdout + cp.stderr
@@ -377,20 +424,21 @@ def left_since(before: set[str] | None, root: Path, run_dir: Path) -> tuple[set[
     return now, sorted(path for path in now - before if not (own and path.startswith(own)))
 
 
-def baseline(focused: list[str], root: Path, run_dir: Path, *, whole_suite: bool = True, caught_by: list[str] = ()) -> str:
+def baseline(focused: list[str], root: Path, run_dir: Path, *, python: str, whole_suite: bool = True,
+             caught_by: list[str] = ()) -> str:
     """Why the focused tests or the whole suite fail without a mutation, each run's output kept, or why a caught_by run
     alone fails without one (exit 1: its alone run would catch every mutant), that run's output kept; empty when none
     does. Another exit of a caught_by run alone (4, a test pytest cannot run) is left to the mark of its catches."""
     _clear_bytecode(root)
     runs = ([("focused tests", focused, "focused")] if focused else []) + ([("whole suite", [], "suite")] if whole_suite else [])
     for name, tests, where in runs:
-        code, by, out = _pytest(root, tests)
+        code, by, out = _pytest(root, tests, python)
         log = run_dir / f"baseline.{where}.log"
         log.write_text(out, encoding="utf-8")
         if code != 0:
             return f"the {name} exit {code} without a mutation" + (f" ({by})" if by else "") + f"; {log}"
     for test in dict.fromkeys(caught_by):
-        code, by, out = _pytest(root, [test])
+        code, by, out = _pytest(root, [test], python)
         if code == 1:
             log = run_dir / "baseline.alone.log"
             log.write_text(out, encoding="utf-8")
@@ -438,7 +486,7 @@ def restore_left(root: Path, runs: Path) -> str:
     return ""
 
 
-def check(m: dict, focused: list[str], root: Path, run_dir: Path, *, whole_suite: bool = True) -> dict:
+def check(m: dict, focused: list[str], root: Path, run_dir: Path, *, python: str, whole_suite: bool = True) -> dict:
     """Apply `m`, find whether a test catches it: its caught_by first, alone (the alone run), then, when that does not
     catch it, the focused tests and the whole suite; restore the file; its result. The file and its mutant are kept in
     `run_dir` while it is mutated (restore_left)."""
@@ -458,19 +506,19 @@ def check(m: dict, focused: list[str], root: Path, run_dir: Path, *, whole_suite
         code, by, where, logs, slug, out = 0, "", "focused", [], _slug(m["name"]), ""
         alone = None
         if "caught_by" in m:  # the alone run: the caught_by alone, against the mutant, before any other test
-            alone_code, alone_by, alone_out = _pytest(root, [m["caught_by"]])
+            alone_code, alone_by, alone_out = _pytest(root, [m["caught_by"]], python)
             (run_dir / f"{slug}.alone.log").write_text(alone_out, encoding="utf-8")
             logs.append(f"{slug}.alone.log")
             alone = {"exit": alone_code}
             if alone_code == 1:
                 code, by, where, out = 1, alone_by, "alone", alone_out
         if code == 0 and focused:
-            code, by, out = _pytest(root, focused)
+            code, by, out = _pytest(root, focused, python)
             (run_dir / f"{slug}.focused.log").write_text(out, encoding="utf-8")
             logs.append(f"{slug}.focused.log")
         if code == 0 and whole_suite:
             where = "suite"
-            code, by, out = _pytest(root, [])
+            code, by, out = _pytest(root, [], python)
             (run_dir / f"{slug}.suite.log").write_text(out, encoding="utf-8")
             logs.append(f"{slug}.suite.log")
     finally:
@@ -522,10 +570,11 @@ class MutationListRun:
     total: int = 0
 
 
-def run_mutation_list(path: Path, focused: list[str], mutations: list[dict], root: Path, runs: Path, *, whole_suite: bool) -> MutationListRun:
+def run_mutation_list(path: Path, focused: list[str], mutations: list[dict], root: Path, runs: Path, *, whole_suite: bool,
+                      python: str) -> MutationListRun:
     """Run the mutations of the list at `path` (load gave `focused` and `mutations`) in a run directory of its own under
-    `runs`, printing a line per mutation, its LEFT lines and its last line, and writing its results.json; the run a
-    list given alone and each list of --base both make."""
+    `runs`, every pytest under the interpreter at `python`, printing a line per mutation, its LEFT lines and its last
+    line, and writing its results.json; the run a list given alone and each list of --base both make."""
     run_dir = runs / dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%S%fZ")
     run_dir.mkdir(parents=True)
     (run_dir / "pid").write_text(str(os.getpid()), encoding="utf-8")
@@ -533,7 +582,8 @@ def run_mutation_list(path: Path, focused: list[str], mutations: list[dict], roo
     status = git_status(root)
     if status is None:
         print(f"left paths not checked: {root} is not a git repository", file=sys.stderr)
-    why = baseline(focused, root, run_dir, whole_suite=whole_suite, caught_by=[m["caught_by"] for m in mutations if "caught_by" in m])
+    why = baseline(focused, root, run_dir, whole_suite=whole_suite, caught_by=[m["caught_by"] for m in mutations if "caught_by" in m],
+                   python=python)
     if why:
         print(f"ERROR: {why}", file=sys.stderr)
         return MutationListRun(2, f"ERROR: {why}")
@@ -554,7 +604,7 @@ def run_mutation_list(path: Path, focused: list[str], mutations: list[dict], roo
     marked: list[str] = []
     unplaced: list[str] = []
     for m in mutations:
-        r = check(m, focused, root, run_dir, whole_suite=whole_suite)
+        r = check(m, focused, root, run_dir, whole_suite=whole_suite, python=python)
         r["left"] = look(r["mutation"])
         results.append(r)
         if r["exit"] not in (0, 1):
@@ -587,14 +637,14 @@ def totals(list_runs: list[MutationListRun], skipped: int) -> str:
             f" {sum(len(run.unplaced) for run in list_runs)} with no at:, {sum(len(run.left) for run in list_runs)} left")
 
 
-def run_base(base: str, root: Path, runs: Path) -> int:
+def run_base(base: str, root: Path, runs: Path, given: Interpreter | None = None) -> int:
     """Restore what a killed run left (restore_left), then run, focused and one after the other, each list
-    lists_for(base, root) names, every one loaded before any runs; a list whose requires-python this interpreter does
-    not take (needs_python) is loaded too, and not run. Then print a summary: each list's last line or why it was
-    skipped, the marked catches, the catches with no `at:` and the LEFT lines of all of them, each after its list, and
-    the line of their totals the module's docstring gives. 0 every list caught all; 1 one missed or an error; 2
-    restore_left or git refused, or a list does not load or names no focused tests (none runs), or a baseline failed
-    (the others still run). A skipped list does not change it."""
+    lists_for(base, root) names, every one loaded before any runs, each under the interpreter `interpreter` gives it
+    with `given` (--python); a list neither takes is loaded too, and not run. Then print a summary: each list's last
+    line or why it was skipped, the marked catches, the catches with no `at:` and the LEFT lines of all of them,
+    each after its list, and the line of their totals the module's docstring gives. 0 every list caught all; 1 one
+    missed or an error; 2 restore_left or git refused, or a list does not load or names no focused tests (none
+    runs), or a baseline failed (the others still run). A skipped list does not change it."""
     if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change
         print(f"ERROR: {why}", file=sys.stderr)
         return 2
@@ -616,17 +666,17 @@ def run_base(base: str, root: Path, runs: Path) -> int:
         if not focused:
             refused.append(f"ERROR: {name}: --base runs the focused tests alone, and the list names none")
             continue
-        loaded.append((name, focused, mutations, needs_python(requires_python)))
+        loaded.append((name, focused, mutations, *interpreter(requires_python, given)))
     if refused:
         print("\n".join(refused), file=sys.stderr)
         return 2
     done: list[tuple[str, MutationListRun | None, str]] = []  # (the list, its run or None when skipped, why it was skipped)
-    for name, focused, mutations, why in loaded:
+    for name, focused, mutations, python, why in loaded:
         if why:
             done.append((name, None, why))
             continue
         print(f"== {name}", flush=True)
-        done.append((name, run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=False), ""))
+        done.append((name, run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=False, python=python), ""))
     ran = [(name, run) for name, run, _ in done if run is not None]
     print("\nsummary")
     for name, run, why in done:
@@ -797,6 +847,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--runs", type=Path, default=None, help="default: <root>/out/mutations")
     ap.add_argument("--focused-only", action="store_true", help="run the focused tests alone, never the whole suite")
     ap.add_argument("--realign", action="store_true", help="move each stale mutation's file to where its old now is; runs nothing")
+    ap.add_argument("--python", metavar="INTERPRETER",
+                    help="an interpreter for a list whose requires-python the one running mutate.py does not take: its pytest runs under it")
     a = ap.parse_args(argv)
     if a.realign and (a.base is not None or a.lists_for is not None or a.focused_only or a.runs is not None):
         ap.error("--realign runs no mutation: --base, --lists-for, --focused-only and --runs do not apply")
@@ -804,9 +856,19 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--realign needs a list")
     if a.base is not None and (a.mutations is not None or a.lists_for is not None or a.only or a.focused_only):
         ap.error("--base runs every list the change touches, focused: give no list, --lists-for, --only or --focused-only")
+    if a.python is not None and (a.lists_for is not None or a.realign):
+        ap.error("--python runs a list's pytest: --lists-for and --realign run none")
+    given = None
+    if a.python is not None:  # before any file is touched; absolute, not resolved: a venv's python is a link it runs through
+        path = os.path.abspath(a.python)
+        try:
+            given = Interpreter(path, python_version(path))
+        except ValueError as e:
+            print(f"ERROR: --python {a.python}: {e}", file=sys.stderr)
+            return 2
     if a.base is not None:
         root = a.root.resolve()
-        return run_base(a.base, root, a.runs or root / "out" / "mutations")
+        return run_base(a.base, root, a.runs or root / "out" / "mutations", given)
     if (a.mutations is None) == (a.lists_for is None):
         ap.error("give a list, --lists-for BASE or --base BASE")
     if a.lists_for is not None and (a.only or a.focused_only):
@@ -839,7 +901,8 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
-    if why := needs_python(requires_python):
+    python, why = interpreter(requires_python, given)
+    if why:
         print(f"ERROR: {a.mutations} {why}", file=sys.stderr)
         return 2
     if a.focused_only and not focused:
@@ -851,7 +914,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: no mutation named {', '.join(unknown)}", file=sys.stderr)
             return 2
         mutations = [m for m in mutations if m["name"] in a.only]
-    run = run_mutation_list(a.mutations, focused, mutations, root, runs, whole_suite=not a.focused_only)
+    run = run_mutation_list(a.mutations, focused, mutations, root, runs, whole_suite=not a.focused_only, python=python)
     print(totals([run], 0))
     return run.code
 
