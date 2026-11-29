@@ -367,7 +367,9 @@ those. The round trips in `test_evidence_record.py` run the real writers (`scrip
 and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what they wrote to the real readers; they patch
 `load_runs` and `training_requirement` of `scripts/calibrate.py` as module names and nothing of the readers. A test that
 reads the front matter of a Markdown report reads it through `mara.evidence.read_front_matter`, which `mara.govdocs`
-imports by name.
+imports by name. `test_calibration.py` reads section 7 of the calibration report through `render` of
+`scripts/calibrate.py`, called by keyword, and cuts it at its headings `## 7.` and `## 8.` and at `本次結果`, where its
+result line begins.
 The evaluation invocations of a config are read in `test_model_eval.py` through `mara.model_eval.invocations(targets, settings, out_dir,
 datasets)`, with targets built by keyword or from a shipped config and a `ModelEvalConfig` built by keyword (`_plan_of`, `_invocation`):
 each invocation's argv, key variables and files (`_generator_options`), and the plan's skips. `mara.model_eval.prepare(invocation, environ)` is
