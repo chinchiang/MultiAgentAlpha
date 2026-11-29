@@ -660,10 +660,12 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
           "",
           "裁決以 v2 key 一對一綁定 finding（不以行號鄰近比對）。每個 finding 只有一位裁決者，因此這是單一裁決者版本，"
           "不是需要多位標註者的 leave-one-annotator-out 原版。每次 live 校準都把結果（含方法標記）寫入 `calib/latest.json`，未通過的結果會撤銷先前的通過；"
-          "只有通過的結果，政策 P8 才允許 `gate.unsupervised_reject_allowed: true`；在此之前，非 D 級的「不採納」一律進人工佇列。", ""]
+          "只有通過的結果，政策 P8 才允許 `gate.unsupervised_reject_allowed: true`；在此之前，每一筆沒有人工裁決的「不採納」與剔除的 finding "
+          "都進人工佇列做不採納覆核（rejection review）。", ""]
     if aat is None or not aat.get("n"):
         why = (aat or {}).get("why") or "本次沒有可對照的人工裁決。"
-        L += [f"本次結果：**未通過**（{why}）管線的所有「不採納」繼續由人工抽查。", ""]
+        L += [f"本次結果：**未通過**（{why}）在出廠的 panel 上，這項檢定無法通過，P8 維持鎖定（`docs/adr/0005-jury-outcome.md`，"
+              "2026-11-29 的修訂），上述的不採納覆核照常進行。", ""]
     else:
         verdict = "**通過**" if aat.get("passed") else "**未通過**"
         rej = aat.get("rejection") or {}

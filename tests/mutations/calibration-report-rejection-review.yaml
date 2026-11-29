@@ -1,0 +1,17 @@
+focused: [tests/test_calibration.py]
+mutations:
+  - name: the report's AAT method names the non-D rejections alone as what reaches the human queue
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_the_reports_aat_method_says_rejected_and_dropped_findings_go_to_the_human_queue
+    old: "在此之前，每一筆沒有人工裁決的「不採納」與剔除的 finding \"\n          \"都進人工佇列做不採納覆核（rejection review）。"
+    new: "在此之前，非 D 級的「不採納」一律進人工佇列。"
+  - name: the report's AAT result with no decision points at no ADR for why the test cannot pass
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_the_reports_aat_result_with_no_decision_points_at_adr_0005_and_samples_nothing
+    old: "，P8 維持鎖定（`docs/adr/0005-jury-outcome.md`，\"\n              \"2026-11-29 的修訂），上述的不採納覆核照常進行。"
+    new: "，上述的不採納覆核照常進行。"
+  - name: the report's AAT result with no decision says the rejections are spot-checked
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_the_reports_aat_result_with_no_decision_points_at_adr_0005_and_samples_nothing
+    old: "上述的不採納覆核照常進行。"
+    new: "管線的所有「不採納」繼續由人工抽查。"

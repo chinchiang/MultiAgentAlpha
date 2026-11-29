@@ -415,3 +415,32 @@ def test_tool_recall_matches_by_location_within_three_lines():
     assert rows["anthropic"]["semgrep"] == {"found": 1, "total": 2}   # line 33 is within 3 of 30; 100 is not
     assert rows["deepseek"]["semgrep"] == {"found": 0, "total": 2}
     assert calibrate.tool_recall(runs, {}) == {"anthropic": {}, "deepseek": {}}  # no tool labels: nothing to report
+
+
+
+def _aat_method_and_result_with_no_decision():
+    """Section 7 of the calibration report as `render` writes it for a run with no human decision to compare, cut at its
+    result line: (the method, the result)."""
+    import calibrate
+
+    text = calibrate.render(runs=[], stats={}, families=[], rates={}, pair={}, alpha=None, rel={}, n_items=0, weights={},
+                            mode="mock", date="2026-11-29", aat=None)
+    method, result = text.split("## 7.", 1)[1].split("## 8.", 1)[0].split("本次結果", 1)
+    return method, "本次結果" + result
+
+
+def test_the_reports_aat_method_says_rejected_and_dropped_findings_go_to_the_human_queue():
+    """Until the Alternative Annotator Test passes, P8 queues every rejected or dropped finding no human has ruled on for
+    its rejection review (docs/adr/0005-jury-outcome.md, the amendment "rejection review covers dropped findings too"),
+    as P8's reason says; the report's method says so."""
+    method, _ = _aat_method_and_result_with_no_decision()
+    assert "剔除" in method, method[-200:]
+    assert "非 D 級的「不採納」一律" not in method, method[-200:]
+
+
+def test_the_reports_aat_result_with_no_decision_points_at_adr_0005_and_samples_nothing():
+    """With no decision to compare, the result line says the test cannot pass on the shipped panel, pointing at
+    docs/adr/0005-jury-outcome.md for why, and that the rejection review of the method goes on: none is sampled."""
+    _, result = _aat_method_and_result_with_no_decision()
+    assert "docs/adr/0005-jury-outcome.md" in result, result
+    assert "抽查" not in result, result
