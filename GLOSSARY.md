@@ -395,7 +395,7 @@ The run of a pull request's own workflow whose job holds its semgrep result line
 _Avoid_: the pull request's run, the pull request's own run (a pull request triggers several workflows, each a run of its own)
 
 **Agent brief**:
-The comment that triage posts on an issue it labels `ready-for-agent`: what the agent that picks the issue up is to do, and the contract it works from, the issue's body being context. Each of its statements of how the code behaves now ends with how it was established, `run:`, `read:` or `carried:` (`docs/agents/issue-tracker.md`, "Agent briefs").
+The comment posted on an issue labelled `ready-for-agent`, by triage when it labels the issue or, when the issue has none, before it is started: what the agent that picks the issue up is to do, and the contract it works from, the issue's body being context. Each of its statements of how the code behaves now ends with how it was established, `run:`, `read:` or `carried:` (`docs/agents/issue-tracker.md`, "Agent briefs").
 _Avoid_: ticket (the issue is the ticket; the brief is one comment on it); a `carried:` statement is one taken from elsewhere unchecked, not a finding a **Jury** carries
 
 **Handoff**:

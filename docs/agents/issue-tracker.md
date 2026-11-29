@@ -10,6 +10,13 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
 - **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
 - **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
+- **List `ready-for-agent` issues with no brief**: the open issues labelled `ready-for-agent` none of whose comments
+  holds a line `## Agent Brief`, by number (`gh issue list` reads 30 by default; raise `--limit` once more are labelled):
+
+  ```sh
+  gh issue list --label ready-for-agent --state open --limit 200 --json number,comments \
+    --jq '[.[] | select([.comments[].body | test("(?m)^## Agent Brief")] | any | not) | .number]'
+  ```
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`. Then read the labels back with `gh api repos/<owner>/<repo>/issues/<n> --jq '[.labels[].name]'`: right after a change, `gh issue list --label` can still list the issue under its old labels.
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
@@ -21,7 +28,11 @@ File issues only into the user's own repo. Never file into `mattpocock/skills` (
 ## Agent briefs
 
 An **Agent brief** (`GLOSSARY.md`) follows the triage skill's template, which lives in the plugin cache, outside this
-repository. What this repository asks of a brief on top of it is here.
+repository. What this repository asks of a brief on top of it, and when an issue's brief is written, is here.
+
+An issue labelled `ready-for-agent` is started only once it carries its brief: before starting one, run **List
+`ready-for-agent` issues with no brief** ("Conventions", above). An issue it lists has its brief written, as the
+sections below ask, and posted first.
 
 ### Before writing the current behavior
 
@@ -53,15 +64,27 @@ A brief that asks for a rule or a procedure to be written down names the one doc
 any, that point at it (`CODING_STANDARDS.md`, "One concept, one wording"), so that the agent does not meet it with a
 restatement.
 
+## An `.out-of-scope/` file
+
+The triage skill writes an `.out-of-scope/` file by the format of its `OUT-OF-SCOPE.md`, which lives in the plugin
+cache, outside this repository. What this repository asks on top of it is of the file's "Why this is out of scope": it
+states the decision in a sentence and points at the ADR, or the issue comment, that states the reasons, restating none
+of them (`CODING_STANDARDS.md`, "One concept, one wording").
+`.out-of-scope/unsupervised-rejection-on-a-three-family-panel.md` is one: its "Why" points at ADR 0005.
+
 ## A rule a document already states
 
-A question of triage, or a fact a handoff passes on, is often one a document of this repository already answers.
+A question of triage, or a fact a handoff passes on, is often one a document of this repository, or its code, already
+answers.
 
 - Before a question goes into the notes triage posts (the triage skill's `## Triage Notes`, under "What we still need
-  from you"), look for that document. When one answers it, the notes quote its rule with a `read:` marker ("How each
-  statement was established", above), which dates the quote by its commit, and ask only what the rule leaves open
-  (#453's asked one that `docs/CHANGELOG.md`, "版本規則", answers). A question that asks the owner to set a written rule
-  aside says so, and names the rule and where it is written.
+  from you"), look for the document that answers it, and for the code that already does what it asks about (the
+  triage skill's redundancy check, applied to that question). When either answers it, the notes quote the rule, or say
+  what the code does, with a `read:` marker ("How each statement was established", above), which dates it by its
+  commit, and ask only what it leaves open. #453's asked one that `docs/CHANGELOG.md`, "版本規則", answers; #471's asked
+  whether to build a family weight penalty that the weights `scripts/calibrate.py` suggests already carry, which #480
+  found and closed as already implemented. A question that asks the owner to set a written rule aside says so, and
+  names the rule and where it is written.
 - A handoff is held to `CODING_STANDARDS.md`, "One concept, one wording", as any document is: it names the document
   that states a rule it relies on, and quotes none, for the session that reads it takes a restatement, dated by no
   commit, for the rule itself.
