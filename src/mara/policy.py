@@ -298,13 +298,14 @@ def p8_unsupervised_reject(cfg: MaraConfig, workspace: Workspace, today: dt.date
 
     `gate.unsupervised_reject_allowed: true` is only valid while the Evidence record `calib/latest.json` (written by
     scripts/calibrate.py) stands (mara.evidence) and records a passing test. While it is false - the default - every
-    rejected non-D finding goes to the human queue instead of being dropped without review. The first thing wrong is
-    said, in this order: the mode, the test, the date.
+    rejected or dropped finding no human has ruled on goes to the human queue for its rejection review
+    (docs/adr/0005-jury-outcome.md). The first thing wrong is said, in this order: the mode, the test, the date.
     """
     if not cfg.gate.unsupervised_reject_allowed:
         return PolicyResult(
             "P8", "unsupervised-reject", True,
-            "unsupervised_reject_allowed is false: every rejected non-D finding goes to the human queue",
+            "unsupervised_reject_allowed is false: every rejected or dropped finding goes to the human queue for its "
+            "rejection review",
         )
     try:
         latest = json.loads(resolve(AAT_EVIDENCE, workspace.root).read_text(encoding="utf-8"))
