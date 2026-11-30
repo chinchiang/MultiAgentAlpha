@@ -41,8 +41,8 @@ REQUEST = {"target": "fixtures/vuln-sample", "provider": "mock", "config": "conf
            "sarif_dir": "fixtures/vuln-sample-sarif", "title": "合成示範 / Offline demo"}
 _DATA_BLOCK = re.compile(r'<script type="application/json" id="demo">(.*?)</script>', re.S)
 _ISO = re.compile(r"\b(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})?\b")
-# what a capture must never carry: this machine's paths (the scrub below replaces the ones it knows)
-MACHINE_PATHS = ("/home/", "/root/", "/tmp/", "/Users/", "/private/var/", "\\Users\\", "site-packages")
+# what a capture must never carry: the build host's paths (the scrub below replaces the ones it knows)
+MACHINE_PATHS = ("/home/", "/root/", "/tmp/", "/opt/", "/Users/", "/private/var/", "\\Users\\", "site-packages")
 
 
 def _client(httpd: Any) -> Any:
