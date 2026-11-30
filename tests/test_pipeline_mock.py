@@ -113,9 +113,9 @@ def test_tool_corroboration_respects_tool_dimensions():
 def test_multi_family_agreement_without_tool_yields_tier_b(mock_report):
     _, report = mock_report
     _, cons = _accepted(report)
-    curl = next(f for f in report.findings if f.cwe == "CWE-494")
-    assert not cons[curl.id].tool_corroborated
-    assert cons[curl.id].tier == EvidenceTier.B
+    weak_hash = next(f for f in report.findings if f.cwe == "CWE-916")  # no tool scan reports it: it is the model families' alone
+    assert not cons[weak_hash.id].tool_corroborated
+    assert cons[weak_hash.id].tier == EvidenceTier.B
 
 
 def test_gate_blocks_on_high_tier_high_severity(mock_report):
