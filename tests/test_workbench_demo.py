@@ -84,6 +84,26 @@ def test_the_capture_scrub_replaces_this_machines_paths_and_times(tmp_path):
     assert data["api"]["/api/env"]["platform"] == "Linux-x86_64" and data["api"]["/api/jobs"] == {"jobs": []}
 
 
+def test_the_capture_scrub_replaces_the_path_of_the_node_it_found(tmp_path):
+    """The workbench says where the build host found node (`mara.web.env.node`). The scrub replaces that path by the bare
+    name `node`, as python's executable becomes `python3`; node's version and `ok` stay, and a node that was not found
+    (`path` None) is left as it is."""
+    rid = "20990101-000000-abcdef"
+
+    def scrubbed(node):
+        raw = {"api": {"/api/configs": {"configs": [{"path": "config/mara.mock.yaml", "provider_mode": "mock"}]},
+                       "/api/env": {"actions": {}, "platform": "Linux-6.1-custom", "node": node},
+                       "/api/jobs": {"jobs": []}, "/api/runs": {"runs": [{"id": rid, "artifacts": []}]},
+                       f"/api/runs/{rid}": {"run": {"id": rid, "artifacts": []}}}, "files": {}}
+        return demo.scrub(raw, rid, tmp_path / "mara-demo-x")
+
+    found = scrubbed({"ok": True, "path": "/home/someone/.local/bin/node", "version": "v24.19.0"})
+    assert found["api"]["/api/env"]["node"] == {"ok": True, "path": "node", "version": "v24.19.0"}
+    assert "/home/" not in json.dumps(found)
+    none = {"ok": False, "path": None, "version": None}  # no node on the build host: there is no path to take out
+    assert scrubbed(dict(none))["api"]["/api/env"]["node"] == none
+
+
 def test_a_capture_that_names_a_machine_path_is_refused():
     bad = json.loads(json.dumps(DATA))
     bad["api"]["/api/env"]["workspace"] = "/home/someone/MultiAgentAlpha"

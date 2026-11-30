@@ -1,0 +1,18 @@
+focused: [tests/test_workbench_demo.py]
+mutations:
+  - name: the path of the node the build host found is kept, so scrub's own check refuses the capture
+    file: scripts/build_workbench_demo.py
+    caught_by: tests/test_workbench_demo.py::test_the_capture_scrub_replaces_the_path_of_the_node_it_found
+    error: RuntimeError
+    old: '        node["path"] = "node"'
+    new: '        node["path"] = node["path"]'
+  - name: the version of the node is taken out with its path
+    file: scripts/build_workbench_demo.py
+    caught_by: tests/test_workbench_demo.py::test_the_capture_scrub_replaces_the_path_of_the_node_it_found
+    old: '        node["path"] = "node"'
+    new: '        node.update(path="node", version=None)'
+  - name: a node that was not found is given a name
+    file: scripts/build_workbench_demo.py
+    caught_by: tests/test_workbench_demo.py::test_the_capture_scrub_replaces_the_path_of_the_node_it_found
+    old: '    if isinstance(node, dict) and node.get("path"):'
+    new: '    if isinstance(node, dict):'
