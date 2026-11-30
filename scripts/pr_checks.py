@@ -14,20 +14,25 @@ Once none is pending it prints the head it read, then one line per check: its bu
 its name and how long it ran. A job whose log cannot be read is named on a LOG line, and the rest is still printed.
 
 Then the result line of each tool step 6 reads (RESULTS): the last line printed by the step that runs that tool's
-script, the step found by its command; a step on the seeded fixture is not one on the change, and is left out. A
-script with no hit prints its clean line last (RESULTS copies each); one with hits prints them, then a summary that is
-not clean. Each result line is printed once with its job: ok when it is the clean line, NOT when it is another or the
-step printed nothing (with the step to read), and MISS when the logs hold fewer of the tool's steps than CI runs (one
-each; four for osv-scanner).
+script, the step found by its command; a step on the seeded fixture is not one on the change, and is left out. A job's
+log is cut into steps at the lines GitHub begins each step with (steps), not by the step column gh writes beside each
+line, which is UNKNOWN STEP on every line when the run's log archive holds no file per step of the job: it holds them
+only for a while after the run ends, and in a rerun attempt only for the jobs that ran again. A script with no hit
+prints its clean line last (RESULTS copies each); one with hits prints them, then a summary that is not clean. Each
+result line is printed once with its job: ok when it is the clean line, NOT when it is another or the step printed
+nothing (with the step to read), and MISS when the logs hold fewer of the tool's steps than CI runs (one each; four for
+osv-scanner).
 
-Under semgrep's result line, when it is ok, first the Change run (GLOSSARY.md), read from the link of the check whose log
-holds that line, `Change run <run>` (the run whose l0-sarif docs/agents/pr-flow.md step 6 compares with the local one),
-then the Reference run (GLOSSARY.md): `Reference run <run> (<head>): <its result line>`. When its accepted count is not
-the pull request's, it downloads the l0-sarif artifact of both runs into a temporary directory and compares their
-semgrep.sarif (scripts/semgrep_diff.py's compare): each hit the pull request's holds and the Reference run's does not,
-`+ <rule>  <file>:<line>`, then each the other way, `-`, or that no hit differs. When there is no Reference run, or a gh
-call for it or a download fails, or a semgrep.sarif cannot be read, a line says so. These lines inform: none of them
-changes the exit.
+Under semgrep's result line, when it is ok, first the Change run (GLOSSARY.md), read from the link of the check whose
+log holds that line, `Change run <run>` (the run whose l0-sarif docs/agents/pr-flow.md step 6 compares with the local
+one), then each run of main read before the Reference run and passed over, newest first, `passed over main's run <run>
+(<head>): <why>` (reference_run), then the Reference run (GLOSSARY.md): `Reference run <run> (<head>): <its result
+line>`. When its accepted count is not the pull request's, it downloads the l0-sarif artifact of both runs into a
+temporary directory and compares their semgrep.sarif (scripts/semgrep_diff.py's compare): each hit the pull request's
+holds and the Reference run's does not, `+ <rule>  <file>:<line>`, then each the other way, `-`, or that no hit
+differs. When there is no Reference run, or a gh call for it or a download fails, or a semgrep.sarif cannot be read, a
+line says so; the runs passed over come before the line saying there is none, and are not printed when a gh call
+fails. These lines inform: none of them changes the exit.
 
 Then the skipped tests of each job that runs pytest: how many (pytest -rs folds one reason's skips into one line,
 SKIPPED [n]), and in full every skip no missing tool explains. A reason holding "not installed" (TOOL_NOT_INSTALLED) is
@@ -105,6 +110,9 @@ SEMGREP_COUNT = re.compile(r"^clean: (\d+) accepted finding\(s\)")  # the accept
 SEMGREP_TIMEOUT = re.compile(r"; \d+ timeout\(s\) ")  # in a result line whose scan dropped the hits of a timeout
 JOB_LINK = re.compile(r"/actions/runs/(\d+)/job/(\d+)$")  # a check's link that is a job's: its run and its job
 INDENT = "     "  # the lines that belong to the line above them
+STEP_RUN = "##[group]Run "  # the first line GitHub writes of each step that runs a command or an action
+POST_JOB = ("Post job cleanup.", "Cleaning up orphan processes")  # the first line of each post step, and of the job's end
+UNKNOWN_STEP = "UNKNOWN STEP"  # gh's step column on every line of a job whose steps the run's log archive does not name
 
 Step = tuple[str, str, list[str]]  # (job, step, its lines)
 
@@ -124,14 +132,20 @@ def gh_json(gh: str, *args: str) -> object:
 
 def steps(log: str) -> list[Step]:
     """(job, step, its lines) of a job's log as gh run view --log writes it, one line per `job<TAB>step<TAB>time text`,
-    the time and terminal colours taken off."""
+    the time and terminal colours taken off. The steps are cut by the text, whatever the step column says: a step
+    begins at each `##[group]Run ` line (STEP_RUN), and at each of the lines GitHub begins a post step or the job's end
+    with (POST_JOB), so that neither is read as part of the step before it; the lines before the first such line, and
+    those of another job, begin a step too. A step is named by the step column of its first line; a step whose first
+    line is a `##[group]Run ` line under UNKNOWN STEP is named by that line's `Run <command>` instead, as gh names a
+    step that has no name of its own, and the others under UNKNOWN STEP keep that name."""
     out: list[Step] = []
     for row in log.splitlines():
         job, _, rest = row.partition("\t")
         step, _, text = rest.partition("\t")
         text = ANSI.sub("", text.partition(" ")[2])
-        if not out or out[-1][:2] != (job, step):
-            out.append((job, step, []))
+        if not out or out[-1][0] != job or text.startswith(STEP_RUN) or text in POST_JOB:
+            from_command = step == UNKNOWN_STEP and text.startswith(STEP_RUN)
+            out.append((job, text.removeprefix("##[group]") if from_command else step, []))
         out[-1][2].append(text)
     return out
 
@@ -175,7 +189,7 @@ def wait_for_checks(gh: str, pr: str, interval: float) -> tuple[str, list[dict]]
 
 def runs(lines: list[str], command: re.Pattern) -> bool:
     """Whether a step, by its lines, runs a command `command` matches."""
-    return bool(lines) and lines[0].startswith("##[group]Run ") and bool(command.search(lines[0]))
+    return bool(lines) and lines[0].startswith(STEP_RUN) and bool(command.search(lines[0]))
 
 
 def last_line(lines: list[str]) -> str:
@@ -211,19 +225,39 @@ def semgrep_clean(line: str) -> re.Match | None:
     return SEMGREP_COUNT.match(line) if SEMGREP.clean.search(line) else None
 
 
-def reference_run(gh: str, workflow: str, job: str) -> tuple[dict, str] | str:
-    """(the run, as gh run list gives it, and its semgrep result line) of the Reference run (GLOSSARY.md) of a pull
-    request whose semgrep line is in its job named `job` of `workflow`; the reason there is none instead.
-    CalledProcessError when gh fails."""
+def passed_over(lines: list[str], job: str) -> str | None:
+    """Why a job named `job` of a run of main, which printed the semgrep result lines `lines`, does not make the run the
+    Reference run (none of them, more than one, one that is not clean, or one naming a timeout); None when it does."""
+    if not lines:
+        return f"no semgrep result line in its job {job}"
+    if len(lines) > 1:
+        return f"{len(lines)} semgrep result lines in its job {job}"
+    if not semgrep_clean(lines[0]):
+        return f"its semgrep result line is not clean: {lines[0]}"
+    if SEMGREP_TIMEOUT.search(lines[0]):
+        return f"its semgrep result line names a timeout: {lines[0]}"
+    return None
+
+
+def reference_run(gh: str, workflow: str, job: str) -> tuple[list[tuple[dict, str]], tuple[dict, str] | str]:
+    """The Reference run (GLOSSARY.md) of a pull request whose semgrep line is in its job named `job` of `workflow`:
+    (each run of main read before it and passed over, newest first, with why: passed_over's for its last job named
+    `job`, or that it has none; then the run, as gh run list gives it, and its semgrep result line, or the reason there
+    is none). CalledProcessError when gh fails."""
     listed = gh_json(gh, "run", "list", "--workflow", workflow, "--branch", "main", "--event", "push", "--status", "completed",
                      "--limit", str(REFERENCE_RUNS), "--json", "databaseId,headSha")
+    passed_over_runs = []
     for run in listed:
         jobs = gh_json(gh, "run", "view", str(run["databaseId"]), "--json", "jobs")["jobs"]
+        why = f"no job named {job}"
         for found in (j for j in jobs if j["name"] == job):
             lines = semgrep_lines(steps(gh_text(gh, "run", "view", "--job", str(found["databaseId"]), "--log")))
-            if len(lines) == 1 and semgrep_clean(lines[0]) and not SEMGREP_TIMEOUT.search(lines[0]):
-                return run, lines[0]
-    return f"none of main's last {REFERENCE_RUNS} completed push runs of {workflow} has a semgrep line that is clean with no timeout"
+            if (reason := passed_over(lines, job)) is None:
+                return passed_over_runs, (run, lines[0])
+            why = reason
+        passed_over_runs.append((run, why))
+    return passed_over_runs, (f"none of main's last {REFERENCE_RUNS} completed push runs of {workflow} has a semgrep result "
+                              "line that is clean with no timeout")
 
 
 def reference_lines(gh: str, jobs: list[tuple[dict, list[Step]]]) -> list[str]:
@@ -236,14 +270,16 @@ def reference_lines(gh: str, jobs: list[tuple[dict, list[Step]]]) -> list[str]:
     change_run = JOB_LINK.search(check["link"])[1]  # the Change run: printed first, and its l0-sarif downloaded below
     change_line = [f"{INDENT}Change run {change_run}"]
     try:
-        ref = reference_run(gh, check.get("workflow", ""), check["name"])
+        passed_over_runs, ref = reference_run(gh, check.get("workflow", ""), check["name"])
     except subprocess.CalledProcessError as e:
         return change_line + [f"{INDENT}Reference run: gh {' '.join(e.cmd[1:3])} failed: {(e.stderr or '').strip()}"]
+    before_reference = change_line + [f"{INDENT}passed over main's run {r['databaseId']} ({r['headSha'][:12]}): {why}"
+                                      for r, why in passed_over_runs]
     if isinstance(ref, str):
-        return change_line + [f"{INDENT}Reference run: {ref}"]
+        return before_reference + [f"{INDENT}Reference run: {ref}"]
     run, line = ref
     ref_run = str(run["databaseId"])
-    out = change_line + [f"{INDENT}Reference run {ref_run} ({run['headSha'][:12]}): {line}"]
+    out = before_reference + [f"{INDENT}Reference run {ref_run} ({run['headSha'][:12]}): {line}"]
     if count[1] == SEMGREP_COUNT.match(line)[1]:
         return out
     with tempfile.TemporaryDirectory() as tmp:
