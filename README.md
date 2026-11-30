@@ -25,8 +25,10 @@ This repository contains two things:
    line; its [read-only demo](https://chinchiang.github.io/MultiAgentAlpha/workbench/) runs on GitHub Pages.
 
 **Start here.** With Python 3.11 on Linux x86_64 and a virtual environment active, three installs and one command
-give a complete offline review of the seeded vulnerable fixture, with no API key and no network after the installs
-(other interpreters and platforms: [INSTALL.md](INSTALL.md) section 2.3):
+give an offline review of the seeded vulnerable fixture, with no API key and no network after the installs. It ends
+incomplete and its gate blocks, on purpose: a mock family refuses a dimension, findings await a human and the seeded
+tool alerts have no ruling (`out/report.md` lists the reasons; other interpreters and platforms:
+[INSTALL.md](INSTALL.md) section 2.3):
 
 ```bash
 python -m pip install --require-hashes --only-binary=:all: -r tools/dev-requirements.txt
@@ -290,6 +292,10 @@ mara review path/to/repo --config config/mara.yaml --out out
 python3 scripts/live_smoke.py       # tests: one call per model of config/mara.test.yaml (Claude Haiku 4.5)
 ```
 
+`config/mara.yaml` holds placeholders for the self-hosted endpoint, its DNS zone, its CA file and the approval numbers:
+this repository is public. Keep the organisation's real values in `config/local/` (ignored by git; INSTALL.md
+section 4) and run with `-c config/local/mara.yaml` in place of `config/mara.yaml` above.
+
 Tests against the real endpoints use `config/mara.test.yaml`: the production panel with Claude Haiku 4.5
 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) in Claude's seat, cheaper and faster than Opus 5.5.
 `AWS_MODEL`, when set, replaces that model (`model_env: AWS_MODEL`); the value is applied before validation,
@@ -376,8 +382,8 @@ The labelled calibration samples under `calib/samples/` carry planted credential
 secret preflight would block every live calibration call. `mara review --calibration-sample`
 (`scripts/calibration_run.py` sets it only for targets below `calib/samples/`) exempts exactly the
 gitleaks findings whose file and line match a CWE-798 label in the sample's MARA answer key; any
-other secret, a target elsewhere, or a sample without an answer key still blocks live egress, and
-the exemption is written to the audit trail.
+other secret still blocks live egress, a target elsewhere or a sample without an answer key is refused as a usage
+error (`bad_calibration_sample`), and the exemption is written to the audit trail.
 
 A failed provider call is recorded as a provider error (`reviewer_errors`, per family), not as a
 refusal, so a rate limit or an outage is never charged to the model in the bias audit or the
@@ -460,8 +466,9 @@ for s in calib/samples/*/; do mara review "$s" --provider mock --out calib-out/$
 python scripts/calibrate.py --mode mock
 ```
 
-For a live run point the same commands at `config/mara.yaml` (three reachable family endpoints: Bedrock declared
-ZDR, Gemini with its recorded retention approval, and on-premises GLM) and pass `--mode live`.
+For a live run use `python3 scripts/calibration_run.py --mode live --config config/mara.yaml` (three reachable family
+endpoints: Bedrock declared ZDR, Gemini with its recorded retention approval, and on-premises GLM). It reviews each
+sample with `--calibration-sample` (below), which the planted secrets need, and runs `calibrate.py --mode live`.
 `scripts/fetch_calib_corpora.sh` fetches OWASP Juice Shop
 and WebGoat, each at the commit of a pinned release tag (`scripts/fetch_calib_corpora.py`: Juice Shop v20.3.0,
 WebGoat v2026.4; a checkout at another commit is refused), so labels stay tied to the code they describe; they need human-authored `labels.json` files before they count. A sample's
@@ -868,9 +875,9 @@ Such findings leave the queue and no longer make the review incomplete; the jury
 decision that is not usable settles nothing; the finding stays queued with `decision_not_usable:<reason>`. When
 `calib/decisions/backlog.json` shows more open tickets than `human_queue.backlog_limit`, the pipeline
 raises the alpha threshold and — with `human_queue.tighten_exclude_tier_c`, the default — stops queuing
-tier C at `human_queue.queue_tier_c_min_severity`. Nobody then looks at those findings, so one the jury
-accepts blocks the gate like tier A/B (`tier_c_blocked_while_tightened` in the bias audit) instead of
-passing on a single family's word: tightening cuts human work, it never loosens. The `human-queue` CI job runs
+tier C at `human_queue.queue_tier_c_min_severity`. Nobody then looks at those findings, and one the jury
+accepts does not block the gate, as no tier C finding does (policy S3), unless a human confirmed it as a true
+positive at a blocking severity. The `human-queue` CI job runs
 on push to `main` with `issues: write` only and stays in dry-run until the repository variable
 `MARA_HUMAN_QUEUE_ISSUES` is `true`. See `docs/human-queue.md`.
 

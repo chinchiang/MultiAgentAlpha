@@ -74,7 +74,7 @@ questions:
     question: The open ticket backlog exceeds human_queue.backlog_limit. What does the pipeline do?
     options:
       a: Accepts low-agreement findings automatically to drain the queue
-      b: Raises the alpha threshold and stops queuing tier C; it never loosens
+      b: Raises the alpha threshold and stops queuing tier C, instead of approving faster
       c: Sends everything to the PSIRT
     answer: b
     rationale: "src/mara/human_queue.py::tightening; report section 15.2 on review fatigue."
@@ -87,7 +87,7 @@ questions:
       b: Read the file at the quoted line, check whether the named control actually applies on that path, then decide
       c: Close the ticket without a decision label
     answer: b
-    rationale: "The ticket carries the un-blinded context precisely so a person checks the code; a closed ticket without a decision label is ignored by the sync (docs/human-queue.md section 2)."
+    rationale: "The ticket carries the un-blinded context precisely so a person checks the code; a ticket closed without a decision label is not recorded: the sync lists it and exits 2 (scripts/human_queue_issues.py)."
 
   - id: T10
     roles: [developer]

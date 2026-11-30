@@ -19,5 +19,6 @@ done
 python scripts/calibrate.py --mode mock
 ```
 
-Replace `--provider mock` with `--config config/mara.yaml` once the three family endpoints are
-reachable, and pass `--mode live` to calibrate.py.
+For a live run, once the three family endpoints are reachable, use `python3 scripts/calibration_run.py --mode live
+--config config/mara.yaml`: it reviews each sample with `--calibration-sample` (the samples' planted secrets would
+otherwise block live egress at the secret preflight) and then runs `calibrate.py --mode live`.
