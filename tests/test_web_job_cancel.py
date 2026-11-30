@@ -83,6 +83,8 @@ def test_a_job_that_runs_past_its_timeout_is_stopped_and_recorded_timed_out(regi
     assert _until(lambda: reg.get(job["id"])["status"] != "running"), "the job was left running past its timeout"
     ended = reg.get(job["id"])
     assert (ended["status"], ended["exit_code"]) == ("timed_out", -signal.SIGTERM)
+    # The waiter records the exit before it returns, and the job's child is running until the waiter has returned.
+    assert _until(lambda: not reg.children.any_running()), "the job's waiter did not return after recording its exit"
     assert started[0].poll() == -signal.SIGTERM and not reg.children.any_running()
 
 
@@ -95,6 +97,8 @@ def test_a_job_that_ends_in_time_is_recorded_by_its_exit_code_and_its_timer_is_d
         assert _until(lambda job=job: reg.get(job["id"])["status"] != "running")
         ended = reg.get(job["id"])
         assert (ended["status"], ended["exit_code"]) == (status, exit_code)
+        # The waiter records the exit before it returns, and admission refuses another job until the waiter has returned.
+        assert _until(lambda: not reg.children.any_running()), "the job's waiter did not return after recording its exit"
     assert reg._timers == {}, "no timer is kept for a job that ended"
     time.sleep(0.9)  # past the timeout: a timer left armed would now stop nothing and record nothing
     assert reg._timed_out == set() and reg.get(job["id"])["status"] == "failed"
