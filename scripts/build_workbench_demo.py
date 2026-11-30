@@ -105,6 +105,9 @@ def scrub(raw: dict[str, Any], run_id: str, out_dir: Path) -> dict[str, Any]:
     api["/api/configs"]["configs"] = [c for c in api["/api/configs"]["configs"] if c.get("provider_mode") == "mock"]
     api["/api/env"]["actions"] = {k: False for k in api["/api/env"].get("actions", {})}
     api["/api/env"]["platform"] = "Linux-x86_64"  # the build host's kernel and libc are nobody's business
+    node = api["/api/env"].get("node")  # where the build host found node: the bare name `node`, as python's executable is `python3`
+    if isinstance(node, dict) and node.get("path"):
+        node["path"] = "node"
     api["/api/jobs"] = {"jobs": []}
     for run in [api[f"/api/runs/{run_id}"]["run"], *api["/api/runs"]["runs"]]:
         run["artifacts"] = [n for n in run.get("artifacts", []) if n in DOWNLOADS]
