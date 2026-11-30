@@ -87,7 +87,7 @@ class Pipeline:
         # Counters (default 0) and the jury's statistics; becomes the report's bias_audit (GLOSSARY.md: bias audit)
         self.audit = Audit()
         self.log: list[str] = []
-        # G-11: the human queue tightens when its ticket backlog is over the limit (never loosens)
+        # G-11: the human queue tightens when its ticket backlog is over the limit (it queues fewer findings, tier C ones included)
         from .decisions import read_backlog
         from .human_queue import tightening
 

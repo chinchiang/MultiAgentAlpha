@@ -111,8 +111,8 @@ psirt:
 # scripts/human_queue_issues.py turns them into GitHub issues (one per stable key, label below) and brings
 # the decisions on closed tickets back into calib/decisions/, which scripts/calibrate.py reads as labels.
 # When calib/decisions/backlog.json says more tickets are open than backlog_limit, the pipeline tightens:
-# tier C stops being queued; an accepted tier C finding at queue_tier_c_min_severity then blocks the gate instead
-# of passing unseen. It never loosens. tighten_alpha_step would also raise the alpha threshold, and is 0 here: a
+# tier C stops being queued; an accepted tier C finding at queue_tier_c_min_severity then passes on the jury's word,
+# unseen: a tier C finding never blocks the gate (policy S3). tighten_alpha_step would also raise the alpha threshold, and is 0 here: a
 # finding with one finder has two judges, whose agreement proxy is 0.25 or 1.0, so no step below 0.6 moves the
 # threshold past a value the proxy takes, and raising it would send more to the humans already behind.
 # See docs/human-queue.md.

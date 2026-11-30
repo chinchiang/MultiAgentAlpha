@@ -105,14 +105,14 @@ def test_a_finding_blocks_at_its_gate_severity_the_higher_of_the_finders_vector_
     assert odd_band.gate_severity == "High", "a band that is none (a report edited by hand) neither raises nor lowers it"
 
 
-def test_while_the_queue_is_tightened_an_accepted_tier_c_finding_at_the_severity_floor_blocks():
-    """Tightening (G-11) stops queueing such findings, so nobody looks at them; they block instead of passing on one
-    family's word and the jury. Tightening may cut human work, it never lets more through."""
+def test_while_the_queue_is_tightened_an_accepted_tier_c_finding_at_the_severity_floor_does_not_block():
+    """A tier C finding never blocks (policy S3, docs/policy/mara-review-policy.md): tightening (G-11) stops queueing
+    such findings, and they pass the gate. Only a human's true positive on one blocks, as below."""
     rows = [row("F-1", "C", "High", "accepted"), row("F-2", "C", "Medium", "accepted"), row("F-3", "D", "Critical", "dropped")]
     tightened = replace(OUTCOME, exclude_tier_c=True)
     a = assess(FACTS, rows, [], [dim("xss", 80.0)], tightened, GATE)
-    assert blocking_reasons(rows, tightened, GATE) == {"F-1": "tier_c_while_tightened"} and a.tier_c_blocked_while_tightened == 1
-    assert a.gate_reasons == ("tier_c_while_tightened",)
+    assert blocking_reasons(rows, tightened, GATE) == {} and a.tier_c_blocked_while_tightened == 0
+    assert a.gate_passed and a.gate_reasons == ()
     # untightened, tier C at the floor goes to a human; once a human confirms it, it blocks for that, not for the tightening
     untightened = [row("F-1", "C", "High", "needs_human", decision="true_positive"), row("F-2", "C", "Medium", "accepted")]
     a = assess(FACTS, untightened, [], [dim("xss", 80.0)], OUTCOME, GATE)
@@ -124,13 +124,12 @@ def test_while_the_queue_is_tightened_an_accepted_tier_c_finding_at_the_severity
 
 
 def test_gate_reasons_come_in_a_fixed_order_without_repeats():
-    rows = [row("F-1", "A", "High", "accepted"), row("F-2", "B", "Critical", "accepted"), row("F-3", "C", "High", "accepted"),
-            row("F-4", "B", "Medium", "needs_human")]
-    a = assess(FACTS, rows, [], [dim("xss", 40.0), dim("secrets", 30.0)], replace(OUTCOME, exclude_tier_c=True), GATE)
-    assert a.gate_reasons == ("review_incomplete", "blocking_tier_and_severity", "tier_c_while_tightened", "dimension_below_minimum")
+    rows = [row("F-1", "A", "High", "accepted"), row("F-2", "B", "Critical", "accepted"), row("F-4", "B", "Medium", "needs_human")]
+    a = assess(FACTS, rows, [], [dim("xss", 40.0), dim("secrets", 30.0)], OUTCOME, GATE)
+    assert a.gate_reasons == ("review_incomplete", "blocking_tier_and_severity", "dimension_below_minimum")
     confirmed = [*rows, row("F-5", "D", "Critical", "dropped", decision="true_positive")]
-    a = assess(FACTS, confirmed, [], [dim("xss", 40.0)], replace(OUTCOME, exclude_tier_c=True), GATE)
-    assert a.gate_reasons == ("review_incomplete", "blocking_tier_and_severity", "tier_c_while_tightened",
+    a = assess(FACTS, confirmed, [], [dim("xss", 40.0)], OUTCOME, GATE)
+    assert a.gate_reasons == ("review_incomplete", "blocking_tier_and_severity",
                               "human_confirmed_at_blocking_severity", "dimension_below_minimum")
     low = assess(FACTS, [], [], [dim("xss", 59.9), dim("secrets", 100.0)], OUTCOME, GATE)
     assert (low.review_status, low.gate_passed, low.gate_reasons) == ("complete", False, ("dimension_below_minimum",))
@@ -164,17 +163,15 @@ def _old_final_needs_human(c: ConsensusResult) -> bool:  # ConsensusResult.final
 def _old_rules(facts: ReviewFacts, consensus, tool_results, dims, *, exclude_tier_c: bool):
     """Pipeline.run()'s gate section and Pipeline.blocking_reason as they were before mara.review_status, with the
     config of OUTCOME and GATE. Returns (incomplete, overall, gate, blocking, tier_c_blocked_while_tightened)."""
-    from mara.scoring.outcome import tier_c_needs_human
-
-    block_on_tiers, block_on_severity, min_dimension_score, tier_c_min = ["A", "B"], ["High", "Critical"], 60.0, "High"
+    block_on_tiers, block_on_severity, min_dimension_score = ["A", "B"], ["High", "Critical"], 60.0
 
     def blocking_reason(c):
         if not _old_final_accepted(c):
             return None
         if c.tier.value in block_on_tiers and c.cvss4_severity in block_on_severity:
             return "blocking_tier_and_severity"
-        if exclude_tier_c and tier_c_needs_human(c.tier, c.cvss4_severity, tier_c_min):
-            return "tier_c_while_tightened"
+        # the rule dropped since: a tightened queue's tier C finding at the floor no longer blocks (policy S3 says a tier C
+        # finding never blocks), so exclude_tier_c changes no blocking reason
         # the one rule added since (docs/adr/0003-human-resolution.md, amended 2026-11-22): a human true positive blocks
         # at a blocking severity whatever its tier
         if c.human_decision and c.human_decision["decision"] == "true_positive" and c.cvss4_severity in block_on_severity:
@@ -208,8 +205,6 @@ def _old_rules(facts: ReviewFacts, consensus, tool_results, dims, *, exclude_tie
         if reason:
             gate = False
             blocking[c.finding_id] = reason
-            if reason == "tier_c_while_tightened":
-                tier_c += 1
     if any(x.score < min_dimension_score for x in dims):
         gate = False
     return incomplete, overall, gate, blocking, tier_c
@@ -309,12 +304,12 @@ def test_a_row_waiting_for_a_human_without_a_recorded_reason_says_so(mock_report
     assert line.endswith("awaiting human decision: no reason recorded")
 
 
-def test_the_pipeline_writes_the_tier_c_blocks_assess_counts_into_the_audit(root, tmp_path, monkeypatch):
-    """docs/adr/0007-review-status-and-gate.md: run() writes the counts assess returns into the audit. The seeded review,
-    with both judges of F-0050 calling it a true positive: scoring makes it an accepted tier C finding of Low severity,
-    which the queue's tier-C floor (set to Low here) would send to a human, but the queue is tightened over its backlog,
-    so nobody looks at it and it blocks."""
+def test_a_tier_c_finding_the_tightened_queue_no_longer_shows_does_not_block_the_pipeline_gate(root, tmp_path, monkeypatch):
+    """Policy S3: a tier C finding never blocks. The seeded review, with both judges of F-0050 calling it a true positive:
+    scoring makes it an accepted tier C finding of Low severity, which the queue's tier-C floor (set to Low here) would
+    send to a human, but the queue is tightened over its backlog, so nobody looks at it, and it does not block."""
     import json
+    import shutil
 
     from mara.config import load_config
     from mara.pipeline import Pipeline
@@ -336,8 +331,11 @@ def test_the_pipeline_writes_the_tier_c_blocks_assess_counts_into_the_audit(root
         return replace(reply, structured={"items": votes})
 
     Panel.seated_in(pipe).always("judge", f_0050_true_positive)
-    report = pipe.run(root / "fixtures" / "vuln-sample", sarif_dir=root / "fixtures" / "vuln-sample-sarif", provider_mode="mock")
+    # without the dependency scans: osv-scanner and trivy report F-0050's package, which corroborates it and makes it tier A
+    sarif = tmp_path / "sarif"
+    shutil.copytree(root / "fixtures" / "vuln-sample-sarif", sarif, ignore=shutil.ignore_patterns("osv-scanner.sarif", "trivy.sarif"))
+    report = pipe.run(root / "fixtures" / "vuln-sample", sarif_dir=sarif, provider_mode="mock")
     row = next(c for c in report.consensus if c.finding_id == "F-0050")
     assert (row.tier.value, row.cvss4_severity, row.jury_outcome) == ("C", "Low", "accepted")
-    assert row.blocking_reason == "tier_c_while_tightened" and "tier_c_while_tightened" in report.gate_reasons
-    assert report.bias_audit["tier_c_blocked_while_tightened"] == 1
+    assert row.blocking_reason is None and "tier_c_while_tightened" not in report.gate_reasons
+    assert report.bias_audit.get("tier_c_blocked_while_tightened", 0) == 0

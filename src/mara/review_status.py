@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal, get_args
 from .audit import INCOMPLETE_COUNTERS
 from .identity import norm_path
 from .schemas import BlockingReason, ConsensusResult, DimensionScore, GateReason
-from .scoring.outcome import OutcomePolicy, tier_c_needs_human
+from .scoring.outcome import OutcomePolicy
 from .tools.evidence import blocks
 from .tools.runner import ToolRun
 from .tools.sarif import ToolResult
@@ -102,8 +102,9 @@ OWN_INCOMPLETE_REASONS = (CONTEXT_COVERAGE_INCOMPLETE, SOURCE_EGRESS_BLOCKED, EX
                           CONTEXT_VIEW_INCOMPLETE, UNRESOLVED_HUMAN_REVIEW, UNRESOLVED_TOOL_FINDINGS)
 INCOMPLETE_REASONS = frozenset(OWN_INCOMPLETE_REASONS) | frozenset(INCOMPLETE_COUNTERS)
 
-# The gate reasons, and GATE_REASONS their fixed order in a report, which is schemas.GateReason's. The three finding codes
-# are also each blocking finding's blocking_reason (schemas.BlockingReason).
+# The gate reasons, and GATE_REASONS their fixed order in a report, which is schemas.GateReason's. The two finding codes
+# this module writes are also each blocking finding's blocking_reason (schemas.BlockingReason, which still holds
+# `tier_c_while_tightened`, written by an older MARA: docs/adr/0007-review-status-and-gate.md, amended 2026-11-30).
 REVIEW_INCOMPLETE: GateReason = "review_incomplete"
 BLOCKING_TIER_AND_SEVERITY: BlockingReason = "blocking_tier_and_severity"
 TIER_C_WHILE_TIGHTENED: BlockingReason = "tier_c_while_tightened"
@@ -137,19 +138,16 @@ def blocking_reasons(consensus: list[ConsensusResult], outcome_policy: OutcomePo
 
 def _blocking_reason(c: ConsensusResult, outcome_policy: OutcomePolicy, gate_policy: GatePolicy) -> BlockingReason | None:
     """Why a finding blocks the gate, or None. Only a finding whose final outcome is accepted blocks (a human ruling
-    outranks the jury): at a tier and severity the gate blocks on, or, while the human queue is tightened and no
-    longer queues tier C at the severity floor (tighten_exclude_tier_c), such a tier C finding, so it does not pass on
-    one family's word plus the jury. Tightening may cut human work; it never lets more through. A finding a human
-    confirmed as a true positive blocks at a severity the gate blocks on whatever its tier: the tier says how much the
-    pipeline's own evidence supports a finding, and a human's ruling that it is real is stronger than any of it. The
-    severity read is the gate severity (schemas.ConsensusResult.gate_severity). An unknown severity ranks above every
-    band."""
+    outranks the jury): at a tier and severity the gate blocks on. A tier C finding never blocks for being tier C
+    (policy S3), also while the human queue is tightened and no longer queues it (tighten_exclude_tier_c): tightening
+    cuts human work, and what the queue no longer shows passes as the jury settled it. A finding a human confirmed as
+    a true positive blocks at a severity the gate blocks on whatever its tier: the tier says how much the pipeline's own
+    evidence supports a finding, and a human's ruling that it is real is stronger than any of it. The severity read is
+    the gate severity (schemas.ConsensusResult.gate_severity). An unknown severity ranks above every band."""
     if c.final_outcome != "accepted":
         return None
     if c.tier.value in gate_policy.block_on_tiers and c.gate_severity in gate_policy.block_on_severity:
         return BLOCKING_TIER_AND_SEVERITY
-    if outcome_policy.exclude_tier_c and tier_c_needs_human(c.tier, c.gate_severity, outcome_policy.tier_c_min_severity):
-        return TIER_C_WHILE_TIGHTENED
     if c.human_confirmed and c.gate_severity in gate_policy.block_on_severity:
         return HUMAN_CONFIRMED_AT_BLOCKING_SEVERITY
     return None

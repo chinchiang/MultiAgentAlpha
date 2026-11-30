@@ -1,4 +1,4 @@
-"""G-11: the human queue is an object with full context, tightens (never loosens) when the ticket
+"""G-11: the human queue is an object with full context, tightens (queues fewer findings) when the ticket
 backlog is over the limit, becomes deduplicated tickets, and decisions come back into calibration."""
 
 import json
@@ -176,11 +176,10 @@ def test_tier_c_high_needs_a_human_until_the_queue_tightens():
     c2 = _scored(cfg, tightened, f)
     assert c2.tier == EvidenceTier.C and c2.accepted and c2.human_reasons == []
     assert build_queue([f], {"F-1": c2}, {}, {}, _votes("F-1"), cfg) == []
-    # ...and since nobody will look at it, it blocks the gate instead of passing (tightening never loosens);
-    # tier C is not in block_on_tiers, so before this rule an over-limit backlog let a tier C Critical through.
-    # The gate reads the tightening the jury outcome was decided under (one OutcomePolicy per review)
+    # ...and nobody will look at it, but it does not block the gate either: a tier C finding never blocks (policy S3),
+    # and tier C is not in block_on_tiers, tightened or not
     assert "C" not in cfg.gate.block_on_tiers
-    assert _blocking(cfg, policy, c2) == {} and _blocking(cfg, tightened, c2) == {"F-1": "tier_c_while_tightened"}
+    assert _blocking(cfg, policy, c2) == {} and _blocking(cfg, tightened, c2) == {}
     # tighten_exclude_tier_c: false keeps tier C in the queue even while tightened
     cfg.human_queue.tighten_exclude_tier_c = False
     kept, is_tightened = _under(cfg, 999)
