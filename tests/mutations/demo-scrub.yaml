@@ -16,3 +16,8 @@ mutations:
     caught_by: tests/test_workbench_demo.py::test_the_capture_scrub_replaces_the_path_of_the_node_it_found
     old: '    if isinstance(node, dict) and node.get("path"):'
     new: '    if isinstance(node, dict):'
+  - name: a path under /opt/ is not refused
+    file: scripts/build_workbench_demo.py
+    caught_by: tests/test_workbench_demo.py::test_a_capture_that_names_a_machine_path_is_refused[/opt/]
+    old: '"/tmp/", "/opt/", "/Users/"'
+    new: '"/tmp/", "/Users/"'

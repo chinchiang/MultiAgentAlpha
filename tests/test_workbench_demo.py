@@ -104,10 +104,13 @@ def test_the_capture_scrub_replaces_the_path_of_the_node_it_found(tmp_path):
     assert scrubbed(dict(none))["api"]["/api/env"]["node"] == none
 
 
-def test_a_capture_that_names_a_machine_path_is_refused():
+@pytest.mark.parametrize("prefix", ["/home/", "/opt/"])
+def test_a_capture_that_names_a_machine_path_is_refused(prefix):
+    """`check_data` names each prefix of `MACHINE_PATHS` a capture's text holds as a machine path: here the workspace's,
+    under a home directory and under /opt/."""
     bad = json.loads(json.dumps(DATA))
-    bad["api"]["/api/env"]["workspace"] = "/home/someone/MultiAgentAlpha"
-    assert any("machine path" in p for p in demo.check_data(bad))
+    bad["api"]["/api/env"]["workspace"] = f"{prefix}someone/MultiAgentAlpha"
+    assert f"names a machine path ({prefix!r})" in demo.check_data(bad)
 
 
 REAL_INSTALL = ROOT / ".mara-tools"
