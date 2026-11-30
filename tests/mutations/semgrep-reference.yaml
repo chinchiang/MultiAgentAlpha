@@ -1,7 +1,7 @@
 focused: [tests/test_semgrep_diff.py, tests/test_pr_checks.py]
 # two semgrep SARIF files compared hit by hit (scripts/semgrep_diff.py), and the Reference run scripts/pr_checks.py
 # prints under the pull request's semgrep line, with the hits the change adds and drops when the counts differ (#436),
-# after the Change run (#451); each mutation breaks one
+# after the Change run (#451), and the runs of main passed over before it, each with why (#505); each mutation breaks one
 mutations:
 - name: a rule id keeps the prefix of where the rules are installed
   file: scripts/semgrep_diff.py
@@ -42,8 +42,8 @@ mutations:
 - name: the runs of main are listed for another workflow than the one of the pull request's semgrep line
   file: scripts/pr_checks.py
   caught_by: tests/test_pr_checks.py::test_a_reference_run_with_the_same_semgrep_count_is_named_under_the_line_and_nothing_is_downloaded
-  old: '        ref = reference_run(gh, check.get("workflow", ""), check["name"])'
-  new: '        ref = reference_run(gh, "MARA review", check["name"])'
+  old: '        passed_over_runs, ref = reference_run(gh, check.get("workflow", ""), check["name"])'
+  new: '        passed_over_runs, ref = reference_run(gh, "MARA review", check["name"])'
 - name: more than main's last ten completed push runs are read
   file: scripts/pr_checks.py
   caught_by: tests/test_pr_checks.py::test_a_reference_run_with_the_same_semgrep_count_is_named_under_the_line_and_nothing_is_downloaded
@@ -67,8 +67,8 @@ mutations:
 - name: a run of main whose semgrep line names a timeout is the Reference run
   file: scripts/pr_checks.py
   caught_by: tests/test_pr_checks.py::test_a_run_of_main_whose_semgrep_line_has_a_timeout_is_passed_over_for_an_older_one_without
-  old: ' and not SEMGREP_TIMEOUT.search(lines[0]):'
-  new: ':'
+  old: '    if SEMGREP_TIMEOUT.search(lines[0]):'
+  new: '    if False:'
 - name: the hits are not compared when the counts differ
   file: scripts/pr_checks.py
   caught_by: tests/test_pr_checks.py::test_differing_counts_print_the_hits_the_change_adds_and_drops_against_the_reference_run
@@ -113,8 +113,8 @@ mutations:
 - name: the Change run is left out when main has no Reference run
   file: scripts/pr_checks.py
   caught_by: tests/test_pr_checks.py::test_no_run_of_main_without_a_timeout_among_its_last_ten_is_said_and_leaves_the_exit
-  old: '        return change_line + [f"{INDENT}Reference run: {ref}"]'
-  new: '        return [f"{INDENT}Reference run: {ref}"]'
+  old: '        return before_reference + [f"{INDENT}Reference run: {ref}"]'
+  new: '        return before_reference[1:] + [f"{INDENT}Reference run: {ref}"]'
 - name: the Change run is left out when a gh call for the Reference run fails
   file: scripts/pr_checks.py
   caught_by: tests/test_pr_checks.py::test_a_gh_call_for_the_reference_run_that_fails_is_said_and_leaves_the_exit
@@ -125,3 +125,28 @@ mutations:
   caught_by: tests/test_pr_checks.py::test_a_semgrep_line_that_is_not_clean_prints_nothing_under_it_and_looks_for_no_run_of_main
   old: "    if len(found) != 1 or not (count := semgrep_clean(found[0][1])):\n        return []"
   new: "    if len(found) != 1 or not (count := semgrep_clean(found[0][1])):\n        return [f\"{INDENT}Change run {JOB_LINK.search(found[0][0]['link'])[1]}\"] if found else []"
+- name: a run of main passed over is not said
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_run_of_main_passed_over_is_named_with_its_head_and_why_before_the_reference_run
+  old: "    before_reference = change_line + [f\"{INDENT}passed over main's run {r['databaseId']} ({r['headSha'][:12]}): {why}\"\n                                      for r, why in passed_over_runs]"
+  new: "    before_reference = change_line"
+- name: the runs of main passed over are said oldest first
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_no_run_of_main_without_a_timeout_among_its_last_ten_is_said_and_leaves_the_exit
+  old: 'for r, why in passed_over_runs]'
+  new: 'for r, why in passed_over_runs[::-1]]'
+- name: a run of main whose job printed two semgrep result lines is the Reference run
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_run_of_main_passed_over_is_named_with_its_head_and_why_before_the_reference_run[two-lines]
+  old: '    if len(lines) > 1:'
+  new: '    if False:'
+- name: a run of main whose semgrep line is not clean is the Reference run
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_run_of_main_passed_over_is_named_with_its_head_and_why_before_the_reference_run[not-clean]
+  old: '    if not semgrep_clean(lines[0]):'
+  new: '    if False:'
+- name: a run of main with no job of the pull request's job name is passed over with no reason
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_run_of_main_with_no_job_of_the_pull_request_s_job_name_is_passed_over_as_having_none
+  old: '        why = f"no job named {job}"'
+  new: '        why = ""'
