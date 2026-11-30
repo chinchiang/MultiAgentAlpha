@@ -23,8 +23,8 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
   a blinded jury (L4) votes forward and reverse; scoring (L5) is computed by code, never declared by
   a model. Report Part III; `src/mara/pipeline.py`.
 - **A pass is not a proof of security.** The gate blocks only on accepted tier A/B findings at
-  High or Critical severity and on dimension scores below the minimum (`gate` in
-  `config/mara.yaml`). Everything the models did not find, everything below the threshold and
+  High or Critical severity, on a finding a human confirmed as a true positive at that severity (whatever its tier),
+  on an incomplete review and on dimension scores below the minimum (`gate` in `config/mara.yaml`). Everything the models did not find, everything below the threshold and
   everything the tools do not cover (runtime, DAST, business logic the reviewers could not reach)
   is untouched. Governance item G-1 defines the review as part of security testing, not a
   replacement. Report chapter 23 (limits).
@@ -69,12 +69,14 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
   passes. Report section 15.1; `docs/human-queue.md`.
 - How to decide: open the file at the quoted line; check whether the control the skeptic named
   actually applies on the path the red team described; decide `true_positive` or `false_positive`
-  with exactly one label and close the ticket. A ticket closed without a label is ignored.
+  with exactly one label and close the ticket. A ticket closed as not planned with no label is withdrawn on purpose;
+  any other ticket closed without exactly one decision label is unrecorded, and the sync lists it and exits 2
+  (`scripts/human_queue_issues.py`).
 - What the decision does: it becomes a label in `calib/decisions/` and moves per-family, per-CWE
   weights at the next calibration. Wrong decisions miscalibrate the panel, which is why only
   trained adjudicators' decisions are applied (`training.require_trained_adjudicator`).
-- Review fatigue: when the backlog exceeds the limit the pipeline tightens, never loosens
-  (report section 15.2). Rubber-stamping is worse than a backlog.
+- Review fatigue: when the backlog exceeds the limit the pipeline tightens its queue instead of
+  approving faster (report section 15.2). Rubber-stamping is worse than a backlog.
 
 ## 5. Operating the pipeline (security, 60 min)
 
@@ -84,8 +86,9 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
   inputs are seeded samples and human decisions; outputs are weights and family agreement. The
   Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked
   (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29) and the queue of section 4 holds what it sends.
-- PSIRT hand-off (`docs/psirt-integration.md`): tier A Critical on a shipped product starts the
-  EU CRA Article 14 clocks from the review; exploitation status remains the PSIRT's call.
+- PSIRT hand-off (`docs/psirt-integration.md`): tier A Critical on a shipped product is handed to the PSIRT,
+  which decides whether the EU CRA Article 14 clocks run: they start from the event the PSIRT confirms, not from the
+  review (`clock_kind` is `unconfirmed` until then); exploitation status remains the PSIRT's call.
 - Supply chain of the pipeline itself: pinned, verified L0 tools (`docs/tools-provenance.md`),
   ML-BOM for the self-hosted weights (`docs/ml-bom.md`), hardened workflows
   (`docs/actions-inventory-*.md`). Governance checks (`scripts/governance_check.py`) run weekly.

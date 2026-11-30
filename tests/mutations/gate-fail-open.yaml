@@ -62,6 +62,16 @@ mutations:
     caught_by: tests/test_review_status.py::test_an_accepted_finding_at_a_blocking_tier_and_severity_blocks_on_its_final_outcome
     old: '    if c.human_confirmed and c.gate_severity in gate_policy.block_on_severity:'
     new: '    if c.human_confirmed:'
+  - name: an accepted tier C finding blocks while the human queue is tightened
+    file: src/mara/review_status.py
+    caught_by: tests/test_review_status.py::test_while_the_queue_is_tightened_an_accepted_tier_c_finding_at_the_severity_floor_does_not_block
+    old: '    if c.human_confirmed and c.gate_severity in gate_policy.block_on_severity:'
+    new: "    if outcome_policy.exclude_tier_c and c.tier.value == 'C' and c.gate_severity in gate_policy.block_on_severity:\n        return BLOCKING_TIER_AND_SEVERITY\n    if c.human_confirmed and c.gate_severity in gate_policy.block_on_severity:"
+  - name: a tier C finding a human confirmed does not block
+    file: src/mara/review_status.py
+    caught_by: tests/test_review_status.py::test_while_the_queue_is_tightened_an_accepted_tier_c_finding_at_the_severity_floor_does_not_block
+    old: '    if c.human_confirmed and c.gate_severity in gate_policy.block_on_severity:'
+    new: "    if c.human_confirmed and c.tier.value != 'C' and c.gate_severity in gate_policy.block_on_severity:"
   - name: a finding a human confirmed scored at its tier's factor
     file: src/mara/scoring/dimension_score.py
     caught_by: tests/test_gate_severity.py::test_the_dimension_score_counts_a_finding_a_human_confirmed_in_full_whatever_its_tier

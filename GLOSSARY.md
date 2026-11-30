@@ -174,7 +174,8 @@ _中文_: 不採納覆核
 _Avoid_: needing a human (that outcome is undecided; a rejection under review is decided), 否決檢視
 
 **Queue tightening**:
-What the human queue does while its ticket backlog is over the limit: the agreement a finding needs to avoid a human rises, and tier C findings are left to the jury unless the config keeps them queued. Fewer findings reach a human, and those tier C ones block the gate instead. It never loosens on its own.
+What the human queue does while its ticket backlog is over the limit: the agreement a finding needs to avoid a human rises, and tier C findings are left to the jury unless the config keeps them queued. Fewer findings reach a human, and those tier C ones pass on the jury's word: a tier C finding never blocks the gate (policy S3), unless a human confirmed it as a true positive at a blocking severity.
+_中文_: 佇列收緊
 _Avoid_: throttling, backpressure
 
 **Withdrawn ticket**:
@@ -266,7 +267,7 @@ Whether a review's result lets the change merge, and when it does not, the gate 
 _Avoid_: check (a CI check is a different thing), pass/fail
 
 **Blocking finding**:
-A finding whose final outcome is accepted and whose evidence tier and gate severity meet the gate's blocking rules; while the human queue is tightened, an accepted tier C finding at the severity floor blocks too, since no human will look at it; and a finding a human confirmed as a true positive blocks at a blocking severity whatever its tier.
+A finding whose final outcome is accepted and whose evidence tier and gate severity meet the gate's blocking rules, or that a human confirmed as a true positive at a blocking severity, whatever its tier. A tier C finding never blocks for its tier alone (policy S3), the tightened queue's included.
 _Avoid_: blocker, critical finding (severity alone does not block)
 
 **Gate severity**:
