@@ -39,7 +39,8 @@ sections below ask, and posted first.
 1. Read the code the issue names.
 2. Find with `git grep` every direct caller of what the change would touch, and every reader of the same file or
    format (a file a tool writes, a report, a config), not only those the issue names. A reader of a caller's output is
-   not required.
+   not required. For an issue that corrects how a rule or a concept is described, the places that describe it are found
+   as "Every place a rule or a concept is described" (below) says.
 3. Run what can be run (the failing case, the command), and write the commit it ran on as a `run:` (below).
 
 ### How each statement was established
@@ -71,6 +72,25 @@ cache, outside this repository. What this repository asks on top of it is of the
 states the decision in a sentence and points at the ADR, or the issue comment, that states the reasons, restating none
 of them (`CODING_STANDARDS.md`, "One concept, one wording").
 `.out-of-scope/unsupervised-rejection-on-a-three-family-panel.md` is one: its "Why" points at ADR 0005.
+
+## Every place a rule or a concept is described
+
+An issue that corrects how a rule or a concept is described (in a document, a docstring, a message, a comment, a
+report's template) is scoped once, on every place that describes it. Before the owner is asked which places the issue
+covers, triage searches the whole repository for the rule or the concept, as the triage skill's redundancy check does
+(by the concept, not only by the issue's wording), in English and in Chinese: by the issue's wording, by the words of
+its `GLOSSARY.md` entry when it has one (the term, its `_中文_:` and its `_Avoid_` list), and by the other words it is
+described with; then again by each new wording a search finds, until a search finds none. `git grep` matches within a
+line, and a hand-wrapped paragraph breaks a phrase where it will, so a wording is searched by its words apart too.
+
+The notes triage posts (the triage skill's `## Triage Notes`) list, under "What we've established so far", every
+wording searched and every place found, each place with its `read:` marker ("How each statement was established",
+above), so that the owner scopes the issue on all of them, a split into several issues included. A dated record (a
+dated report, a CHANGELOG row) is listed apart, as what held on its date, and so is an ADR's decision text
+(`CODING_STANDARDS.md`, "An ADR is amended, never rewritten").
+
+When the agent brief is written, the places are those the notes list, and any a change has added since: a search by
+the wordings the notes list, on the commit "Current behavior" is read on, finds them.
 
 ## A rule a document already states
 
