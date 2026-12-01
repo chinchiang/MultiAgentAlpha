@@ -117,8 +117,9 @@ def test_fixture_scan_matches_the_recording(tmp_path):
 
 
 def _tool_dir_with_a_fake_semgrep(tmp_path, exit_code: int, sarif: dict) -> Path:
-    """A tool directory whose semgrep answers --version with the locked version and, for a scan, prints six numbered lines to
-    stderr, writes `sarif` where --output says and exits `exit_code`; the rules are the locked checkout, linked."""
+    """A tool directory whose semgrep answers --version with the locked version and, for a scan, writes the arguments it
+    was given to argv.json in the tool directory, prints six numbered lines to stderr, writes `sarif` where --output says
+    and exits `exit_code`; the rules are the locked checkout, linked."""
     tools = tmp_path / "tools"
     (tools / "bin").mkdir(parents=True)
     (tools / "semgrep-rules").symlink_to(TOOLS / "semgrep-rules")
@@ -128,6 +129,7 @@ def _tool_dir_with_a_fake_semgrep(tmp_path, exit_code: int, sarif: dict) -> Path
         "import json, sys\n"
         "if '--version' in sys.argv:\n"
         f"    print({locked()[0]!r}); sys.exit(0)\n"
+        f"open({str(tools / 'argv.json')!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
         "for i in range(1, 7):\n"
         "    print(f'fake semgrep stderr line {i}', file=sys.stderr)\n"
         f"open(sys.argv[sys.argv.index('--output') + 1], 'w').write(json.dumps({sarif!r}))\n"
@@ -305,3 +307,20 @@ def test_a_clean_scan_says_which_rules_timed_out_on_which_files(tmp_path, notes,
     lines = r.stdout.splitlines()
     assert r.returncode == 0 and lines[-1] == last, r.stdout + r.stderr
     assert [line.strip() for line in lines if line.strip().startswith("timed out")] == said
+
+
+@needs_tools
+@pytest.mark.parametrize("given, passed", [((), []), (("--timeout", "30"), ["30"]), (("--timeout", "7.5"), ["7.5"])],
+                         ids=["none", "thirty", "fractional"])
+def test_a_timeout_given_is_passed_to_semgrep_and_none_otherwise(tmp_path, given, passed):
+    """--timeout reaches semgrep as it is given, and no time limit does when none is given (scripts/check_local.py's
+    docstring says which scan gives one)."""
+    tools = _tool_dir_with_a_fake_semgrep(tmp_path, 0, _complete())
+    target = tmp_path / "t"
+    target.mkdir()
+    triage = tmp_path / "triage.yaml"
+    triage.write_text("exclude: []\naccepted: []\n")
+    r = _run("--target", str(target), "--report", str(tmp_path / "c.sarif"), "--triage", str(triage), *given, tools=tools)
+    assert r.returncode == 0, r.stdout + r.stderr
+    argv = json.loads((tools / "argv.json").read_text())
+    assert [argv[i + 1] for i, arg in enumerate(argv) if arg == "--timeout"] == passed

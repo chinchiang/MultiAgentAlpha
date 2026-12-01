@@ -159,3 +159,23 @@ mutations:
   old: "    except OSError as e:\n        raise subprocess.CalledProcessError(127"
   new: "    except KeyError as e:\n        raise subprocess.CalledProcessError(127"
   error: FileNotFoundError
+- name: a job's log is cut into steps by gh's step column, not by the lines each step begins with
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_log_whose_every_line_is_under_unknown_step_is_read_by_its_steps_run_lines
+  old: '        if not out or out[-1][0] != job or text.startswith(STEP_RUN) or text in POST_JOB:'
+  new: '        if not out or out[-1][:2] != (job, step):'
+- name: the lines GitHub adds after a job's last step are read as part of it
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_the_lines_github_adds_after_a_job_s_last_step_are_not_that_step_s_result_line[unknown-step]
+  old: ' or text.startswith(STEP_RUN) or text in POST_JOB:'
+  new: ' or text.startswith(STEP_RUN):'
+- name: the job's end is read as part of its last step when no post step comes between
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_the_lines_github_adds_after_a_job_s_last_step_are_not_that_step_s_result_line[unknown-step-no-post-step]
+  old: 'POST_JOB = ("Post job cleanup.", "Cleaning up orphan processes")'
+  new: 'POST_JOB = ("Post job cleanup.",)'
+- name: a step under UNKNOWN STEP is named UNKNOWN STEP
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_step_under_unknown_step_that_is_not_clean_is_named_by_its_command
+  old: '            from_command = step == UNKNOWN_STEP and text.startswith(STEP_RUN)'
+  new: '            from_command = False'

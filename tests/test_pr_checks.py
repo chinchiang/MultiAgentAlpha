@@ -173,6 +173,23 @@ def _main_l0(semgrep: str) -> str:
     return _step(L0, "semgrep on this repository", "python3 scripts/semgrep_ci.py --target . --report semgrep.sarif", semgrep)
 
 
+def _post_job(job: str, post_steps: bool = True) -> str:
+    """The lines GitHub adds to a job's log after its last step, as gh named them on run 46408482606: the post steps of
+    the actions it used (none unless `post_steps`), then the job's end."""
+    rows = [("Post Run actions/setup-python@6d4fd22b", "Post job cleanup."),
+            ("Post Run actions/checkout@3d3c42e5", "Post job cleanup."), ("Post Run actions/checkout@3d3c42e5", "git version 2.56.1"),
+            ("Complete job", "Cleaning up orphan processes")]
+    return "".join(f"{job}\t{step}\t2026-11-15T09:12:00.0000000Z {line}\n" for step, line in rows[0 if post_steps else 3:])
+
+
+def _under_unknown_step(log: str) -> str:
+    """`log` as gh gives it when the run's log archive holds no file per step of the job (scripts/pr_checks.py's
+    docstring says when): every line under UNKNOWN STEP, the runner's banner first."""
+    rows = [row.split("\t", 2) for row in log.splitlines()]
+    banner = [rows[0][0], "", "2026-11-15T09:10:50.0000000Z Current runner version: '2.338.2'"]
+    return "".join(f"{job}\tUNKNOWN STEP\t{text}\n" for job, _, text in [banner, *rows])
+
+
 CHANGE = "     Change run 1"  # the first line under the semgrep line: the Change run, the stand-in's 1
 REFERENCE = f"     Reference run 21 ({'b' * 12}): {CLEAN['semgrep']}"  # the line under it when the Reference run is CLEAN's
 JOBS = [_check(L0, job=11, workflow="mara-review"), _check(MOCK, job=12, workflow="mara-review"),
@@ -234,10 +251,41 @@ def test_a_reference_run_with_the_same_semgrep_count_is_named_under_the_line_and
     assert _under_semgrep(capsys.readouterr().out) == [CHANGE, REFERENCE]
 
 
+def _passed_over(run: int, why: str) -> str:
+    """The line under the semgrep line for a run of main that is not the Reference run (the stand-in's heads are b…)."""
+    return f"     passed over main's run {run} ({'b' * 12}): {why}"
+
+
 def test_a_run_of_main_whose_semgrep_line_has_a_timeout_is_passed_over_for_an_older_one_without(tmp_path, capsys):
     gh = _gh(tmp_path, JOBS, logs=_ci(), main_runs={22: _main_l0(TIMED_OUT), 21: _main_l0(CLEAN["semgrep"])})
     assert _run(gh) == 0
-    assert _under_semgrep(capsys.readouterr().out) == [CHANGE, REFERENCE]
+    assert _under_semgrep(capsys.readouterr().out) == [
+        CHANGE, _passed_over(22, f"its semgrep result line names a timeout: {TIMED_OUT}"), REFERENCE]
+
+
+@pytest.mark.parametrize("log, why", [
+    (_step(L0, "gitleaks", 'python3 scripts/gitleaks_ci.py --base "$BASE_SHA"', CLEAN["gitleaks"]),
+     f"no semgrep result line in its job {L0}"),
+    (_main_l0(CLEAN["semgrep"]) + _step(L0, "semgrep once more", "python3 scripts/semgrep_ci.py --target . ", CLEAN["semgrep"]),
+     f"2 semgrep result lines in its job {L0}"),
+    (_main_l0(f"{CLEAN['semgrep']}; nothing else"), f"its semgrep result line is not clean: {CLEAN['semgrep']}; nothing else"),
+], ids=["no-line", "two-lines", "not-clean"])
+def test_a_run_of_main_passed_over_is_named_with_its_head_and_why_before_the_reference_run(tmp_path, capsys, log, why):
+    """Each run of main read before the Reference run is said, so that a Reference run older than main's last is
+    explained."""
+    gh = _gh(tmp_path, JOBS, logs=_ci(), main_runs={22: log, 21: _main_l0(CLEAN["semgrep"])})
+    assert _run(gh) == 0
+    assert _under_semgrep(capsys.readouterr().out) == [CHANGE, _passed_over(22, why), REFERENCE]
+
+
+def test_a_run_of_main_with_no_job_of_the_pull_request_s_job_name_is_passed_over_as_having_none(tmp_path, capsys):
+    """The pull request's L0 check is named otherwise than main's runs' jobs (the stand-in's are the mock review and
+    L0)."""
+    renamed = [_check("L0 renamed", job=11, workflow="mara-review"), *JOBS[1:]]
+    assert _run(_gh(tmp_path, renamed, logs=_ci())) == 0
+    assert _under_semgrep(capsys.readouterr().out) == [
+        CHANGE, _passed_over(21, "no job named L0 renamed"), "     Reference run: none of main's last 10 completed push runs"
+        " of mara-review has a semgrep result line that is clean with no timeout"]
 
 
 def test_differing_counts_print_the_hits_the_change_adds_and_drops_against_the_reference_run(tmp_path, capsys):
@@ -261,8 +309,10 @@ def test_no_run_of_main_without_a_timeout_among_its_last_ten_is_said_and_leaves_
     gh = _gh(tmp_path, JOBS, logs=_ci(), main_runs={22: _main_l0(TIMED_OUT), 23: _main_l0("not a semgrep line")})
     assert _run(gh) == 0
     assert _under_semgrep(capsys.readouterr().out) == [
-        CHANGE, "     Reference run: none of main's last 10 completed push runs of mara-review has a semgrep line that is clean with"
-        " no timeout"]
+        CHANGE, _passed_over(22, f"its semgrep result line names a timeout: {TIMED_OUT}"),
+        _passed_over(23, "its semgrep result line is not clean: not a semgrep line"),
+        "     Reference run: none of main's last 10 completed push runs of mara-review has a semgrep result line that is"
+        " clean with no timeout"]
 
 
 def test_a_gh_call_for_the_reference_run_that_fails_is_said_and_leaves_the_exit(tmp_path, capsys):
@@ -390,6 +440,37 @@ def test_semgrep_s_clean_line_is_clean_with_or_without_the_rules_that_timed_out(
     """A scan that timed out still completes and passes: CI can time out, and its clean line is still `ok`."""
     entry = next(r for r in pr_checks.RESULTS if r.tool == "semgrep")
     assert bool(entry.clean.search(line)) is clean
+
+
+# the steps of a job's log, whatever gh names them
+
+
+def test_a_log_whose_every_line_is_under_unknown_step_is_read_by_its_steps_run_lines(tmp_path, capsys):
+    """The pull request's jobs and main's are read so."""
+    logs = {job: _under_unknown_step(log) for job, log in _ci().items()}
+    code = _run(_gh(tmp_path, JOBS, logs=logs, main_runs={21: _under_unknown_step(_main_l0(CLEAN["semgrep"]))}))
+    assert capsys.readouterr().out.splitlines()[5:] == [*CLEAN_RESULTS, *CLEAN_SKIPS] and code == 0
+
+
+def test_a_step_under_unknown_step_that_is_not_clean_is_named_by_its_command(tmp_path, capsys):
+    """As gh names a step that has no name of its own: `Run <command>`."""
+    summary = "1 added line(s) wider than 150 columns"
+    logs = {job: _under_unknown_step(log) for job, log in _ci(width=("new.py:3: 166 columns", summary)).items()}
+    assert _run(_gh(tmp_path, JOBS, logs=logs)) == 1
+    out = capsys.readouterr().out.splitlines()
+    i = out.index(f"NOT  line width  [{MOCK}]  {summary}")
+    assert out[i + 1] == '     read the step: Run python3 scripts/line_width.py --base "$BASE_SHA"'
+
+
+@pytest.mark.parametrize("named, post_steps", [(True, True), (False, True), (False, False)],
+                         ids=["named", "unknown-step", "unknown-step-no-post-step"])
+def test_the_lines_github_adds_after_a_job_s_last_step_are_not_that_step_s_result_line(tmp_path, capsys, named, post_steps):
+    """The L0 job's last step is an osv-scanner scan; the post steps and the job's end follow it, and under UNKNOWN
+    STEP no step column parts them from it. A job that used no action has no post step: its end alone follows."""
+    logs = {job: log + _post_job(log.split("\t", 1)[0], post_steps) for job, log in _ci().items()}
+    logs = logs if named else {job: _under_unknown_step(log) for job, log in logs.items()}
+    code = _run(_gh(tmp_path, JOBS, logs=logs))
+    assert capsys.readouterr().out.splitlines()[5:] == [*CLEAN_RESULTS, *CLEAN_SKIPS] and code == 0
 
 
 # a workflow a pull request triggers that did not run
