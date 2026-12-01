@@ -3,7 +3,7 @@
   .venv/bin/python scripts/check_local.py                     # ruff, line width, control characters, mypy, semgrep, the suite, gitleaks
   .venv/bin/python scripts/check_local.py --only ruff mypy    # some of them
   .venv/bin/python scripts/check_local.py --only osv          # the four osv-scanner scans (the network)
-  .venv/bin/python scripts/check_local.py --only worktree     # before a commit, in under a minute: the working tree
+  .venv/bin/python scripts/check_local.py --only worktree     # before a commit, in about two minutes: the working tree
   .venv/bin/python scripts/check_local.py --base origin/main  # the base of the branch's change (default origin/main)
 
 Run it with the dev environment's interpreter: ruff and pytest come from it. Each check writes its whole output to
@@ -21,7 +21,9 @@ was there follows), so from a git worktree it imports this checkout's mara, not 
             requirements, the build requirements, this package without its dependencies, the typecheck requirements),
             built on first use and again whenever one of those requirement files changes
   semgrep   scripts/semgrep_ci.py --target . --triage tools/semgrep-triage.yaml: L0's scan of the repository with the
-            locked semgrep and rules, every finding triaged or the check fails (offline: metrics off, local rules)
+            locked semgrep and rules, every finding triaged or the check fails (offline: metrics off, local rules),
+            with --timeout SEMGREP_TIMEOUT, a time limit of 30 s on a rule for one file, where CI keeps semgrep's
+            5 s: at 5 s semgrep gives up on a rule for some files here, and drops that rule's findings in them
   pytest    GITHUB_ACTIONS=true pytest -q -rs (CI colours CLI output), after clearing src/ and tests/ of compiled
             bytecode, which can keep a same-size edit made within a second from taking effect
   gitleaks  scripts/gitleaks_ci.py --event pull_request over the commits since the merge base with --base
@@ -31,7 +33,7 @@ the hash-locked closures, each with its own config:
   osv-model-eval  scripts/osv_ci.py on tools/model-eval-requirements.txt, with tools/osv-model-eval.toml
   osv-cyberseceval  scripts/osv_ci.py on tools/cyberseceval-requirements.txt, with tools/osv-cyberseceval.toml
   osv-semgrep     scripts/osv_ci.py on tools/semgrep-requirements.txt, with tools/osv-semgrep.toml
-Run only when named, before the first commit of a change (docs/agents/pr-flow.md step 3), in under a minute, the group worktree:
+Run only when named, before the first commit of a change (docs/agents/pr-flow.md step 3), in about two minutes, the group worktree:
   ruff            as above
   lines-worktree  scripts/line_width.py --worktree: the lines the working tree adds to Python files and to the Markdown
                   files it lists over the merge base with --base, committed or not and its untracked files included,
@@ -39,7 +41,7 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
   chars-worktree  scripts/control_chars.py --worktree: the same lines hold no control character
   pytest-worktree tests/test_mutation_lists.py and tests/test_seams.py: every mutation list loads, no two lists make
                   the same mutant, and every pointer of tests/SEAMS.md names something that is there
-  semgrep         as above, last as it takes longest (some 20 seconds): it scans the files as they are, untracked ones
+  semgrep         as above, last as it takes longest (some 90 seconds here): it scans the files as they are, untracked ones
                   included, so a finding in a new file shows before the first commit
 Not run here: the whole suite on CPython 3.12 and 3.13, the other repository scanners (trivy, zizmor, csp-evaluator, and
 osv-scanner on the seeded fixture), the two mock reviews and the ML-BOM check of mara-review.yml, and docs-check.yml.
@@ -116,6 +118,7 @@ def _osv(name: str) -> Check:
                       {}, None)
 
 
+SEMGREP_TIMEOUT = 30  # seconds the semgrep check below gives semgrep on a rule for one file (the docstring says why)
 CHECKS: dict[str, Check] = {
     "ruff": lambda a: ([sys.executable, "-m", "ruff", "check", *RUFF_PATHS], {}, None),
     "lines": lambda a: ([sys.executable, str(ROOT / "scripts" / "line_width.py"), "--base", a.base], {}, None),
@@ -124,7 +127,8 @@ CHECKS: dict[str, Check] = {
     "pytest": lambda a: ([sys.executable, "-m", "pytest", "-q", "-rs"], {"GITHUB_ACTIONS": "true"},
                          _clear_bytecode),
     "semgrep": lambda a: ([sys.executable, str(ROOT / "scripts" / "semgrep_ci.py"), "--target", ".", "--report",
-                           str(a.logs / "semgrep.sarif"), "--triage", "tools/semgrep-triage.yaml"], {}, None),
+                           str(a.logs / "semgrep.sarif"), "--triage", "tools/semgrep-triage.yaml",
+                           "--timeout", str(SEMGREP_TIMEOUT)], {}, None),
     "lines-worktree": lambda a: ([sys.executable, str(ROOT / "scripts" / "line_width.py"), "--base", a.base, "--worktree"], {}, None),
     "chars-worktree": lambda a: ([sys.executable, str(ROOT / "scripts" / "control_chars.py"), "--base", a.base, "--worktree"], {}, None),
     "pytest-worktree": lambda a: ([sys.executable, "-m", "pytest", "-q", "tests/test_mutation_lists.py", "tests/test_seams.py"], {},

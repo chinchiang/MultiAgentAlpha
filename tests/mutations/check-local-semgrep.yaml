@@ -13,8 +13,8 @@ mutations:
   - name: semgrep against another triage file
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_the_semgrep_check_is_l0s_repository_scan_reporting_into_the_logs
-    old: '"--triage", "tools/semgrep-triage.yaml"], {}, None),'
-    new: '"--triage", "tools/semgrep-triage.yml"], {}, None),'
+    old: '"--triage", "tools/semgrep-triage.yaml",'
+    new: '"--triage", "tools/semgrep-triage.yml",'
   - name: semgrep's SARIF outside the logs
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_the_semgrep_check_is_l0s_repository_scan_reporting_into_the_logs
@@ -25,3 +25,13 @@ mutations:
     caught_by: tests/test_check_local.py::test_the_semgrep_check_is_l0s_repository_scan_reporting_into_the_logs
     old: '"semgrep_ci.py"), "--target", ".", "--report",'
     new: '"semgrep_ci.py"), "--target", "fixtures/vuln-sample", "--report",'
+  - name: the local semgrep scan is given no timeout of its own
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_semgrep_check_is_l0s_repository_scan_reporting_into_the_logs
+    old: '"--timeout", str(SEMGREP_TIMEOUT)], {}, None),'
+    new: '], {}, None),'
+  - name: the local semgrep scan is given semgrep's 5 s as its own
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_semgrep_check_is_l0s_repository_scan_reporting_into_the_logs
+    old: 'SEMGREP_TIMEOUT = 30  #'
+    new: 'SEMGREP_TIMEOUT = 5  #'

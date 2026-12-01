@@ -15,6 +15,8 @@ semgrep comes only from MARA_TOOLS_DIR/bin (version must equal the lock); the ru
 MARA_TOOLS_DIR/semgrep-rules (checkout commit must equal the lock's `semgrep-rules.commit`), restricted
 to the `paths` the lock names. --metrics=off, --disable-version-check, never --config auto: nothing is
 sent to semgrep.dev. Rule ids are normalised to the registry form (mara.tools.semgrep_rules).
+--timeout <seconds>, in either use, gives semgrep that time limit on a rule for one file (semgrep's own --timeout);
+without it semgrep keeps its default. scripts/check_local.py's docstring says which scan gives one.
 Exit 0 clean, 2 untriaged findings or drift (job fails), 1 semgrep crashed (job fails).
 """
 
@@ -115,6 +117,7 @@ def main() -> int:
     ap.add_argument("--report", type=Path, default=Path("semgrep.sarif"))
     ap.add_argument("--triage", type=Path, help="YAML of accepted findings; anything not covered fails")
     ap.add_argument("--expect", type=Path, help="pre-recorded SARIF whose (rule, file, line) set must match exactly")
+    ap.add_argument("--timeout", type=float, help="semgrep's time limit in seconds on a rule for one file (default: semgrep's)")
     a = ap.parse_args()
     if bool(a.triage) == bool(a.expect):
         print("ERROR: give exactly one of --triage or --expect", file=sys.stderr)
@@ -135,6 +138,8 @@ def main() -> int:
     target, report = a.target.resolve(), a.report.resolve()
     report.unlink(missing_ok=True)
     argv = scan_args(str(exe), configs, report)
+    if a.timeout is not None:
+        argv += ["--timeout", f"{a.timeout:g}"]
     for x in excludes:
         argv += ["--exclude", x]
     argv.append(".")

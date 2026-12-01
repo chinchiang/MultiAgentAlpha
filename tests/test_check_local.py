@@ -40,14 +40,17 @@ def test_the_osv_scans_are_the_four_closure_scans_ci_runs_and_report_into_the_lo
 
 
 def test_the_semgrep_check_is_l0s_repository_scan_reporting_into_the_logs(tmp_path):
-    """The step that failed #196's first CI run: semgrep on the repository against tools/semgrep-triage.yaml."""
+    """The step that failed #196's first CI run: semgrep on the repository against tools/semgrep-triage.yaml. Its one
+    other difference from CI's is --timeout SEMGREP_TIMEOUT (the module's docstring)."""
     [ci] = re.findall(r"run: python3 scripts/semgrep_ci\.py (--target \. .*)\n", WORKFLOW)
     ci_args = ci.split()
     i = ci_args.index("--report")
     argv, env, first = check_local.CHECKS["semgrep"](argparse.Namespace(logs=tmp_path))
     here = argv[argv.index(str(ROOT / "scripts" / "semgrep_ci.py")) + 1:]
-    j = here.index("--report")
-    assert here[:j] + here[j + 2:] == ci_args[:i] + ci_args[i + 2:]
+    assert here.count("--timeout") == 1 and "--timeout" not in ci_args, "SEMGREP_TIMEOUT here, none in CI"
+    j, t = here.index("--report"), here.index("--timeout")
+    assert [x for n, x in enumerate(here) if n not in {j, j + 1, t, t + 1}] == ci_args[:i] + ci_args[i + 2:]
+    assert here[t + 1] == "30"
     assert here[j + 1] == str(tmp_path / "semgrep.sarif") and env == {} and first is None
 
 
@@ -178,7 +181,7 @@ def test_only_osv_runs_the_four_osv_scans(tmp_path, monkeypatch):
 
 
 def test_only_worktree_runs_the_five_checks_of_the_working_tree(tmp_path, monkeypatch, capsys):
-    """Before the first commit, in under a minute: ruff, the width, control characters, mutation lists and SEAMS pointers
+    """Before the first commit, in about two minutes: ruff, the width, control characters, mutation lists and SEAMS pointers
     of the working tree, then semgrep, which scans the files as they are, untracked ones included, and takes longest. The
     summary pads every name to the longest it runs, so the last lines of the logs start in one column."""
     ran = _recording(monkeypatch, ALL_CHECKS)

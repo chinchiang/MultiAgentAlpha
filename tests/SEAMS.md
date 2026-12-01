@@ -479,12 +479,14 @@ One cause, seen on each run of #345 and #346, is a timeout: semgrep gives up on 
 ## A stand-in semgrep
 
 A test of what `scripts/semgrep_ci.py` prints of a scan, or of how it judges semgrep's exit code, runs it through the
-command line with a tool directory of its own (`_tool_dir_with_a_fake_semgrep` in `test_semgrep_ci.py`). `check_pins` passes
-it because its semgrep is an executable file, its manifest copies the installed entries (the version it checks is read
-from there, not asked of the binary) and its rules are the locked checkout linked (whose HEAD it checks). The fake semgrep
-finds where to write its SARIF after `--output` in the argv `scan_args` builds, and answers `--version`, which only the
-printed version line reads, with the locked version. It needs the locked tools installed, as every scan test does
-(`needs_tools`).
+command line with a tool directory of its own (`_tool_dir_with_a_fake_semgrep` in `test_semgrep_ci.py`). `check_pins`
+passes it because its semgrep is an executable file, its manifest copies the installed entries (the version it checks is
+read from there, not asked of the binary) and its rules are the locked checkout linked (whose HEAD it checks). The fake
+semgrep finds where to write its SARIF after `--output` in the argv `scan_args` builds, and answers `--version`, which
+only the printed version line reads, with the locked version. For a scan it writes the arguments it was given to
+argv.json in the tool directory, which the test of `--timeout` reads
+(`test_semgrep_ci.py::test_a_timeout_given_is_passed_to_semgrep_and_none_otherwise`). It needs the locked tools
+installed, as every scan test does (`needs_tools`).
 
 ## What a CI script prints of its tool's output
 
