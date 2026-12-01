@@ -31,13 +31,13 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 
 ### 11.4 面向分數與閘門
 
-每個面向從 100 分起算，每個被採納的 finding 依閘門嚴重度扣分（Critical 40、High 25、Medium 10、Low 3），再乘以證據層級係數（A 1.0、B 0.8、C 0.4、D 0；經人工確認為真陽性者不打折，全額扣分），最低 0 分。整體分數是十一個面向的平均。閘門在下列情況不通過：任何被採納的 A 級或 B 級 finding 嚴重度為 High 或 Critical；任何經人工確認為真陽性的 finding 嚴重度為 High 或 Critical，不論層級；任何面向分數低於 60；或審查不完整（必要工具未執行、任何拒答、截斷或 canary 回應、仍有待人工裁決的 finding、有未處理的工具 error／warning 結果），此時整體分數為 null，不給出一個看似可信的平均。C 級 High 以上的 finding 平時進入人工佇列；佇列積壓超過上限時不再把它們送進佇列，改由評審團共識決定，也不因其等級而阻擋，並把一致度門檻提高 0.1。這些數字都在設定檔中，是起始值而非定論；第五部的校準迴圈會修正它們。
+每個面向從 100 分起算，每個被採納的 finding 依閘門嚴重度扣分（Critical 40、High 25、Medium 10、Low 3），再乘以證據層級係數（A 1.0、B 0.8、C 0.4、D 0；經人工確認為真陽性者不打折，全額扣分），最低 0 分。整體分數是十一個面向的平均。閘門在下列情況不通過：任何被採納的 A 級或 B 級 finding 嚴重度為 High 或 Critical；任何經人工確認為真陽性的 finding 嚴重度為 High 或 Critical，不論層級；任何面向分數低於 60；或審查不完整（必要工具未執行、任何拒答、截斷或 canary 回應、仍有待人工裁決的 finding、有未經工具分流的工具警示），此時整體分數為 null，不給出一個看似可信的平均。C 級 High 以上的 finding 平時進入人工佇列；佇列積壓超過上限時佇列收緊，不再把它們送進佇列，改由評審團共識決定，也不因其等級而阻擋；一致度門檻則提高 `human_queue.tighten_alpha_step`，正式設定把它設為 0，因此不提高（未設定時預設為 0.1）。這些數字都在設定檔中，是起始值而非定論；第五部的校準迴圈會修正它們。
 
 雛型 v0.3.22 在 fixture 上的實際輸出如下（三個 mock 家族、預錄的 semgrep、gitleaks、zizmor 與 csp-evaluator SARIF；與 CI 相同的指令，2026 年 10 月 6 日重跑；`--provider mock` 的 mock 面板沿用初版的 Anthropic、DeepSeek、Nemotron 三個家族標籤，不隨正式面板改變，2026 年 10 月 7 日以 v0.4.2 重跑，下列計數與面向分數相同）：審查狀態為 incomplete，整體分數為 null，閘門阻擋。不完整的原因有四：osv-scanner 與 trivy 沒有預錄結果、Nemotron 刻意拒答一次、人工佇列未清空、工具結果未處理。61 個原始 finding 去重為 30 個，其中 6 個被採納（2 個 A 級、4 個 B 級；營運嚴重度為 High 的 2 個，CVSS 4.0 嚴重度為 High 的 3 個），其餘 24 個全部進入人工佇列，沒有任何 finding 被靜默拒絕；24 個中有 22 個的原因是獨立 judge 不足（第 13 章第 7 項）。面向分數最低的是 GitHub Actions 75 分、認證授權與 XSS 各 80 分。機密外洩面向得 100 分，原因不是沒有缺陷：fixture 的預錄回覆引用了原始的機密值，而 bundle 在送出前已把機密值遮蔽為 `[REDACTED]`，兩個機密 finding 因此無法通過引用驗證而落為 D 級。真實模型只會看到遮蔽後的文字，不會遇到這個落差；它是 fixture 需要隨遮蔽功能更新的地方，而不是真實審查的盲點。這個結果與初版報告（2026 年 9 月）記載的「67.0 分、27 個採納」相去甚遠，差異來自之後補上的 fail-closed 規則：管線寧可把 finding 交給人，也不在證據不足時自動採納。
 
 ### 11.5 校準：從 seeded benchmark 到家族權重
 
-家族權重的初始值都是 1.0，這是無知的表現而不是判斷。校準迴圈的做法是：以帶標籤的漏洞語料跑完整管線，計算每個家族在每個 CWE 類別上的精確度與召回率，再以 Dawid-Skene 型的 EM 估計家族可靠度，產出建議權重。雛型目前只有 5 個依第 2.2 節研究特徵自製的 vibe-coded 樣本（51 個標籤）；OWASP Juice Shop 與 WebGoat 只提供下載腳本，尚未標註。建議權重的公式是 0.6 ×（0.5 + F1）+ 0.4 ×（2 × DS 可靠度），夾在 0.2 到 2.0 之間，再依被 Skeptic 否證的比率、無效輸出率（超過 10% 時乘 0.8）與紅隊測試結果折抵；它只是建議值，須經人工核定才寫入設定檔。截至 2026 年 10 月 6 日，校準只以 mock 家族執行過。Dawid 與 Skene 於 1979 年提出的演算法能在沒有金標準的情況下同時估計每個項目的真實標籤與每個標註者的混淆矩陣【已證實｜B62】；近期研究已建議在 LLM 標註者一致度低時改用 Dawid-Skene【第三方評論（preprint）｜B63】，也有研究實際以它彙整多個 LLM 的預測【第三方評論（preprint）｜B64】。惡意軟體分類的實證則顯示，平權多數決已勝過最強的單一模型，不分層的加權投票反而略遜於平權投票；階層加權的最終版本只多約 1 個百分點的 accuracy、Macro-F1 相同，也沒有做顯著性檢定【第三方評論（preprint）｜B68】。所以增益主要來自集成本身，本架構「先分層再加權」的順序是設計選擇，目前沒有實證支持它比平權投票更好。
+家族權重的初始值都是 1.0，這是無知的表現而不是判斷。校準迴圈的做法是：以帶標籤的漏洞語料跑完整管線，計算每個家族在每個 CWE 類別上的精確度與召回率，再以 Dawid-Skene 型的 EM 估計家族可靠度，產出建議權重。雛型目前只有 5 個依第 2.2 節研究特徵自製的 vibe-coded 樣本（51 個標籤）；OWASP Juice Shop 與 WebGoat 只提供下載腳本，尚未標註。建議權重的公式是 0.6 ×（0.5 + F1）+ 0.4 ×（2 × DS 可靠度），夾在 0.2 到 2.0 之間，再依被 Skeptic 否證的比率、無效輸出率（超過 10% 時乘 0.8）與紅隊測試結果折抵；它只是建議值，須經人工核定才寫入設定檔，正式設定的權重至今都是 1.0。第一次 live 校準於 2026 年 10 月 8 日以正式面板完成，它的建議權重應視為待核對（第 24.2 節）。Dawid 與 Skene 於 1979 年提出的演算法能在沒有金標準的情況下同時估計每個項目的真實標籤與每個標註者的混淆矩陣【已證實｜B62】；近期研究已建議在 LLM 標註者一致度低時改用 Dawid-Skene【第三方評論（preprint）｜B63】，也有研究實際以它彙整多個 LLM 的預測【第三方評論（preprint）｜B64】。惡意軟體分類的實證則顯示，平權多數決已勝過最強的單一模型，不分層的加權投票反而略遜於平權投票；階層加權的最終版本只多約 1 個百分點的 accuracy、Macro-F1 相同，也沒有做顯著性檢定【第三方評論（preprint）｜B68】。所以增益主要來自集成本身，本架構「先分層再加權」的順序是設計選擇，目前沒有實證支持它比平權投票更好。
 
 校準必須每季重跑。模型會被供應商更新，自架權重會升版，任何一次升版都會讓舊權重失效。這不是假設：本報告初版（2026 年 9 月）建議的 Claude Opus 5，在 9 月 22 日 Opus 5.5 發布後列為舊版模型【已證實｜B79、B124】（Opus 5 系統卡的內容至今未讀取【尚未證實｜B85】）。這是第九部列出的限制之一。
 
@@ -77,7 +77,7 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 
 | # | 偏誤 | 文獻 | 機制 | 雛型模組 | 稽核指標 |
 |---|---|---|---|---|---|
-| 1 | 自我偏好（judge 偏好自家輸出） | Panickssery et al. NeurIPS 2024【B1】；Wataoka et al.【B2】 | Skeptic、Red Team 與 judge 的家族應 ≠ 發現者家族（無可用家族時退回同家族並計數）；獨立 judge 不足時同家族票折半、不計入獨立家族數，該 finding 轉人工佇列 | `bias/diversity.py`、`pipeline.run_jury` | `self_preference_exclusions`、`self_family_fallback_votes`、`skeptic_same_family`、`redteam_same_family` |
+| 1 | 自我偏好（judge 偏好自家輸出） | Panickssery et al. NeurIPS 2024【B1】；Wataoka et al.【B2】 | Skeptic 與 Red Team 優先選用發現者家族以外的家族（無可用家族時退回指定家族並計數）；獨立 judge 足夠時，發現者的家族不裁決該 finding；不足時的處理見第 6.5 節與第 7 項（發現者佐證） | `bias/diversity.py`、`ballot_round.py`、`scoring/jury.py` | `self_preference_exclusions`、`self_family_fallback_votes`、`finder_corroborated_quorums`、`skeptic_same_family`、`redteam_same_family` |
 | 2 | 位置偏誤 | Zheng et al. NeurIPS 2023【B7】；Shi et al.【B9】 | 順序由內容雜湊與 judge 家族決定；每個 judge 正反序各看一次；正反序裁決不同者標記為位置不一致並送人工佇列 | `bias/blinding.py` | `position_flips` |
 | 3 | 篇幅偏誤 | Zheng et al.【B7】 | 盲化視圖固定寬度：主張 120、可達性論證 300、攻擊路徑 300、證據引用每段 200（最多三段）、Skeptic 理由 300、控制項 150 字元 | `bias/blinding.py` | 無需指標（結構性消除） |
 | 4 | 錨定偏誤 | 2026 年錨定研究【B13】 | judge 看不到任何分數、信心、CVSS 向量與其他 judge 的意見 | `bias/blinding.py` | 無需指標（結構性消除） |

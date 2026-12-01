@@ -133,7 +133,7 @@ questions:
     question: Which statement about the calibration weights is true?
     options:
       a: They are set by the model vendors
-      b: They are per-family, per-CWE precision/recall from seeded samples and human decisions, recomputed each quarter or after a model upgrade
+      b: scripts/calibrate.py suggests one weight per family from its precision, recall and reliability on the labelled samples and the usable decisions on them; a human adopts it into config/mara.yaml or not
       c: They never change
     answer: b
-    rationale: "scripts/calibrate.py; report section 15.3."
+    rationale: "scripts/calibrate.py; report section 11.5."

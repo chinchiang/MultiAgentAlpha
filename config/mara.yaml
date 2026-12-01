@@ -42,7 +42,8 @@ private_dns_suffixes: [.corp.example]
 
 roles:
   reviewers: [claude-reviewer, gemini-reviewer, glm-reviewer]
-  skeptic: glm-reviewer                 # the pipeline still re-assigns per finding so skeptic family != finder family
+  skeptic: glm-reviewer                 # the pipeline re-assigns the skeptic and the red team per finding to a family
+                                        # outside its finders where one is available (mara.bias.diversity.pick_independent)
   redteam: gemini-reviewer
   judges: [claude-reviewer, gemini-reviewer, glm-reviewer]
   context: claude-reviewer              # L1 context builder: quote-verified C4-lite view for the architecture reviewers; reaches them as untrusted data, not trusted facts
