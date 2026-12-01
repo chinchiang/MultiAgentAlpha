@@ -1,0 +1,35 @@
+focused: [tests/test_common_system_prompt.py]
+# Rules 2 and 6 of the common system prompt say what the code does with a finding that has an unverified quote and with
+# one the skeptic refutes or the jury rejects (#524). Each mutation puts back a claim the code does not carry out, or
+# drops one it does, in the prompt every model of a review is sent.
+mutations:
+  - name: rule 2 says a finding whose quote fails the check is discarded and weighed against the family
+    file: src/mara/prompts/_common_system.md
+    caught_by: tests/test_common_system_prompt.py::test_rule_2_says_a_finding_whose_quote_fails_the_check_goes_to_a_human_and_is_not_discarded
+    old: "quote is that whole line. A finding whose quote fails that check is never accepted\n   automatically: it is put at the lowest evidence tier and a human decides it, and the findings\n   whose quotes fail are counted for your family."
+    new: "quote is that whole line. Findings with invented or trivial quotes are discarded and counted\n   against your family's calibration weight."
+  - name: rule 2 leaves out that a human decides a finding whose quote fails the check
+    file: src/mara/prompts/_common_system.md
+    caught_by: tests/test_common_system_prompt.py::test_rule_2_says_a_finding_whose_quote_fails_the_check_goes_to_a_human_and_is_not_discarded
+    old: "it is put at the lowest evidence tier and a human decides it, and the findings"
+    new: "it is put at the lowest evidence tier, and the findings"
+  - name: rule 2 leaves out that a finding whose quote fails the check is put at the lowest evidence tier
+    file: src/mara/prompts/_common_system.md
+    caught_by: tests/test_common_system_prompt.py::test_rule_2_says_a_finding_whose_quote_fails_the_check_goes_to_a_human_and_is_not_discarded
+    old: "automatically: it is put at the lowest evidence tier and a human decides it,"
+    new: "automatically: a human decides it,"
+  - name: rule 2 leaves out that the findings whose quotes fail are counted for the family
+    file: src/mara/prompts/_common_system.md
+    caught_by: tests/test_common_system_prompt.py::test_rule_2_says_a_finding_whose_quote_fails_the_check_goes_to_a_human_and_is_not_discarded
+    old: "a human decides it, and the findings\n   whose quotes fail are counted for your family."
+    new: "a human decides it."
+  - name: rule 6 says a jury rejection lowers the family's weight
+    file: src/mara/prompts/_common_system.md
+    caught_by: tests/test_common_system_prompt.py::test_rule_6_says_a_refuted_or_rejected_finding_is_not_accepted_and_a_human_adopts_the_suggested_weight
+    old: "A finding the skeptic\n   refutes or the jury rejects is not accepted automatically, and your family's false positives\n   and refuted findings lower the weight that calibration suggests for your family, which a human\n   adopts or not."
+    new: "Findings the jury rejects\n   lower your family's weight."
+  - name: rule 6 says false positives and refuted findings lower the family's weight without calibration or a human
+    file: src/mara/prompts/_common_system.md
+    caught_by: tests/test_common_system_prompt.py::test_rule_6_says_a_refuted_or_rejected_finding_is_not_accepted_and_a_human_adopts_the_suggested_weight
+    old: "lower the weight that calibration suggests for your family, which a human\n   adopts or not."
+    new: "lower your family's weight."
