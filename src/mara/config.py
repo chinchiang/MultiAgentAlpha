@@ -115,7 +115,7 @@ class GateConfig(BaseModel):
     block_on_tiers: list[str] = Field(default_factory=lambda: ["A", "B"])
     block_on_severity: list[str] = Field(default_factory=lambda: ["High", "Critical"])
     min_dimension_score: float = Field(default=60.0, ge=0.0, le=100.0)
-    accept_threshold: float = Field(default=0.6, ge=0.0, le=1.0, description="Weighted consensus needed to accept a finding")
+    accept_threshold: float = Field(default=0.6, ge=0.0, le=1.0, description="Weighted score needed to accept a finding")
     human_threshold_alpha: float = Field(
         default=0.4, ge=0.0, le=1.0, description="Legacy key: single-finding agreement proxy threshold (policy P4: >= 0.3)"
     )

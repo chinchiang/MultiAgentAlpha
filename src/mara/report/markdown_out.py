@@ -63,7 +63,7 @@ def render_markdown(r: ReviewReport) -> str:
             f"- CVSS 4.0 **{c.cvss4_score} {c.cvss4_severity}** (`{f.cvss4_vector}`) · SSVC **{c.ssvc_decision}**"
             # the severity the gate read, when the judges' bands put it above the vector's (GLOSSARY.md: gate severity)
             + (f" · gate severity **{c.gate_severity}** (judges)" if c.gate_severity != c.cvss4_severity else "")
-            + f" · tier **{c.tier.value}** · consensus {c.weighted_score}",
+            + f" · tier **{c.tier.value}** · weighted score {c.weighted_score}",
             f"- Families agreeing: {', '.join(x.value for x in c.families_agreeing) or '-'} · tool corroborated: {c.tool_corroborated}"
             # how it met its quorum with fewer independent judges than the jury asks for (GLOSSARY.md: finder corroboration)
             + (f" · quorum by finder corroboration ({c.independent_judges} independent judge(s))" if c.finder_corroborated else "")
@@ -101,7 +101,7 @@ def render_markdown(r: ReviewReport) -> str:
             if c.tier.value == "D" and not any(p.verified for p in f.provenance)
             else f"awaiting human decision: {', '.join(c.human_reasons) or 'no reason recorded'}"
             if c.final_outcome == "needs_human"
-            else ("skeptic refuted" if c.skeptic_refuted else f"consensus {c.weighted_score} below threshold")
+            else ("skeptic refuted" if c.skeptic_refuted else f"weighted score {c.weighted_score} below threshold")
             # rejection review (policy P8, docs/adr/0005-jury-outcome.md): decided by the jury, queued for a human look
             + (" · rejection review queued" if c.in_rejection_review else "")
         )

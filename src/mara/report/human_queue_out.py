@@ -30,7 +30,8 @@ def render_human_queue(report: ReviewReport) -> str:
             f"- Key `{it.key}` · reasons: {', '.join(it.reasons)}",
             f"- {it.dimension} · {it.cwe} · {code(f'{it.file}:{it.line}')} · tier {it.tier}"
             f" · CVSS {it.cvss4_score} {it.cvss4_severity} · SSVC {it.ssvc_decision}",
-            f"- Consensus {it.weighted_score} (tp {it.votes_tp} / fp {it.votes_fp} / human {it.votes_human}) · agreement proxy {it.agreement_proxy}",
+            f"- Weighted score {it.weighted_score} (tp {it.votes_tp} / fp {it.votes_fp} / human {it.votes_human})"
+            f" · agreement proxy {it.agreement_proxy}",
             f"- Found by: {', '.join(it.finder_families)} · reachability {it.reachability}: {literal(it.reachability_argument)}",
             f"- Attacker path: {literal(it.exploit_sketch)}",
             f"- Quote: {code(it.quote)}",
