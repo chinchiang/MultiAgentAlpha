@@ -157,7 +157,13 @@ _Avoid_: jury (the jury is how the judges' votes count), team, roster, 審查小
 
 **Jury signals**:
 What the pipeline measures about one finding before it concludes anything: its evidence tier, weighted score and CVSS severity, whether its provenance is verified, whether the skeptic refuted it or left it unchallenged, whether enough independent judges voted, whether every judge family gave both passes, and their agreement and position consistency. They come from the finding's ballots, its finders, the tool evidence and the jury; the jury outcome is decided from them alone.
+_中文_: 評審團訊號
 _Avoid_: consensus (the weighted score is one of them), votes (the votes are one input)
+
+**Weighted score**:
+What the judges' votes on one finding come to, from 0 to 1: of each judge family that gave exactly one vote in each pass, the mean of its two votes (true positive 1, needs human 0.5, false positive 0), averaged over those families by their weights, the weight of a family among the finding's finders multiplied by the jury's discount on such a vote (`gate.self_judge_discount`); 0 when no family gave both votes. It is one of the jury signals, compared with `gate.accept_threshold`, and not calibrated as a probability. A consensus row holds it as `weighted_score`.
+_中文_: 加權分數
+_Avoid_: consensus, weighted consensus, 共識分數, 加權共識 (the weighted score is one jury signal, not the agreement of the judges nor the jury outcome)
 
 **Jury outcome**:
 What the pipeline itself concluded about a finding from the judges, skeptic, tools and evidence tier: accepted, rejected, dropped, or needing a human.

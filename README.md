@@ -233,7 +233,7 @@ flowchart TB
 | L2 reviewers | 11 dimensions × ≥2 model families, independent, structured JSON only. | `mara/reviewer_round.py`, `mara/agents/reviewer.py`, `mara/prompts`, `mara/exchange.py` (every role's exchanges) |
 | L3 adversarial | Skeptic tries to refute; red team states exploitability. Each is taken per finding from a family outside its finders where one is available (the role's model, then the judges, then the reviewers), else the role's model, counted in `skeptic_same_family` / `redteam_same_family`. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a reply that does not cover every finding exactly once counts one invalid item per gap, and its findings stay unchallenged (no tier B). | `mara/ballot_round.py`, `mara/bias/diversity.py`, `mara/agents/skeptic.py`, `redteam.py` |
 | L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order; a family does not judge a finding it found when enough independent judges exist. When too few do, finder corroboration (`gate.finder_corroboration`, on in `config/mara.yaml`; GLOSSARY.md) leaves a finding two families found to its independent judges alone; otherwise its finders vote at `gate.self_judge_discount` and it goes to a human. | `mara/ballot_round.py`, `mara/agents/judge.py`, `mara/bias`, `mara/scoring/jury.py` |
-| L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted consensus, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs a tool result at level error or warning in the same file — the exact path, or the target's own path below the repository top level plus it — within ±3 lines), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/settlement.py`, `mara/review_status.py` (the gate, docs/adr/0007-review-status-and-gate.md), `mara/human_queue.py`, `mara/audit.py`, `mara/report` |
+| L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted score, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs a tool result at level error or warning in the same file — the exact path, or the target's own path below the repository top level plus it — within ±3 lines), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/settlement.py`, `mara/review_status.py` (the gate, docs/adr/0007-review-status-and-gate.md), `mara/human_queue.py`, `mara/audit.py`, `mara/report` |
 
 Three rules are enforced by code, not by prompt:
 
@@ -1020,7 +1020,7 @@ training/          AI-literacy curriculum, quiz and register (G-13)
 ## Status
 
 Prototype. The CVSS 4.0 calculator is verified against FIRST's reference implementation; the
-consensus, tiering and blinding logic are unit-tested. The live providers have been exercised against
+weighted score, tiering and blinding logic are unit-tested. The live providers have been exercised against
 the production panel (Claude on Bedrock, Gemini, self-hosted GLM): the first live review and live
 calibration ran on 2026-10-07 and 2026-10-08 (`docs/calibration-2026-10-08.md`, G-9). The vote weights in
 `config/mara.yaml` are still 1.0: that calibration suggested weights from 51 labels, too few to adopt, and
