@@ -5,6 +5,7 @@ import pytest
 from mara.report.markdown_out import render_markdown
 from mara.report.sarif_out import to_sarif
 from mara.schemas import EvidenceTier, Finding, JudgeVote, ModelFamily, Provenance, SkepticVerdict
+from mara.scoring.outcome import UNVERIFIED_PROVENANCE
 from tests import scored_rows
 
 SEEDED = {  # (dimension, cwe, file) that must be accepted
@@ -42,14 +43,19 @@ def test_every_seeded_defect_is_retained_for_human_review(mock_report):
     assert not missing, f"seeded defects not accepted: {missing}"
 
 
-def test_fabricated_quote_is_rejected_as_tier_d(mock_report):
+def test_fabricated_quote_goes_to_a_human_at_tier_d(mock_report):
+    """A finding whose quote is not verified is tier D and needs a human, not dropped: an unverified provenance is a
+    human reason (mara.scoring.outcome.decide), whatever the skeptic and the judges said."""
     _, report = mock_report
     _, cons = _accepted(report)
     fake = next(f for f in report.findings if f.title == "SQL injection in profile query")
+    row = cons[fake.id]
     assert not any(p.verified for p in fake.provenance)
-    assert cons[fake.id].tier == EvidenceTier.D
-    assert not cons[fake.id].accepted
-    assert cons[fake.id].skeptic_refuted
+    assert row.tier == EvidenceTier.D
+    assert not row.accepted
+    assert row.skeptic_refuted
+    assert row.jury_outcome == "needs_human"
+    assert UNVERIFIED_PROVENANCE in row.human_reasons
 
 
 def test_refuted_finding_the_jury_overrode_goes_to_human():
