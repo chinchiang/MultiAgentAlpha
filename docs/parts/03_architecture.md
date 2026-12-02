@@ -10,7 +10,7 @@ L1  情境建構層     確定性 repo map（檔案樹、入口點、依賴與 w
 L2  專家審查層     11 個面向 × ≥2 個模型家族，各自獨立產出結構化 finding（CWE、位置、逐字引用、可達路徑、CVSS 4.0 向量）
 L3  對抗驗證層     Skeptic（否證）+ Red Team（可利用性）；優先選用發現者以外的家族，無可用家族時退回指定家族並計數（第 6.4 節）
 L4  評審團裁決層   N 個異質 judge，盲審：去識別、去分數、篇幅正規化、隨機順序、正反序各一次
-L5  評分與輸出層   程式計算 CVSS 4.0 / SSVC / 共識分數 / 家族一致度與整批 Krippendorff's α / 證據層級 A–D / 面向分數 → SARIF 2.1 + Markdown + JSON + 人工佇列
+L5  評分與輸出層   程式計算 CVSS 4.0 / SSVC / 加權分數 / 家族一致度與整批 Krippendorff's α / 證據層級 A–D / 面向分數 → SARIF 2.1 + Markdown + JSON + 人工佇列
 ```
 
 六層的資料流是單向的。L0 的工具結果與 L2 的模型 finding 在 L5 匯合，用來判定「工具與模型是否指向同一處」；L3 只看 L2 的產出，L4 看 L2 的產出與盲化後的 Skeptic 裁決，但看不到 Red Team 的結論；L5 不呼叫任何模型，評分只在 SSVC 決策中讀 Red Team 的結論。這個單向性是可稽核性的來源：任何一個 finding 的評審團結論與最終結論都可以逐步重算，但除了 L0 到 L4 的中間產物與設定檔，還要讀入三項來自 MARA 工作區的輸入：工具分流（在評分前套用到工具警示上）、佇列收緊（依工單積壓決定；一致度門檻提高 `human_queue.tighten_alpha_step`，C 級 finding 的處理也隨之改變，見第 11.4 節）與可用裁決（決定最終結論）；三者都記錄在報告中。
@@ -65,7 +65,7 @@ L4 的 judge 只看到「盲化視圖」：finding ID（依內容排序指派，
 
 ### 6.6 L5：評分與輸出層
 
-L5 不呼叫任何模型。它做四件事：（1）用移植自 FIRST 參考實作的計算器把 L2 的 CVSS 4.0 向量算成分數（捨入方式與參考實作的 `Math.round` 一致，並以全部 419,904 個 base×E 向量逐一比對），另把各 judge 家族嚴重度的中位數記為「營運嚴重度」，不修改 CVSS；兩者中較高的一個是閘門嚴重度，閘門、C 級規則、面向分數、PSIRT 觸發條件與 SARIF 結果的等級都讀它（第 11.4 節）；向量無效的 finding 不會到達 L5，L2 建立 finding 時就把它當無效輸出丟棄並計數（`invalid_findings_dropped`），審查因此標記為不完整；（2）以家族權重計算加權共識分數與每個 finding 的家族一致度（agreement proxy），並計算整批的 Krippendorff's α 寫入偏誤稽核；（3）依來源證據是否驗證、是否有工具佐證、幾個家族同意、Skeptic 是否否證、可達性如何，指定證據層級 A 到 D；（4）用簡化的 SSVC 決策樹給出 Track、Track*、Attend 或 Act。最後產出 SARIF 2.1（含 `level`、`rank`、內容雜湊指紋 `partialFingerprints.maraContent/v1` 與 MARA 特有的 `properties`；指紋不含行號與排序編號，新增或刪除其他 finding 不會把 code scanning 的告警狀態搬到別的 finding 上）、Markdown 報告、JSON 報告與人工佇列。第四部第 11 章與第 12 章詳述。
+L5 不呼叫任何模型。它做四件事：（1）用移植自 FIRST 參考實作的計算器把 L2 的 CVSS 4.0 向量算成分數（捨入方式與參考實作的 `Math.round` 一致，並以全部 419,904 個 base×E 向量逐一比對），另把各 judge 家族嚴重度的中位數記為「營運嚴重度」，不修改 CVSS；兩者中較高的一個是閘門嚴重度，閘門、C 級規則、面向分數、PSIRT 觸發條件與 SARIF 結果的等級都讀它（第 11.4 節）；向量無效的 finding 不會到達 L5，L2 建立 finding 時就把它當無效輸出丟棄並計數（`invalid_findings_dropped`），審查因此標記為不完整；（2）以家族權重計算加權分數與每個 finding 的家族一致度（agreement proxy），並計算整批的 Krippendorff's α 寫入偏誤稽核；（3）依來源證據是否驗證、是否有工具佐證、幾個家族同意、Skeptic 是否否證、可達性如何，指定證據層級 A 到 D；（4）用簡化的 SSVC 決策樹給出 Track、Track*、Attend 或 Act。最後產出 SARIF 2.1（含 `level`、`rank`、內容雜湊指紋 `partialFingerprints.maraContent/v1` 與 MARA 特有的 `properties`；指紋不含行號與排序編號，新增或刪除其他 finding 不會把 code scanning 的告警狀態搬到別的 finding 上）、Markdown 報告、JSON 報告與人工佇列。第四部第 11 章與第 12 章詳述。
 
 ## 第 7 章　模型家族與部署拓樸
 

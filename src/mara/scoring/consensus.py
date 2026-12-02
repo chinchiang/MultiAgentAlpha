@@ -1,4 +1,7 @@
-"""Weighted consensus over judge votes, plus Krippendorff's alpha (nominal) for agreement.
+"""The weighted score (GLOSSARY.md) over judge votes, plus Krippendorff's alpha (nominal) for agreement. Pure functions.
+
+weighted_consensus scores the votes it is given; its caller, mara.scoring.jury.score, passes only those of the
+families that gave exactly one vote in each pass.
 
 Alpha rather than kappa because judges may abstain (refusal, timeout), which
 kappa cannot handle and alpha can.
