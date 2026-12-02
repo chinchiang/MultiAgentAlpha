@@ -19,9 +19,10 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 ## 1. What the pipeline is, and what a pass means (all roles, 45 min)
 
 - Six layers: deterministic tools (L0) anchor the language models; reviewers (L2) from at least
-  three model families find; a skeptic and a red team (L3) from other families refute and exploit;
-  a blinded jury (L4) votes forward and reverse; scoring (L5) is computed by code, never declared by
-  a model. Report Part III; `src/mara/pipeline.py`.
+  three model families find; a skeptic and a red team (L3), each from a family outside the finding's
+  finders where one is available, refute and exploit; a blinded jury (L4) votes forward and reverse;
+  scoring (L5) is computed by code, never declared by a model. Report Part III;
+  `src/mara/pipeline.py`.
 - **A pass is not a proof of security.** The gate blocks only on accepted tier A/B findings at
   High or Critical severity, on a finding a human confirmed as a true positive at that severity (whatever its tier),
   on an incomplete review and on dimension scores below the minimum (`gate` in `config/mara.yaml`). Everything the models did not find, everything below the threshold and
@@ -72,9 +73,12 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
   with exactly one label and close the ticket. A ticket closed as not planned with no label is withdrawn on purpose;
   any other ticket closed without exactly one decision label is unrecorded, and the sync lists it and exits 2
   (`scripts/human_queue_issues.py`).
-- What the decision does: it becomes a label in `calib/decisions/` and moves per-family, per-CWE
-  weights at the next calibration. Wrong decisions miscalibrate the panel, which is why only
-  trained adjudicators' decisions are applied (`training.require_trained_adjudicator`).
+- What the decision does: it is recorded in `calib/decisions/`. A usable true-positive decision on a
+  calibration sample's review adds a label there unless one already matches, which the next
+  calibration counts in each family's precision and recall (a false-positive decision changes no
+  count); from these `scripts/calibrate.py` suggests one weight per family; a human adopts a
+  suggested weight into `config/mara.yaml` or not. Wrong decisions miscalibrate the panel, which is
+  why only trained adjudicators' decisions are applied (`training.require_trained_adjudicator`).
 - Review fatigue: when the backlog exceeds the limit the pipeline tightens its queue instead of
   approving faster (report section 15.2). Rubber-stamping is worse than a backlog.
 

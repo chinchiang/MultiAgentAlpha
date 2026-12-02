@@ -48,9 +48,11 @@ reads, from each closed ticket's timeline, who applied the `decision:*` label.
   `adjudicator_trained` flag in a record is only the sync's snapshot, and editing it changes
   nothing. Without a readable register no decision counts as trained. The rest are listed as
   skipped, and G-13 names them so that a trained adjudicator can rule again
-  (`docs/adr/0002-usable-decisions.md`).
-  A wrong human decision moves per-family weights, which is why the control sits here rather than
-  on ticket creation.
+  (`docs/adr/0002-usable-decisions.md`). A wrong human decision settles its finding wrongly and
+  skews the Alternative Annotator Test; on a calibration sample a wrong true-positive decision also
+  adds a label, which moves the weights calibration suggests per family (a false-positive decision
+  changes no count, and a human adopts a suggested weight into `config/mara.yaml` or not). That is
+  why the control sits here rather than on ticket creation.
 - **Governance.** `check_g13` passes only when the curriculum and register exist and every role in
   `training.required_roles` has at least one valid record for the current curriculum version; it
   lists records expiring within 30 days. In this repository the register is empty, so G-13 fails

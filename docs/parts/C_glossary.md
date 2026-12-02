@@ -8,7 +8,7 @@
 | Evidence tier | finding 的可信度層級 A 到 D | 第 11.2 節；勿與 source grade 混淆 |
 | Source grade | 本報告引用來源的四級（已證實、廠商主張、第三方評論、尚未證實） | 第 12.6 節 |
 | Provenance | finding 的來源證據：檔案、行號、逐字引用 | 第 12.3 節 |
-| Canary | 植入資料中的隨機標記，用以偵測模型把資料當指令執行；回應 canary 的呼叫整批作廢 | 第 9 章；雛型用於 L1 到 L3 |
+| Canary | 植入資料中的隨機標記，用以偵測模型把資料當指令執行；canary 回應（模型照做）與 canary 回報（模型指出注入）的區別與後果見第 9 章 | 第 9 章；雛型用於 L1 到 L3 |
 | Skeptic | L3 中負責否證 finding 的 agent | 第 6.4 節 |
 | Red team | L3 中負責判斷可利用性的 agent | 第 6.4 節 |
 | Judge / Jury | L4 中盲審 finding 的 agent 集合 | 第 6.5 節 |

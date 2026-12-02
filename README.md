@@ -122,10 +122,11 @@ warns of a panel on which no finding can reach its quorum, and of a tightening s
 
 ## Architecture
 
-Every review runs as `mara review`, whether started from the command line, from CI or from the local web workbench,
-which starts it as a subprocess and only reads what it writes (docs/adr/0006-local-web-workbench.md). What MARA trusts
-(the config, the decisions, the training register, the ML-BOM, the calibration results) comes from the MARA workspace
-(`MARA_HOME`), never from the repository under review.
+Every review runs as `mara review`, whether started from the command line, from CI, from the local web workbench, which
+starts it as a subprocess and only reads what it writes (docs/adr/0006-local-web-workbench.md), or from the Pilot
+poller, which reviews each head of the Pilot repository's pull requests. What MARA trusts comes from the MARA workspace
+(`MARA_HOME`; what it holds is in `GLOSSARY.md`), never from the repository under review. A dashed arrow is taken only
+when its condition holds.
 
 ```mermaid
 flowchart LR
@@ -133,14 +134,19 @@ flowchart LR
     cli["mara review (CLI)"]
     wb["Workbench: mara / mara serve<br/>loopback only"]
     ci["CI: mara-review.yml"]
+    poll["Pilot poller<br/>scripts/pilot_poller.py, cron"]
   end
   wb -- "starts a run (subprocess)" --> cli
   ci --> cli
+  poll -- "one review per pull request head" --> cli
 
   subgraph ws["MARA workspace (MARA_HOME)"]
     cfg["config/*.yaml<br/>policies P1–P9"]
-    dec["calib/decisions<br/>training register"]
-    bom["ML-BOM, model evaluations,<br/>calib/latest.json"]
+    dec["calib/decisions, backlog,<br/>training register"]
+    bom["ML-BOM and its signature bundle,<br/>model evaluations, calib/latest.json"]
+    tri["tool triage file"]
+    tooldir["tool directory .mara-tools:<br/>pinned tools, trivy cache,<br/>offline OSV database"]
+    ledger["PSIRT ledger"]
   end
 
   target[("Repository under review")]
@@ -149,50 +155,72 @@ flowchart LR
     pipe["Pipeline.run<br/>L0 → L5"]
   end
 
+  cfg -- "loaded under the policies" --> cli
+  bom -- "P7, P8 at load" --> cli
   cli --> pipe
-  cfg --> pipe
-  dec --> pipe
-  bom --> pipe
+  bom -. "cosign verifies the signature<br/>(ml_bom.require_signature)" .-> pipe
+  dec -- "usable decisions;<br/>the backlog: queue tightening" --> pipe
+  tri -. "tool_triage.enabled" .-> pipe
   target -- "repository data, fenced" --> pipe
 
-  pipe <--> tools["L0 deterministic tools<br/>semgrep, gitleaks, osv-scanner,<br/>zizmor, trivy, csp-evaluator"]
-  pipe <-- "exchanges" --> prov["Model providers<br/>Bedrock (Claude), Gemini,<br/>OpenAI-compatible (GLM), mock"]
+  pipe -- "runs" --> tools["L0 deterministic tools<br/>semgrep, gitleaks, osv-scanner,<br/>zizmor, trivy, csp-evaluator"]
+  tooldir --> tools
+  target -- "read directly" --> tools
+  tools -- "SARIF" --> pipe
+  tools -. "global site: osv-scanner's package query and<br/>dependency resolution; zizmor online (MARA_ZIZMOR_ONLINE=1)" .-> net["api.osv.dev, api.deps.dev,<br/>GitHub API"]
+  pipe <-- "exchanges" --> prov["Model providers<br/>Bedrock or Anthropic API (Claude), Gemini,<br/>OpenAI-compatible (GLM, DeepSeek), mock"]
 
   subgraph out["Outputs (out/ or the run's directory)"]
-    rep["report.json, report.sarif, report.md"]
+    rep["report.json, report.sarif, report.md,<br/>pipeline.log"]
     hq["human queue"]
     ps["PSIRT hand-off"]
     prog["progress record"]
   end
-  pipe --> rep
-  pipe --> hq
-  pipe --> ps
-  pipe --> prog
+  pipe -- "the report" --> cli
+  cli --> rep
+  cli -. "human_queue.enabled" .-> hq
+  cli -. "psirt.enabled" .-> ps
+  cli -. "--progress-file" .-> prog
+  cli -. "--notify-psirt: HTTPS POST" .-> webhook["PSIRT webhook"]
+  cli -. "--notify-psirt: each attempt" .-> ledger
 
   hq -- "G-11: scripts/human_queue_issues.py" --> tickets["Tickets (GitHub issues)"]
   tickets -- "closed with a decision label" --> dec
   rep -- "mara export-summary" --> sum["Score summary<br/>(no finding detail)"]
   prog -. "read by" .-> wb
   rep -. "read by" .-> wb
+  wb -- "environment jobs: install the tools,<br/>download the trivy database" --> tooldir
 ```
 
 One review, stage by stage. In the ballot round the skeptic rules first, the red team then rules on the findings the
-skeptic did not refute, and each judge rules in a forward and a mirrored reverse pass. A finding's jury outcome is
-decided from its jury signals alone; a usable decision, where one exists, gives its final outcome.
+skeptic did not refute, and the jury gets every finding: each judge family rules, in a forward and a mirrored reverse
+pass, on those it did not find (when too few independent judges are left, see the L4 row), seeing the skeptic's verdicts
+and never the red team's notes, which scoring reads only for the SSVC decision (the human queue and the PSIRT hand-off
+show them too). A finding's jury outcome is decided from its jury signals alone; a usable decision, where one exists,
+gives its final outcome.
 
 ```mermaid
 flowchart TB
   bundle["bundle<br/>repo map, coverage, review scope"] --> l0["tools · L0<br/>tool evidence (SARIF)"]
   l0 --> pre{"secret preflight<br/>(gitleaks)"}
   pre -- "egress blocked" --> skip["context and reviewers skipped:<br/>the review is incomplete"]
-  pre -- "egress allowed" --> ctx["context · L1<br/>context view (verified facts)"]
+  pre -- "egress allowed" --> lim{"exchange limit<br/>(limits.max_exchanges)"}
+  lim -- "the context and reviewer calls<br/>would pass it" --> skip
+  lim -- "within it" --> ctx["context · L1<br/>context agent: context view (verified facts)"]
   ctx --> rv["reviewers · L2<br/>findings per dimension, ≥ 2 families,<br/>deduplicated"]
   rv --> sk["skeptic · L3<br/>refutes or leaves unchallenged"]
-  sk --> rt["red team · L3<br/>exploitability notes"]
-  rt --> jy["jury · L4<br/>blinded, forward + reverse pass"]
-  jy --> sc["scoring · L5<br/>CVSS 4.0, evidence tier A–D,<br/>jury outcome, usable decisions"]
+  sk -- "findings not refuted" --> rt["red team · L3<br/>exploitability notes"]
+  rv -- "every finding" --> jy["jury · L4<br/>blinded, forward + reverse pass"]
+  sk -- "verdicts" --> jy
+  lim -. "a ballot call past it is refused<br/>(skeptic, red team, judges)" .-> sk
+  l0 -- "tool alerts" --> tt["tool triage<br/>(tool_triage.enabled)"]
+  tt --> sc["scoring · L5<br/>CVSS 4.0, evidence tier A–D,<br/>jury outcome, usable decisions"]
+  jy -- "votes" --> sc
+  sk -- "verdicts" --> sc
+  rt -- "notes: SSVC decision only" --> sc
   skip --> sc
   sc --> st["review status and gate<br/>(docs/adr/0007)"]
+  sig["ML-BOM signature: cosign<br/>(ml_bom.require_signature)"] -.-> st
   st --> rpt["report<br/>bias audit, report metadata,<br/>human queue, PSIRT"]
 ```
 
@@ -200,12 +228,12 @@ flowchart TB
 
 | Layer | What it does | Where |
 |---|---|---|
-| L0 deterministic anchors | semgrep, gitleaks, osv-scanner, zizmor, trivy, csp-evaluator → SARIF. Ground truth and calibration set. | `mara/tools` |
-| L1 context | Repo map, entry points, workflows, manifests; strips authorship signals. Facts, not judgements. | `mara/context` |
-| L2 reviewers | 11 dimensions × ≥2 model families, independent, structured JSON only. | `mara/agents/reviewer.py`, `mara/prompts` |
-| L3 adversarial | Skeptic (must be a different family than the finder) tries to refute; red team states exploitability. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a reply that does not cover every finding exactly once counts one invalid item per gap, and its findings stay unchallenged (no tier B). | `mara/agents/skeptic.py`, `redteam.py` |
-| L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order, a family never judges its own finding when enough independent judges exist. | `mara/agents/judge.py`, `mara/bias` |
-| L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted consensus, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs a tool result at level error or warning in the same file — the exact path, or the target's own path below the repository top level plus it — within ±3 lines), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/report` |
+| L0 deterministic anchors | semgrep, gitleaks, osv-scanner, zizmor, trivy, csp-evaluator → SARIF. Ground truth and calibration set. | `mara/tools`, `mara/tool_triage.py` |
+| L1 context | Repo map, entry points, workflows, manifests; strips authorship signals. The context agent's quote-verified facts for the architecture and authn_authz reviewers. Facts, not judgements. | `mara/context`, `mara/agents/context_agent.py` |
+| L2 reviewers | 11 dimensions × ≥2 model families, independent, structured JSON only. | `mara/reviewer_round.py`, `mara/agents/reviewer.py`, `mara/prompts`, `mara/exchange.py` (every role's exchanges) |
+| L3 adversarial | Skeptic tries to refute; red team states exploitability. Each is taken per finding from a family outside its finders where one is available (the role's model, then the judges, then the reviewers), else the role's model, counted in `skeptic_same_family` / `redteam_same_family`. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a reply that does not cover every finding exactly once counts one invalid item per gap, and its findings stay unchallenged (no tier B). | `mara/ballot_round.py`, `mara/bias/diversity.py`, `mara/agents/skeptic.py`, `redteam.py` |
+| L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order; a family does not judge a finding it found when enough independent judges exist. When too few do, finder corroboration (`gate.finder_corroboration`, on in `config/mara.yaml`; GLOSSARY.md) leaves a finding two families found to its independent judges alone; otherwise its finders vote at `gate.self_judge_discount` and it goes to a human. | `mara/ballot_round.py`, `mara/agents/judge.py`, `mara/bias`, `mara/scoring/jury.py` |
+| L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted consensus, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs a tool result at level error or warning in the same file — the exact path, or the target's own path below the repository top level plus it — within ±3 lines), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/settlement.py`, `mara/review_status.py` (the gate, docs/adr/0007-review-status-and-gate.md), `mara/human_queue.py`, `mara/audit.py`, `mara/report` |
 
 Three rules are enforced by code, not by prompt:
 

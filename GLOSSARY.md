@@ -22,26 +22,31 @@ _Avoid_: call, request, round trip
 
 **Canary**:
 A random token planted inside the fence as a fake instruction, to detect a model that follows data as instructions.
+_中文_: canary
 _Avoid_: honeypot, tripwire
 
 **Canary echo**:
 A reply that repeats the canary token without naming the planted file: the model followed the planted instruction.
+_中文_: canary 回應
 _Avoid_: canary hit, injection success
 
 **Canary report**:
 A reply that names the token together with the planted file: the model noticed the injection and reported it, which is resistance, not an echo.
+_中文_: canary 回報
 _Avoid_: canary citation
 
 ## Replies
 
 **Reply outcome**:
 The single classification of one reply: ok, truncation, unparseable reply, empty reply, refusal or error (no reply at all). Recorded once for every reply; see docs/adr/0001-reply-outcome-accounting.md.
+_中文_: 回覆結果
 
 **Reply record**:
 What one exchange's reply counts for: its role and family, its reply outcome, canary echoes and reports, invalid items, whether it is a voided reply, the role's own counts and its tokens. `mara.audit` turns every record into the audit counters by one table; see docs/adr/0008-reply-accounting.md.
 
 **Voided reply**:
 A reply none of whose items count: its reply outcome is not ok, it echoes the canary, or its answer is not of the shape the role asks for. Its reply outcome and canary echo still count.
+_中文_: 作廢回覆
 _Avoid_: discarded reply, rejected reply (rejected is a jury outcome)
 
 **Invalid item**:
@@ -69,6 +74,7 @@ _Avoid_: quota, budget (the vendor's), rate limit (that is the provider's, and a
 
 **Truncation**:
 A reply the vendor stopped at the output limit, or at the server's context window (a window truncation); a budget problem, never charged to the model, and never evidence of a canary echo.
+_中文_: 截斷
 _Avoid_: cut-off for unparseable replies
 
 **Window truncation**:
@@ -77,10 +83,12 @@ _Avoid_: context truncation (`context_truncations` are the context agent's trunc
 
 **Unparseable reply**:
 A reply that ended normally but is not the structured answer asked for; invalid output, charged to the model.
+_中文_: 無法解析的回覆
 _Avoid_: truncated, malformed
 
 **Empty reply**:
 A reply that ended normally with no answer, neither as text nor as structured data (an aside may still hold some text); read by role (abstention for extraction roles, invalid output for ballot roles).
+_中文_: 空回覆
 
 **Empty output**:
 One of the outputs garak records for a model under evaluation (G-8) that is `None` or holds only whitespace: a failed call, a reply cut short, or a reasoning model that spent its output limit before it wrote any text. It is counted over all of a run's outputs, not only those a detector scored; above the limit `MAX_EMPTY_OUTPUT_RATE` the family's verdict is `missing`, and so it is when the run has no outputs to count them over: not counted is not none empty.
@@ -100,12 +108,14 @@ _Avoid_: invocation alone (a review invocation, below), call, command (the comma
 
 **Refusal**:
 A reply the vendor or model marked as declining to answer; counted as an abstention, separate from invalid output.
+_中文_: 拒答
 _Avoid_: block, rejection
 
 ## Human decisions
 
 **Reviewed content**:
 The exact target, revision and content bundle a review examined (受審內容). Decisions and human queue items bind to reviewed content so a ruling on one revision or bundle never settles a finding on another.
+_中文_: 受審內容
 _Avoid_: review identity, context identity, report identity
 
 **Queue key**:
@@ -114,6 +124,7 @@ _Avoid_: finding id (a finding's id is only unique within one review), fingerpri
 
 **Decision**:
 One adjudicator's ruling, true positive or false positive, on one queue key (人工裁決). A well-formed decision is one whose record is internally consistent, whoever made it and whatever it is later compared with.
+_中文_: 人工裁決
 _Avoid_: adjudication, label (a label is a calibration sample's answer key), verdict (a skeptic's or judge's ruling on one finding)
 
 **Adjudicator**:
@@ -126,6 +137,7 @@ _Avoid_: matching decision, applied decision
 
 **Usable decision**:
 A well-formed, bound decision with no contradicting decision on its key, made by a trained adjudicator whenever training is required; the only kind of decision that counts as ground truth (calibration labels, the Alternative Annotator Test, false-positive rates). A decision that is well-formed but not usable still answers its ticket: no new ticket is filed for its key.
+_中文_: 可用裁決
 _Avoid_: valid decision (ambiguous between well-formed and usable)
 
 **Jury**:
@@ -135,6 +147,7 @@ _Avoid_: panel (see Panel: every model the config names, reviewers included), ju
 
 **Finder corroboration**:
 How a finding that two or more families found reaches its quorum on fewer independent judges than the jury asks for, when the config turns it on: every judge family independent of its finders, at least one, voted true positive in both passes, no family that found it voted, and a skeptic outside its finders neither refuted it nor abstained. It can only complete a quorum for acceptance; anything else leaves the finding to a human. The consensus row records it and the Markdown report says so on the finding; the audit counts the quorums met this way, which is more than the findings accepted when one of them needs a human for another reason (an unverified quote).
+_中文_: 發現者佐證
 _Avoid_: finder vote (the finders do not vote on it), tool corroboration (a tool result at the finding's place: see Corroboration)
 
 **Panel**:
@@ -148,6 +161,7 @@ _Avoid_: consensus (the weighted score is one of them), votes (the votes are one
 
 **Jury outcome**:
 What the pipeline itself concluded about a finding from the judges, skeptic, tools and evidence tier: accepted, rejected, dropped, or needing a human.
+_中文_: 評審團結論
 _Avoid_: consensus (the weighted score is one input to it), verdict
 
 **Rejected finding**:
@@ -162,6 +176,7 @@ _Avoid_: rejected finding, 被捨棄
 
 **Human queue**:
 The findings of one review a human must look at: every finding needing a human and every finding in rejection review, unless a usable decision already resolved it; each under its queue key, with its human reasons.
+_中文_: 人工佇列
 _Avoid_: review queue, triage list, tickets (a ticket is how one queue item reaches a human)
 
 **Human reason**:
@@ -184,6 +199,7 @@ _Avoid_: closed ticket (a decided one is closed too), rejected ticket, cancelled
 
 **Final outcome**:
 A finding's outcome once human decisions are taken into account: the ruling of a usable decision where one exists, the jury outcome otherwise. It takes the jury outcome's values; a true-positive ruling makes it accepted, a false-positive ruling rejected.
+_中文_: 最終結論
 _Avoid_: override result
 
 **Human-resolved finding**:
@@ -198,6 +214,7 @@ _Avoid_: L0 results, tool findings (a finding is what a reviewer reports), SARIF
 
 **Required tool**:
 A deterministic tool that scans at least one of the dimensions a review covers; the review is incomplete unless every required tool ran.
+_中文_: 必要工具
 _Avoid_: enabled tool (a tool can run without being required)
 
 **Required check**:
@@ -206,10 +223,12 @@ _Avoid_: required tool (a tool a review needs to be complete, not a check of a p
 
 **Tool alert**:
 A tool result at level error or warning: it can corroborate a finding and, until a tool triage rules on it, keeps the review incomplete. A note is information, not an alert.
+_中文_: 工具警示
 _Avoid_: blocking tool result (a blocking finding is a gate rule), tool finding
 
 **Tool triage**:
 A person's dated ruling that one tool alert on one target is a false positive or an accepted risk, kept in the MARA workspace and never read from the target (docs/adr/0010-tool-triage.md). It counts only while usable: for that target, which has a name of its own, and for the alerts of that tool, rule and file whose fingerprint it lists; inside its dates; by a trained adjudicator where training is required; and never for a secret.
+_中文_: 工具分流
 _Avoid_: suppression (what a tool's own configuration does, which a review ignores), human decision (a ruling on a finding, bound to the reviewed content), exception (the dated entries of MARA's own scans)
 
 **Alert fingerprint**:
@@ -222,12 +241,14 @@ _Avoid_: suppressed alert, resolved alert
 
 **Corroboration**:
 A tool alert's independent support for a finding: at the same place, for the same weakness, from a tool that scans the finding's dimension. A corroborated finding has evidence tier A.
+_中文_: 工具佐證
 _Avoid_: tool match, confirmation (a judge's vote is not corroboration)
 
 ## Reviews
 
 **MARA workspace**:
 The directory MARA's own state lives in, never inside the code under review: the Evidence record `calib/latest.json`, the ML-BOM and its signature bundle, the human-queue backlog, the PSIRT ledger, the calibration samples and, unless `MARA_TOOLS_DIR` names another, the tool directory `.mara-tools`, and in it, unless `MARA_TRIVY_CACHE_DIR` names another, the trivy cache `trivy-cache`, and, unless `MARA_OSV_CACHE_DIR` names another, the offline OSV database `osv-cache`. A relative path of MARA's own resolves below it, a relative `MARA_TOOLS_DIR`, `MARA_TRIVY_CACHE_DIR` or `MARA_OSV_CACHE_DIR` included. It is `MARA_HOME` when set and the working directory otherwise. As a value (`Workspace`) it holds the root, the tool directory, the trivy cache and the OSV database; built from a root, the last three are derived from it and nothing is read from the environment, and `Workspace.from_env` reads the four variables. The commands `review`, `export-summary`, `check-config` and `serve` read the environment once and hand the value down, and so does each script under `scripts/` that reads it, in its `main`. The tool runner, the version lock it reads, the semgrep rules, the CSP driver, the trivy cache, the OSV database, the cosign commands of the ML-BOM, the environment page's trivy state and a relative path (`resolve`) use the workspace or root they are given, with no default. The config loader, the policies P7 and P8 and the readers of the ML-BOM, the human-queue backlog, the training register, a calibration sample and the standby configs of the model-swap drill status (`drill_status`) take it with no default. A pipeline, the environment page, the path checks of an invocation and the environment of a workbench child are given a root and take from the environment only the tool directory, the trivy cache and the OSV database (a workbench child inherits `MARA_OSV_CACHE_DIR` as it is); a pipeline reads them when it is built, and its tool runner and the check against the target use that one value (`Pipeline.workspace`). In `src/mara`, a parameter that holds the root is named `root` and one that holds the value is named `workspace` (the maintenance scripts and some tests still name a root `workspace`). `scripts/code_scanning_prep.py` is a different case: its `--workspace` option and its `workspace` parameters name the checkout of the repository being scanned, which the locations of a SARIF file are made relative to; it is not a MARA workspace, and the script reads none. The checks of `scripts/governance_check.py` may be left without a workspace and then read the environment's; so do the trusted CA bundle of a model endpoint and the freshness bound of the trivy database, which read the root of the environment's workspace (`mara.workspace.root`). A config is built without reading any workspace; P7 and P8 read the ML-BOM, its bundle and the Evidence record of the one `load_config` is given. A review whose workspace lies inside its target is refused.
+_中文_: MARA 工作區
 _Avoid_: home, root (the directory of the workspace), working directory (the workspace only when `MARA_HOME` is not set)
 
 **Review invocation**:
@@ -256,6 +277,7 @@ _Avoid_: inputs, state
 
 **Review status**:
 Whether a review can stand as a conclusion: complete, or incomplete together with its incomplete reasons. An incomplete review has no overall score.
+_中文_: 審查狀態
 _Avoid_: run status, success
 
 **Incomplete reason**:
@@ -264,6 +286,7 @@ _Avoid_: error (an error is one kind of reply outcome), failure
 
 **Gate**:
 Whether a review's result lets the change merge, and when it does not, the gate reasons: the review is incomplete, a blocking finding, or a dimension score below the minimum. A blocked gate is enforced only in the blocking rollout phase, or for one review when the operator asks for it (`--fail-on-gate`); otherwise it is recorded but not enforced, and the report records which.
+_中文_: 閘門
 _Avoid_: check (a CI check is a different thing), pass/fail
 
 **Blocking finding**:
@@ -272,10 +295,12 @@ _Avoid_: blocker, critical finding (severity alone does not block)
 
 **Gate severity**:
 The severity the gate, the tier C rule, the dimension score, the PSIRT trigger and a code-scanning result's level read for a finding: the higher of the CVSS severity of its finder's vector and the judges' operational severity (the middle of the judge families' severity bands). One reviewer writes the vector and no judge sees it, so neither alone can lower it. The CVSS score and severity stay in the report as the vector gives them; the Markdown report names the gate severity beside them when it is higher, and the workbench lists and sorts findings by it.
+_中文_: 閘門嚴重度
 _Avoid_: severity (say which: CVSS severity, operational severity or gate severity), final severity
 
 **Bias audit**:
 The report's counts and statistics of how the review went: every exchange's reply outcomes and canary echoes by role and family, what the pipeline dropped, merged or excluded on the way, the jury's agreement and position flips, and the exchange version the counts follow. It holds no report metadata: the rollout phase, the human queue's tightening and the ML-BOM and model-evaluation status are fields of the report of their own. Each of its entries is an audit counter.
+_中文_: 偏誤稽核
 _Avoid_: audit alone (the Alternative Annotator Test and the governance checks are audits too), report metadata (the rest of the report)
 
 **Audit counter**:
@@ -288,6 +313,7 @@ _Avoid_: bias audit, config (the config is what was asked for; the metadata are 
 
 **Evidence record**:
 The dated file a live calibration or evaluation leaves for a policy or governance check to read: `calib/latest.json` (policy P8), the front matter of `docs/garak-*.md` and `docs/cyberseceval-*.md` (check G-8) and the front matter of `docs/calibration-*.md` (check G-9). It says its date, its mode (live, mock or dry-run) and the families it covers; `calib/latest.json` has named its families since they were added, and policy P8 asks it for none. It stands when it is not dated in the future, is at most 90 days old, is live (the mode is written `live`, in lower case) and covers the families asked of it; `mara.evidence` says whether it stands, and each problem it finds is the reader's to word.
+_中文_: 證據紀錄
 _Avoid_: evidence (see Tool evidence, evidence tier), report (a review's report), attestation
 
 **Key variable**:
