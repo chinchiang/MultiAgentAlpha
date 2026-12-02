@@ -112,7 +112,9 @@ class Finding(BaseModel):
     reachability_argument: str = Field(max_length=600)
     exploit_sketch: str = Field(max_length=600, description="How an attacker would exercise it; no working exploit code")
     cvss4_vector: str = Field(pattern=r"^CVSS:4\.0/")
-    model_confidence: float = Field(ge=0.0, le=1.0, description="Self-reported; never used directly (see consensus)")
+    model_confidence: float = Field(
+        ge=0.0, le=1.0, description="Self-reported; kept from the judges and never scored: their weighted score stands in for it"
+    )
     source_family: ModelFamily
     source_model: str
     finder_families: list[ModelFamily] = Field(default_factory=list, description="Families whose reviewers produced this (deduplicated) finding")

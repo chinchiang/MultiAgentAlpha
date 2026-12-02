@@ -111,7 +111,7 @@ def test_the_report_says_a_rejection_is_under_review_until_a_human_rules_on_it()
     c = _under_rejection_review()
     _, report = _report_of(c)
     line = next(x for x in render_markdown(report).splitlines() if x.startswith("- F-1 · t ·"))
-    assert line.endswith("· consensus 0.3333 below threshold · rejection review queued")
+    assert line.endswith("· weighted score 0.3333 below threshold · rejection review queued"), line
     ruled = c.model_copy(update={"human_decision": {"decision": "false_positive", "key": "k", "issue": 7, "decided_by": "alice",
                                                     "decided_at": "2026-10-14T00:00:00Z"}})
     _, report = _report_of(ruled)

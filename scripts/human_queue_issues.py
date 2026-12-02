@@ -131,7 +131,8 @@ def ticket_body(item: dict, target: str) -> str:
     L = [marker, f"**MARA human queue** · target {code(target)} · finding {item['finding_id']} · key `{item['key']}`", "",
          f"- Why: {', '.join(item['reasons'])}",
          f"- {item['dimension']} · {item['cwe']} · {code(str(raw['file']) + ':' + str(raw['line']))} · tier {item['tier']} · CVSS {item['cvss4_score']} {item['cvss4_severity']} · SSVC {item['ssvc_decision']}",
-         f"- Consensus {item['weighted_score']} (tp {item['votes_tp']} / fp {item['votes_fp']} / human {item['votes_human']}) · agreement proxy {item.get('agreement_proxy')}",
+         f"- Weighted score {item['weighted_score']} (tp {item['votes_tp']} / fp {item['votes_fp']} / human {item['votes_human']})"
+         f" · agreement proxy {item.get('agreement_proxy')}",
          f"- Found by {', '.join(item['finder_families'])} · reachability {item['reachability']}: {item['reachability_argument']}",
          f"- Attacker path: {item['exploit_sketch']}", f"- Quote: {code(raw['quote'])}"]
     if item.get("skeptic"):
