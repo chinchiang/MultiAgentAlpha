@@ -141,7 +141,8 @@ class _Round:
     ) -> tuple[list[SkepticVerdict], frozenset[str]]:
         groups: dict[str, list[Finding]] = defaultdict(list)
         for f in findings:
-            # the skeptic must not share a family with ANY finder of this finding
+            # a skeptic outside the finding's finders where pick_independent finds one, else the skeptic named, its
+            # fallback counted below
             spec, independent = pick_independent(self.cfg, self.cfg.roles.skeptic, finders[f.id])
             if not independent:
                 self.audit.count(Count.SKEPTIC_SAME_FAMILY)
@@ -207,8 +208,9 @@ class _Round:
         for name in self.cfg.roles.judges:
             prov = self.providers[name]
             fam = prov.family.value
-            # anti self-preference: a family never judges a finding it (co-)produced, unless too few
-            # independent families remain, in which case it votes with a discounted weight (self_family).
+            # anti self-preference: a family among the finding's finders judges it only when fewer independent judges
+            # remain than the quorum asks for and the finding is not left to them (finder corroboration, above); it then
+            # votes with a discounted weight (self_family), and is otherwise excluded and counted.
             eligible, self_ids = [], set()
             for f in findings:
                 if prov.family not in finders[f.id]:
