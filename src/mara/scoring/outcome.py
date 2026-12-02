@@ -94,7 +94,7 @@ def decide(s: OutcomeSignals, policy: OutcomePolicy) -> JuryOutcome:
         reasons.append(MAJORITY_NEEDS_HUMAN)
     if not s.position_consistent and s.votes_tp + s.votes_fp + s.votes_human:
         reasons.append(POSITION_INCONSISTENT)
-    # unless the queue is tightened over its backlog limit (tighten_exclude_tier_c): then the jury's consensus decides
+    # unless the queue is tightened over its backlog limit (tighten_exclude_tier_c): then the finding is left to the jury
     if not policy.exclude_tier_c and tier_c_needs_human(s.tier, s.severity, policy.tier_c_min_severity):
         reasons.append(TIER_C_HIGH)
     if s.skeptic_refuted and s.tier != EvidenceTier.D:

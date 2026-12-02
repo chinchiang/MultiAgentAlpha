@@ -35,6 +35,6 @@ python3 scripts/human_queue_issues.py --repo owner/repo --sync-decisions --dry-r
 
 ## Backlog 與 CI
 
-`human_queue.backlog_limit` 以上會依 `tighten_alpha_step` 提高 agreement proxy 的門檻（正式設定自 v0.15.0 起為 0：在三家族面板上任何步進都不會改變結果，`mara check-config` 會對這種步進提出警告）；`tighten_exclude_tier_c: true`（預設）時，`queue_tier_c_min_severity` 以上的 C 級 finding 不再排入佇列，陪審團接受的這類 finding 不阻擋 gate（C 級 finding 不因其等級而阻擋，政策 S3；人工確認為真陽性且達阻擋嚴重度者除外），也沒有人會看：收緊減少人工負擔，代價是這類 finding 只憑陪審共識通過（bias audit 的 `tier_c_blocked_while_tightened` 恆為 0）。審查報告的 `human_queue_tightening` 記錄當時的 backlog（未知時為 null）、是否收緊與生效的門檻，`report.md` 的 Human queue 一節列出同一行。歷史設定名 `gate.human_threshold_alpha`／`tighten_alpha_step` 暫保留相容性；待判結果始終保留在佇列中。`human_queue.enabled: false` 只關閉佇列檔案，不能關閉阻擋判定。
+`human_queue.backlog_limit` 以上會依 `tighten_alpha_step` 提高 agreement proxy 的門檻（正式設定自 v0.15.0 起為 0：在三家族面板上任何步進都不會改變結果，`mara check-config` 會對這種步進提出警告）；`tighten_exclude_tier_c: true`（預設）時，`queue_tier_c_min_severity` 以上的 C 級 finding 不再排入佇列，評審團接受的這類 finding 不阻擋 gate（C 級 finding 不因其等級而阻擋，政策 S3；人工確認為真陽性且達阻擋嚴重度者除外），也沒有人會看：收緊減少人工負擔，代價是這類 finding 只憑評審團結論通過（bias audit 的 `tier_c_blocked_while_tightened` 恆為 0）。審查報告的 `human_queue_tightening` 記錄當時的 backlog（未知時為 null）、是否收緊與生效的門檻，`report.md` 的 Human queue 一節列出同一行。歷史設定名 `gate.human_threshold_alpha`／`tighten_alpha_step` 暫保留相容性；待判結果始終保留在佇列中。`human_queue.enabled: false` 只關閉佇列檔案，不能關閉阻擋判定。
 
 CI 的 human-queue job 僅於 main push、測試通過後執行，具 `issues: write` 而無 `contents: write`。除非儲存庫變數 `MARA_HUMAN_QUEUE_ISSUES=true`，它維持 dry-run。裁決 artifact 必須由負責人核對後保存；本次修正未建立對外工單或填造訓練紀錄。
