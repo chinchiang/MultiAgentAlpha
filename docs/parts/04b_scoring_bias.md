@@ -10,7 +10,7 @@ LLM 給出的數字分數不可信。《Overconfidence in LLM-as-a-Judge》系�
 
 **可利用性（Exploitability）。** 依 finding 的類型分流。依賴類 finding 以 EPSS 分數與 KEV 是否收錄為準，兩者都由工具查詢而非模型回憶；EPSS（現行 v5，2026 年 6 月 15 日起）只能作為「可能性」軸【已證實｜C6.7】。程式碼類 finding 以 L3 Red Team 的類別（yes、conditional、no、unknown）與 L2 的可達性判斷（reachable、conditional、unreachable、unknown）為準。
 
-**加權分數（Weighted score）。** 加權分數範圍 0 到 1，是裁決的彙整指標，尚未校準為正確率或安全機率。計算方式：每個 judge 家族對該 finding 的正序與反序投票取平均（true_positive 記 1、needs_human 記 0.5、false_positive 記 0），再以家族權重加權平均。每一家族必須有且僅有一張正序及反序有效回票；重複、缺漏與未知 finding 的回覆不計入有效票。發現者同家族的票即使折減，也不補足獨立家族數。至少達到 `min_independent_judges` 個實際獨立家族、正反序一致且無其他待判原因，才可採納。工具佐證不進入加權分數，而是進入證據層級；未解決的工具結果也單獨保留並阻擋 gate。
+**加權分數（Weighted score）。** 加權分數範圍 0 到 1，是裁決的彙整指標，尚未校準為正確率或安全機率。計算方式：每個 judge 家族對該 finding 的正序與反序投票取平均（true_positive 記 1、needs_human 記 0.5、false_positive 記 0），再以家族權重加權平均。每一家族必須有且僅有一張正序及反序有效回票；重複、缺漏與未知 finding 的回覆不計入有效票。發現者同家族的票即使折減，也不補足獨立家族數。至少達到 `min_independent_judges` 個實際獨立家族、正反序一致且無其他待判原因，才可採納。工具佐證不進入加權分數，而是進入證據層級；未解決的工具警示也單獨保留並阻擋閘門。
 
 **證據層級（Evidence tier）。** 這是本架構最重要的輸出，也是「資料可信度」問題的直接答案。四級定義如下，判定順序由上而下：
 
@@ -33,7 +33,7 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 
 每個面向從 100 分起算，每個被採納的 finding 依閘門嚴重度扣分（Critical 40、High 25、Medium 10、Low 3），再乘以證據層級係數（A 1.0、B 0.8、C 0.4、D 0；經人工確認為真陽性者不打折，全額扣分），最低 0 分。整體分數是十一個面向的平均。閘門在下列情況不通過：任何被採納的 A 級或 B 級 finding 嚴重度為 High 或 Critical；任何經人工確認為真陽性的 finding 嚴重度為 High 或 Critical，不論層級；任何面向分數低於 60；或審查不完整（必要工具未執行、任何拒答、截斷或 canary 回應、仍有待人工裁決的 finding、有未經工具分流的工具警示），此時整體分數為 null，不給出一個看似可信的平均。C 級 High 以上的 finding 平時進入人工佇列；佇列積壓超過上限時佇列收緊，不再把它們送進佇列，改由評審團結論決定，也不因其等級而阻擋；一致度門檻則提高 `human_queue.tighten_alpha_step`，正式設定把它設為 0，因此不提高（未設定時預設為 0.1）。這些數字都在設定檔中，是起始值而非定論；第五部的校準迴圈會修正它們。
 
-雛型 v0.3.22 在 fixture 上的實際輸出如下（三個 mock 家族、預錄的 semgrep、gitleaks、zizmor 與 csp-evaluator SARIF；與 CI 相同的指令，2026 年 10 月 6 日重跑；`--provider mock` 的 mock 面板沿用初版的 Anthropic、DeepSeek、Nemotron 三個家族標籤，不隨正式面板改變，2026 年 10 月 7 日以 v0.4.2 重跑，下列計數與面向分數相同）：審查狀態為 incomplete，整體分數為 null，閘門阻擋。不完整的原因有四：osv-scanner 與 trivy 沒有預錄結果、Nemotron 刻意拒答一次、人工佇列未清空、工具結果未處理。61 個原始 finding 去重為 30 個，其中 6 個被採納（2 個 A 級、4 個 B 級；營運嚴重度為 High 的 2 個，CVSS 4.0 嚴重度為 High 的 3 個），其餘 24 個全部進入人工佇列，沒有任何 finding 被靜默拒絕；24 個中有 22 個的原因是獨立 judge 不足（第 13 章第 7 項）。面向分數最低的是 GitHub Actions 75 分、認證授權與 XSS 各 80 分。機密外洩面向得 100 分，原因不是沒有缺陷：fixture 的預錄回覆引用了原始的機密值，而 bundle 在送出前已把機密值遮蔽為 `[REDACTED]`，兩個機密 finding 因此無法通過引用驗證而落為 D 級。真實模型只會看到遮蔽後的文字，不會遇到這個落差；它是 fixture 需要隨遮蔽功能更新的地方，而不是真實審查的盲點。這個結果與初版報告（2026 年 9 月）記載的「67.0 分、27 個採納」相去甚遠，差異來自之後補上的 fail-closed 規則：管線寧可把 finding 交給人，也不在證據不足時自動採納。
+雛型 v0.3.22 在 fixture 上的實際輸出如下（三個 mock 家族、預錄的 semgrep、gitleaks、zizmor 與 csp-evaluator SARIF；與 CI 相同的指令，2026 年 10 月 6 日重跑；`--provider mock` 的 mock 面板沿用初版的 Anthropic、DeepSeek、Nemotron 三個家族標籤，不隨正式面板改變，2026 年 10 月 7 日以 v0.4.2 重跑，下列計數與面向分數相同）：審查狀態為 incomplete，整體分數為 null，閘門阻擋。不完整的原因有四：osv-scanner 與 trivy 沒有預錄結果、Nemotron 刻意拒答一次、人工佇列未清空、工具警示未處理。61 個原始 finding 去重為 30 個，其中 6 個被採納（2 個 A 級、4 個 B 級；營運嚴重度為 High 的 2 個，CVSS 4.0 嚴重度為 High 的 3 個），其餘 24 個全部進入人工佇列，沒有任何 finding 被靜默拒絕；24 個中有 22 個的原因是獨立 judge 不足（第 13 章第 7 項）。面向分數最低的是 GitHub Actions 75 分、認證授權與 XSS 各 80 分。機密外洩面向得 100 分，原因不是沒有缺陷：fixture 的預錄回覆引用了原始的機密值，而 bundle 在送出前已把機密值遮蔽為 `[REDACTED]`，兩個機密 finding 因此無法通過引用驗證而落為 D 級。真實模型只會看到遮蔽後的文字，不會遇到這個落差；它是 fixture 需要隨遮蔽功能更新的地方，而不是真實審查的盲點。這個結果與初版報告（2026 年 9 月）記載的「67.0 分、27 個採納」相去甚遠，差異來自之後補上的 fail-closed 規則：管線寧可把 finding 交給人，也不在證據不足時自動採納。
 
 ### 11.5 校準：從 seeded benchmark 到家族權重
 
@@ -65,7 +65,7 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 
 ### 12.5 拒答與棄權的處理
 
-模型會拒答，尤其在攻擊性的內容上【B39】。本架構把拒答視為棄權而非零 finding：reviewer 拒答時該面向由其他家族覆蓋，稽核記錄 `reviewer_refusals`；judge 拒答時該家族在該批 finding 上沒有票；若因此獨立家族不足，該 finding 轉人工佇列。任何角色的拒答都使整份審查標為不完整。單一 finding 的分歧以家族一致度（agreement proxy，眾數占比的機遇校正）判斷；整批層級則以能處理缺值的 Krippendorff's α 量測（這是選 α 而不選 Cohen's κ 的原因【已證實（處理缺值的部分）｜B72】），並把每個 finding 的每個 judge 家族視為一個評分者，正反序兩次先取平均，不重複計為兩個評分者。Fixture 中 mock 的 Nemotron 家族刻意拒答，用來驗證 `review_status=incomplete`、`overall_score=null` 與 gate 阻擋；其餘家族的輸出仍保留，但不冒稱完整審查。
+模型會拒答，尤其在攻擊性的內容上【B39】。本架構把拒答視為棄權而非零 finding：reviewer 拒答時該面向由其他家族覆蓋，稽核記錄 `reviewer_refusals`；judge 拒答時該家族在該批 finding 上沒有票；若因此獨立家族不足，該 finding 轉人工佇列。任何角色的拒答都使整份審查標為不完整。單一 finding 的分歧以家族一致度（agreement proxy，眾數占比的機遇校正）判斷；整批層級則以能處理缺值的 Krippendorff's α 量測（這是選 α 而不選 Cohen's κ 的原因【已證實（處理缺值的部分）｜B72】），並把每個 finding 的每個 judge 家族視為一個評分者，正反序兩次先取平均，不重複計為兩個評分者。Fixture 中 mock 的 Nemotron 家族刻意拒答，用來驗證 `review_status=incomplete`、`overall_score=null` 與閘門阻擋；其餘家族的輸出仍保留，但不冒稱完整審查。
 
 ### 12.6 本報告自身的證據分級
 

@@ -118,7 +118,7 @@
  "drawer.redteam": "Red-team exploitability",
  "drawer.refs": "Standard references",
  "drawer.skeptic": "Skeptic",
- "drawer.skeptic_abstained": "The skeptic abstained (a refusal or an invalid reply); this finding went unchallenged.",
+ "drawer.skeptic_abstained": "The skeptic abstained (a refusal or another voided reply); this finding went unchallenged.",
  "drawer.source": "Source",
  "drawer.tool": "Tool corroborated",
  "drawer.unverified": "unverified (not found in the file)",
