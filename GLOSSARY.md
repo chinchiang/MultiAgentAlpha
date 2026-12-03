@@ -51,6 +51,7 @@ _Avoid_: discarded reply, rejected reply (rejected is a jury outcome)
 
 **Invalid item**:
 One item of a reply that is not of the shape its role asks for, or an answer with no items where items were asked for; invalid output, charged to the model.
+_中文_: 無效輸出
 _Avoid_: bad item, malformed finding (a finding is only what a reviewer reports)
 
 **Extraction role**:
@@ -114,7 +115,7 @@ _Avoid_: block, rejection
 ## Human decisions
 
 **Reviewed content**:
-The exact target, revision and content bundle a review examined (受審內容). Decisions and human queue items bind to reviewed content so a ruling on one revision or bundle never settles a finding on another.
+The exact target, revision and content bundle a review examined. Decisions and human queue items bind to reviewed content so a ruling on one revision or bundle never settles a finding on another.
 _中文_: 受審內容
 _Avoid_: review identity, context identity, report identity
 
@@ -123,7 +124,7 @@ The identity of one place in one reviewed content that a decision binds to: the 
 _Avoid_: finding id (a finding's id is only unique within one review), fingerprint
 
 **Decision**:
-One adjudicator's ruling, true positive or false positive, on one queue key (人工裁決). A well-formed decision is one whose record is internally consistent, whoever made it and whatever it is later compared with.
+One adjudicator's ruling, true positive or false positive, on one queue key. A well-formed decision is one whose record is internally consistent, whoever made it and whatever it is later compared with.
 _中文_: 人工裁決
 _Avoid_: adjudication, label (a label is a calibration sample's answer key), verdict (a skeptic's or judge's ruling on one finding)
 
@@ -353,11 +354,13 @@ _Avoid_: weekly report, private check, governance job (no workflow runs it)
 ## Exports
 
 **Finding detail**:
-Anything that singles out one finding: its file, line, quote, title, claim, CWE or finding id (finding 明細). Counts of findings per dimension are not finding detail.
+Anything that singles out one finding: its file, line, quote, title, claim, CWE or finding id. Counts of findings per dimension are not finding detail.
+_中文_: finding 明細
 _Avoid_: details, raw findings
 
 **Score summary**:
-The export of one review report that carries only its dimension scores, overall score, review status and pseudonyms of what was reviewed, and no finding detail; the only part of an in-country review that may go to a team outside the country (分數彙總).
+The export of one review report that carries only its dimension scores, overall score, review status and pseudonyms of what was reviewed, and no finding detail; the only part of an in-country review that may go to a team outside the country.
+_中文_: 分數彙總
 _Avoid_: aggregate report, redacted report (nothing is masked; the summary is built from an allowlist)
 
 **Summary pseudonym**:
@@ -367,11 +370,13 @@ _Avoid_: anonymised ID (the in-country team can map it back), hashed ID (an unke
 ## Workbench
 
 **Workbench**:
-The local web page that `mara` alone, or `mara serve` with its options, serves on a loopback address (評估工作台), from which reviews are started, followed and read; a view on `mara review`, never a second way to review. See docs/adr/0006-local-web-workbench.md.
+The local web page that `mara` alone, or `mara serve` with its options, serves on a loopback address, from which reviews are started, followed and read; a view on `mara review`, never a second way to review. See docs/adr/0006-local-web-workbench.md.
+_中文_: 評估工作台
 _Avoid_: dashboard (it also starts reviews), web app, portal
 
 **Workbench demo**:
-The read-only copy of the workbench page on GitHub Pages (docs/workbench/, 唯讀展示): a snapshot of one offline review of the seeded fixture by the mock providers, answered from data in the page itself. It starts nothing and talks to no server.
+The read-only copy of the workbench page on GitHub Pages (docs/workbench/): a snapshot of one offline review of the seeded fixture by the mock providers, answered from data in the page itself. It starts nothing and talks to no server.
+_中文_: 唯讀展示
 _Avoid_: online workbench, hosted workbench (there is none: the workbench runs only on a loopback address)
 
 **Run**:
