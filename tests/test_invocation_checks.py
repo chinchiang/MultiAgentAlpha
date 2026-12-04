@@ -171,6 +171,13 @@ def test_the_pipeline_refuses_a_base_it_cannot_diff_against_before_it_makes_its_
     assert not (tmp_path / "out").exists()
 
 
+def test_the_pipeline_refuses_a_base_it_cannot_diff_against_as_an_invocation_error(tmp_path, repo):
+    """Still a ValueError, which InvocationError is, for a caller that caught it; the pipeline's own check_base makes it one."""
+    with pytest.raises(ValueError) as e:
+        _pipeline(tmp_path, tmp_path / "ws").run(repo, provider_mode="mock", base_ref="no-such-ref")
+    assert isinstance(e.value, InvocationError)
+
+
 def test_the_pipeline_reads_an_empty_base_as_no_base(tmp_path, repo):
     report = _pipeline(tmp_path, ROOT).run(repo, sarif_dir=ROOT / "fixtures" / "vuln-sample-sarif", provider_mode="mock", base_ref="")
     assert report.review_scope == "full"
