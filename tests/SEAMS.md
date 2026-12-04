@@ -36,6 +36,7 @@ Each seam: how tests use it; what the code keeps for them to still reach it; the
   calls it for the main tool run, into `<out_dir>/tools`, unless `sarif_dir` is a directory (its `*.sarif` are read
   instead); and in live mode with a `sarif_dir`, again for the secret preflight, into `<out_dir>/live-secret-preflight`
   with `enabled=["gitleaks"]`. `test_security_regressions.py`, `test_redteam_strip.py`, `test_tool_evidence.py`; the
+  CLI stages reports and gives each review its own tool output directory under `<out_dir>/tool-runs/`. The
   two calls: `test_tool_evidence.py::test_a_review_takes_its_tool_runs_from_the_runner_it_is_given`,
   `test_security_regressions.py::test_prerecorded_secret_scan_cannot_authorize_live_egress`. A runner that is given is
   called as it is, with nothing added, whatever its signature; one that is not is `run_all` of the pipeline's workspace
@@ -565,11 +566,12 @@ raises KeyboardInterrupt (`test_an_interrupted_wait_exits_130_as_gh_pr_checks_do
   all take that executable (`gh_text`, `gh_json`); the ticket script it runs finds gh on PATH, and is not run here.
 - The children: the poller's `run(argv, env)` is replaced by a fake that records each argv. It takes a call as a review
   when `argv[1:4]` is `-m mara.cli review`, its target at `argv[4]` and its output after `--out`, and writes there a
-  report.json and a human_queue.json holding the queue keys the test gives that head (the head read with
-  `git rev-parse HEAD` in the target, so a review of the wrong checkout shows), each unless the test turns it off
-  (or writes a human_queue.json that is no human queue), and exits with the code the test gives; a call whose `argv[1]` is named
+  report publication with the human queue the test gives that head (the head read with `git rev-parse HEAD` in
+  the target). Tests can turn off the queue, leave a partial report or publish a malformed queue. The fake exits
+  with the code the test gives. A call whose `argv[1]` is named
   human_queue_issues.py is the ticket script, a sync when `--sync-decisions` is among its arguments and a filing
-  otherwise. A change to those argv shapes is a change to the fake.
+  otherwise. For a filing the fake reads the private copy of the verified queue while the child runs.
+  A change to those argv shapes is a change to the fake.
 - The Pilot repository: a bare repository below `tmp_path`, its pull requests' heads pushed to `refs/pull/<n>/head`
   as GitHub keeps them, and a head merged into main with a merge commit when a test needs one; the hidden
   `--pilot-url` points the clones at it.

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from mara.report.publication import REQUIRED_REPORT_FILES, publish
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import pilot_poller  # noqa: E402
@@ -146,17 +148,19 @@ def _gh_calls(tmp_path: Path) -> list[list[str]]:
 
 class Children:
     """The fake `pilot_poller.run`: records each child's argv and, for a review, the head checked out in its target at
-    the time; unless `review_writes` is off, writes the outputs a review writes into its --out directory, the queue
+    the time; unless `review_writes` is off, stages and publishes the outputs a review writes, the queue
     holding the keys `keys` gives the head (none when `queue` is off, one not a human queue when it is "unreadable"),
     and exits `review_exit`. The ticket script exits
     `sync_exit` for the sync, `tickets_exit` for a filing."""
 
     def __init__(self):
+        self.filed: list[dict] = []
         self.calls: list[list[str]] = []
         self.reviewed: list[tuple[str, str]] = []
         self.keys: dict[str, list[str]] = {}
         self.tickets_exit = self.sync_exit = self.review_exit = 0
         self.review_writes = self.queue = True
+        self.partial = False
 
     def __call__(self, argv: list[str], env: dict[str, str]) -> int:
         self.calls.append(list(argv))
@@ -168,14 +172,30 @@ class Children:
                 return self.review_exit or 1
             out = Path(argv[argv.index("--out") + 1])
             out.mkdir(parents=True, exist_ok=True)
-            (out / "report.json").write_text("{}", encoding="utf-8")
+            if self.partial:
+                (out / "report.json").write_text("{}", encoding="utf-8")
+                interrupted = out / ".reports-interrupted"
+                interrupted.mkdir(exist_ok=True)
+                (interrupted / "report.json").write_text("{}", encoding="utf-8")
+                return self.review_exit or 1
+            staging = out / "stage"
+            staging.mkdir(exist_ok=True)
+            for name in REQUIRED_REPORT_FILES:
+                (staging / name).write_text("{}", encoding="utf-8")
+            if self.queue:
+                (staging / "human_queue.md").write_text("queue", encoding="utf-8")
             if self.queue == "unreadable":
-                (out / "human_queue.json").write_text("[]", encoding="utf-8")
+                (staging / "human_queue.json").write_text("[]", encoding="utf-8")
             elif self.queue:
                 items = [{"key": k, "finding_id": f"F-{i}"} for i, k in enumerate(self.keys.get(head, []))]
-                (out / "human_queue.json").write_text(json.dumps({"items": items, "target": str(target)}), encoding="utf-8")
+                (staging / "human_queue.json").write_text(json.dumps({"items": items, "target": str(target), "head": head}), encoding="utf-8")
+            publication_id = argv[argv.index("--publication-id") + 1] if "--publication-id" in argv else None
+            publish(staging, out, publication_id=publication_id)
+            staging.rmdir()
             return self.review_exit
         if Path(argv[1]).name == "human_queue_issues.py":
+            if "--queue" in argv:
+                self.filed.append(json.loads(Path(argv[argv.index("--queue") + 1]).read_bytes()))
             return self.sync_exit if "--sync-decisions" in argv else self.tickets_exit
         return 0
 
@@ -252,7 +272,7 @@ def test_each_review_files_its_human_queue_in_the_ticket_repository_with_the_con
     filings = [c for c in poller.children.ticket_runs() if "--queue" in c]
     assert len(filings) == 1
     options = dict(zip(filings[0][2::2], filings[0][3::2], strict=True))
-    assert options.get("--queue") == str(poller.ws / "pilot" / "reviews" / "1" / head / "human_queue.json")
+    assert poller.children.filed == [json.loads((poller.ws / "pilot" / "reviews" / "1" / head / "human_queue.json").read_bytes())]
     assert options.get("--repo") == TICKETS
     assert options.get("--config") == str(poller.tmp / "mara.yaml")
 
@@ -269,7 +289,7 @@ def test_a_new_head_withdraws_the_open_undecided_tickets_of_the_same_pull_reques
     open_tickets = [_ticket(11, _key(1)), _ticket(12, _key(2), "decision:true-positive"), _ticket(13, _key(9)),
                     _ticket(14, _key(3))]
     assert poller([_pull(1, new), _pull(2, other)], tickets=open_tickets) == 0
-    filed = [Path(c[c.index("--queue") + 1]).parent.name for c in children.ticket_runs() if "--queue" in c]
+    filed = [queue["head"] for queue in children.filed]
     assert filed == [old, other, new]  # the new head is filed before its pull request withdraws
     # #11: earlier head, undecided -> withdrawn; #12 decided, #13 another pull request, #14 the current head: left alone
     assert [c for c in _gh_calls(poller.tmp) if c[:2] == ["issue", "close"]] == [
@@ -420,7 +440,7 @@ def test_a_head_pushed_back_to_an_earlier_one_is_filed_again_and_withdraws_the_o
     _git(pilot.work, "push", "-q", "--force", str(pilot.url), f"{first}:refs/pull/1/head")  # force-pushed back
 
     assert poller([_pull(1, first)], tickets=[_ticket(12, _key(2)), _ticket(13, _key(1))]) == 0
-    filings = [Path(c[c.index("--queue") + 1]).parent.name for c in children.ticket_runs() if "--queue" in c]
+    filings = [queue["head"] for queue in children.filed]
     assert filings == [first, second, first]  # filed again
     assert children.reviewed == [("1", first), ("1", second)]  # not reviewed again
     assert _withdrawn(poller.tmp) == ["11", "12"]  # the second head's ticket is the earlier one now
@@ -433,7 +453,7 @@ def test_a_merged_pull_request_has_its_last_head_reviewed_and_filed_and_is_then_
     last = pilot.pull(1, "a = 2\n")  # pushed and merged between two runs
     assert poller([], single={1: _closed(1, last, merged=True)}) == 0
     assert children.reviewed == [("1", first), ("1", last)]
-    assert [c for c in children.ticket_runs() if "--queue" in c][-1][3].endswith(f"/1/{last}/human_queue.json")
+    assert children.filed[-1]["head"] == last
     assert poller([], single={1: _closed(1, last, merged=True)}) == 0
     assert [c for c in _gh_calls(poller.tmp) if c == ["api", f"repos/{PILOT}/pulls/1"]] == [["api", f"repos/{PILOT}/pulls/1"]]
 
@@ -467,6 +487,27 @@ def test_a_review_that_wrote_no_human_queue_files_nothing_and_the_run_goes_on(po
     assert poller([_pull(1, one), _pull(2, two)]) == 0
     assert poller.children.reviewed == [("1", one), ("2", two)]
     assert [c[-1] for c in poller.children.ticket_runs()] == ["--sync-decisions"]
+
+
+def test_a_partial_review_keeps_the_old_tickets_and_is_retried(poller):
+    pilot, children = poller.pilot, poller.children
+    old = pilot.pull(1, "a = 1\n")
+    children.keys[old] = [_key(1)]
+    assert poller([_pull(1, old)]) == 0
+    new = pilot.pull(1, "a = 2\n")
+    tickets = [_ticket(11, _key(1))]
+    children.partial = True
+    children.review_exit = 2  # also the exit code of a successfully published review with an enforced gate
+    assert poller([_pull(1, new)], tickets=tickets) == 1
+    pull = json.loads((poller.ws / "pilot" / "state.json").read_text())["pulls"]["1"]
+    assert pull["filed"] == old and new not in pull["heads"]
+    assert _withdrawn(poller.tmp) == []
+    assert not any(".reports-interrupted" in path for path in _pushed(poller.remote))
+    children.partial = False
+    children.review_exit = 0
+    assert poller([_pull(1, new)], tickets=tickets) == 0
+    assert children.reviewed == [("1", old), ("1", new), ("1", new)]
+    assert _withdrawn(poller.tmp) == ["11"]
 
 
 def test_a_pull_request_that_fails_fails_alone_and_the_others_and_the_sync_go_on(poller, capsys):
@@ -551,7 +592,7 @@ def test_a_pull_request_reopened_after_it_closed_unmerged_is_filed_again_and_wit
     assert _withdrawn(poller.tmp) == ["11"]
 
     assert poller([_pull(1, head)]) == 0  # reopened: its ticket was withdrawn, so its queue is filed again
-    filed = [Path(c[c.index("--queue") + 1]).parent.name for c in children.ticket_runs() if "--queue" in c]
+    filed = [queue["head"] for queue in children.filed]
     assert filed == [head, head]
     newer = pilot.pull(1, "a = 2\n")
     children.keys[newer] = [_key(2)]
@@ -599,3 +640,100 @@ def test_a_dry_run_goes_on_past_a_pull_request_that_fails(poller, capsys):
     captured = capsys.readouterr()
     assert "pull request #1: tickets of org/security" in captured.err
     assert f"would review pull request #2 at {two}" in captured.out
+
+
+def test_republication_between_verification_and_filing_uses_verified_queue(poller, monkeypatch):
+    head = poller.pilot.pull(1, "a=1\n")
+    poller.children.keys[head] = [_key(1)]
+    read = pilot_poller.read_publication
+
+    def republish(out):
+        publication = read(out)
+        if publication is not None:
+            stage = out / "replacement"
+            stage.mkdir()
+            for name in (*REQUIRED_REPORT_FILES, "human_queue.md"):
+                (stage / name).write_bytes((out / name).read_bytes())
+            (stage / "human_queue.json").write_text(json.dumps({"items": [{"key": _key(2)}]}))
+            publish(stage, out)
+        return publication
+
+    monkeypatch.setattr(pilot_poller, "read_publication", republish)
+    assert poller([_pull(1, head)]) == 0
+    assert poller.children.filed[0]["items"][0]["key"] == _key(1)
+    assert pilot_poller.load_state(poller.ws)["pulls"]["1"]["heads"][head]["keys"] == [_key(1)]
+
+
+def test_interrupted_state_write_preserves_previous_state_for_retry(poller, monkeypatch):
+    first = poller.pilot.pull(1, "a=1\n")
+    assert poller([_pull(1, first)]) == 0
+    state = poller.ws / "pilot" / "state.json"
+    previous = state.read_bytes()
+    second = poller.pilot.pull(1, "a=2\n")
+    write = Path.write_text
+
+    def interrupt(path, data, *args, **kwargs):
+        if path.parent == state.parent and path.name.startswith("state.json"):
+            write(path, data[:8], *args, **kwargs)
+            raise OSError("interrupted state write")
+        return write(path, data, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_text", interrupt)
+        with pytest.raises(OSError, match="interrupted state write"):
+            poller([_pull(1, second)])
+    assert state.read_bytes() == previous
+    assert poller([_pull(1, second)]) == 0
+    assert pilot_poller.load_state(poller.ws)["pulls"]["1"]["filed"] == second
+
+
+def test_foreign_publication_at_gate_exit_cannot_file_or_withdraw(poller, monkeypatch):
+    old = poller.pilot.pull(1, "old = True\n")
+    poller.children.keys[old] = [_key(1)]
+    assert poller([_pull(1, old)]) == 0
+    new = poller.pilot.pull(1, "new = True\n")
+    poller.children.keys[new] = [_key(2)]
+    poller.children.review_exit = 2
+    run = poller.children
+
+    def other_writer(argv, env):
+        if "--publication-id" in argv:
+            argv = list(argv)
+            del argv[argv.index("--publication-id"):argv.index("--publication-id") + 2]
+        return run(argv, env)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pilot_poller, "run", other_writer)
+        assert poller([_pull(1, new)], tickets=[_ticket(11, _key(1))]) == 1
+    assert [queue["head"] for queue in run.filed] == [old]
+    assert _withdrawn(poller.tmp) == []
+    assert new not in pilot_poller.load_state(poller.ws)["pulls"]["1"]["heads"]
+    assert poller([_pull(1, new)], tickets=[_ticket(11, _key(1))]) == 1
+    assert [queue["head"] for queue in run.filed] == [old, new]
+    assert _withdrawn(poller.tmp) == ["11"]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_pending_filing_needs_its_recorded_publication(poller, legacy):
+    head = poller.pilot.pull(1, "pending = True\n")
+    children = poller.children
+    children.tickets_exit = 1
+    assert poller([_pull(1, head)]) == 1
+    out = poller.ws / "pilot" / "reviews" / "1" / head
+    if legacy:
+        state = pilot_poller.load_state(poller.ws)
+        del state["pulls"]["1"]["heads"][head]["publication_id"]
+        (poller.ws / "pilot/state.json").write_text(json.dumps(state))
+    else:
+        stage = out / "other"
+        stage.mkdir()
+        for name in (*REQUIRED_REPORT_FILES, "human_queue.md", "human_queue.json"):
+            (stage / name).write_bytes((out / name).read_bytes())
+        publish(stage, out)
+    children.tickets_exit = 0
+    children.review_writes = False
+    assert poller([_pull(1, head)]) == 1
+    assert len(children.filed) == 1
+    children.review_writes = True
+    assert poller([_pull(1, head)]) == 0
+    assert len(children.filed) == 2

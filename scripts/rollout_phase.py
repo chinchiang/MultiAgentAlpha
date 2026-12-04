@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "scripts"))  # governance_check: the G-9 rule that
 from mara import govdocs  # noqa: E402
 from mara.config import load_config  # noqa: E402
 from mara.decisions import TrainingRequirement  # noqa: E402
+from mara.report.publication import STAGING_PREFIX  # noqa: E402
 
 
 def cmd_status(a: argparse.Namespace) -> int:
@@ -51,7 +52,8 @@ def cmd_status(a: argparse.Namespace) -> int:
 
 
 def cmd_baseline(a: argparse.Namespace) -> int:
-    paths = sorted({p for d in a.runs for p in Path(d).rglob("report.json")})
+    paths = sorted({p for d in a.runs for p in Path(d).rglob("report.json")
+                    if not any(part.startswith(STAGING_PREFIX) for part in p.relative_to(d).parts)})
     if not paths:
         print("ERROR: no report.json under the given directories", file=sys.stderr)
         return 2

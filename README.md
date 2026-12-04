@@ -257,6 +257,11 @@ mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sampl
 mara                               # the same offline demo in the browser: New review → Offline demo (see Local web workbench)
 ```
 
+Automation consuming CLI reports can verify the report publication in `out/report-publication.json` with
+`mara.report.publication.read_publication`. Its `queue` field holds the verified JSON bytes when a human queue was published.
+The Pilot poller supplies a fresh UUID with `--publication-id` for each review and saves it with the head for filing retries.
+An older pending filing without a saved UUID gets a fresh review. Raw scanner output from CLI reviews is kept under `out/tool-runs/<run-id>/`. See [the report publication decision](docs/adr/0006-local-web-workbench.md).
+
 `fixtures/vuln-sample` is a deliberately vulnerable "vibe-coded" Flask app (reflected and DOM XSS,
 SQL injection, IDOR, forgeable session cookie, hard-coded tokens, password logging, verbose error
 pages, a pwn-request workflow with title injection and unpinned actions, curl|sh in the Dockerfile,
@@ -446,12 +451,12 @@ would receive the source code (in cleartext for an `http://` loopback endpoint).
 On a git repository, `--base <ref>` narrows the bundle to the files changed since that ref, the
 files they import or that import them (Python and relative JS/TS specifiers; `from app import models`
 and `from . import models` count as importing `app.models`), plus the manifests and GitHub workflows.
+The target must have a clean working tree and index. Commit local changes first, or omit `--base` for a full review.
 Everything else is excluded with the reason `out_of_increment` in the report's coverage section —
 never silently kept, and a file outside the increment that the full bundle could not show no longer
 makes the run incomplete; a changed file the full bundle left out only for the repository size budget
-is read again for the narrowed bundle; a changed file the bundle still cannot show fails the run, files the increment deletes
-are listed under `deleted` (there is nothing left to show, so they do not make the run incomplete), and
-an unresolvable ref is a usage error, not an empty "nothing changed":
+is read again for the narrowed bundle. A changed file the bundle still cannot show fails the run. Files the increment
+deletes are listed under `deleted`, and their remaining importers are in scope. An unresolvable ref is a usage error.
 
 ```bash
 mara review path/to/repo --config config/mara.yaml --base origin/main --out out

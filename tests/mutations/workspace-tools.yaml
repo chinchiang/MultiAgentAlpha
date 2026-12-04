@@ -200,5 +200,5 @@ mutations:
   file: src/mara/cli.py
   caught_by: tests/test_security_regressions.py::test_the_command_line_hands_the_pipeline_the_root_it_admitted_the_invocation_against
   error: KeyError
-  old: '                    root=admitted.root)'
-  new: '                    )'
+  old: 'root=admitted.root, report_dir=staging)'
+  new: 'report_dir=staging)'

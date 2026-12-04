@@ -5,7 +5,9 @@ import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import cast
+from uuid import UUID
 
 import typer
 from rich.console import Console
@@ -24,6 +26,7 @@ from .invocation import (
 )
 from .pipeline import Pipeline
 from .report.markdown_out import enforcement_wording, write_markdown
+from .report.publication import STAGING_PREFIX, publish
 from .report.sarif_out import write_sarif
 from .schemas import DIMENSION_LABELS, ReviewReport
 
@@ -69,6 +72,7 @@ def review(
                                        help="default: <workspace>/config/mara.yaml (config/mara.mock.yaml with --provider mock)"),
     provider: ProviderMode = typer.Option(ProviderMode.live, "--provider"),
     out: Path | None = typer.Option(None, "--out", "-o", show_default=False, help="default: <workspace>/out"),
+    publication_id: UUID | None = typer.Option(None, "--publication-id", help="Caller-assigned UUID for this report publication"),
     sarif_dir: Path | None = typer.Option(None, "--sarif-dir", help="Ingest pre-recorded L0 SARIF instead of running tools"),
     mock_fixtures: Path | None = typer.Option(None, "--mock-fixtures"),
     fail_on_gate: bool = typer.Option(False, "--fail-on-gate", help="Exit 2 when the gate blocks (implied by rollout.phase: blocking)"),
@@ -93,6 +97,7 @@ def review(
     out = out if out is not None else workspace.root / "out"
     inv = ReviewInvocation(target=target, config=config, provider=provider, out=out, sarif_dir=sarif_dir, mock_fixtures=mock_fixtures,
                            fail_on_gate=fail_on_gate, notify_psirt=notify_psirt, psirt_event=psirt_event, psirt_resend=psirt_resend,
+                           publication_id=publication_id.hex if publication_id else None,
                            base=base, calibration_sample=calibration_sample, progress_file=progress_file)
     with _usage_errors():
         # the paths before the config is even read; the pipeline repeats the workspace, tool and trivy checks
@@ -129,6 +134,14 @@ def _review(admitted: AdmittedInvocation) -> tuple[ReviewReport, bool]:
     failed). These are click's usage errors, each on the option it names: a usage error of the pipeline's own checks,
     a --psirt-event that is not a readable JSON event, and a workspace inside the target (on TARGET). Any other
     exception is not."""
+    out = admitted.invocation.out
+    out.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=STAGING_PREFIX, dir=out) as staging:
+        return _review_staged(admitted, Path(staging))
+
+
+def _review_staged(admitted: AdmittedInvocation, staging: Path) -> tuple[ReviewReport, bool]:
+    """Stage and publish the reports, then perform any requested PSIRT hand-off."""
     from .providers.base import ProviderConfigError
     from .workspace import WorkspaceInsideTarget, resolve
 
@@ -136,7 +149,7 @@ def _review(admitted: AdmittedInvocation) -> tuple[ReviewReport, bool]:
     target, out, psirt_event, base = inv.target, inv.out, inv.psirt_event, inv.base
     try:
         pipe = Pipeline(cfg, mock_fixtures=str(inv.mock_fixtures) if inv.mock_fixtures else None, out_dir=out, progress=progress,
-                        root=admitted.root)
+                        root=admitted.root, report_dir=staging)
     except ProviderConfigError as e:
         # a provider is not ready in this environment (a configured CA bundle whose file is absent): one clear line,
         # not a traceback. check-config passes on policies and never builds a provider, so the review is where it shows.
@@ -154,20 +167,21 @@ def _review(admitted: AdmittedInvocation) -> tuple[ReviewReport, bool]:
                               calibration_sample=inv.calibration_sample, psirt_event=event, fail_on_gate=inv.fail_on_gate)
     except WorkspaceInsideTarget as e:
         raise typer.BadParameter(str(e), param_hint="TARGET") from e
-    out.mkdir(parents=True, exist_ok=True)
-    write_sarif(report, out / "report.sarif")
-    write_markdown(report, out / "report.md")
-    (out / "report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
-    (out / "pipeline.log").write_text("\n".join(pipe.log) + "\n", encoding="utf-8")
+    write_sarif(report, staging / "report.sarif")
+    write_markdown(report, staging / "report.md")
+    (staging / "report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    (staging / "pipeline.log").write_text("\n".join(pipe.log) + "\n", encoding="utf-8")
     if cfg.human_queue.enabled:
         from .report.human_queue_out import write_human_queue
 
-        write_human_queue(report, out)
+        write_human_queue(report, staging)
     psirt_failed = False
     if cfg.psirt.enabled:
         from .report.psirt_out import send_psirt, write_psirt
 
-        write_psirt(report.psirt, out / "psirt-notifications.json")
+        write_psirt(report.psirt, staging / "psirt-notifications.json")
+    publish(staging, out, publication_id=inv.publication_id)
+    if cfg.psirt.enabled:
         if inv.notify_psirt and report.psirt:
             for s in send_psirt(report.psirt, cfg, ledger_path=resolve(cfg.psirt.ledger_file, admitted.root), resend=inv.psirt_resend):
                 if s.get("skipped"):

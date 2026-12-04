@@ -118,6 +118,7 @@ class RepoContext:
     entry_points: list[str] = field(default_factory=list)
     entry_points_skipped: int = 0
     content: dict[str, str] = field(default_factory=dict)
+    omitted_imports: dict[str, set[str]] = field(default_factory=dict)
     content_hash: str = ""
     revision: str = ""
     identity: str = ""
@@ -429,17 +430,44 @@ def base_ref_syntax_error(base: str) -> str | None:
 
 
 def check_base_ref(root: str | Path, base: str) -> None:
-    """ValueError unless `base` is a revision of the repository of `root` that has a merge base with HEAD: the range
-    `<base>...HEAD` that an incremental review diffs. Runs git."""
+    """Require a merge base with HEAD and a clean review target before an incremental review. Runs git."""
     if problem := base_ref_syntax_error(base):
         raise ValueError(problem)
     merge_base = _run_git(Path(root).resolve(), "merge-base", "--end-of-options", base, "HEAD")
     if merge_base is None or merge_base.returncode != 0:
         raise ValueError(f"cannot resolve base ref {base!r} for incremental review")
+    check_increment_tree(Path(root).resolve())
 
 
-def git_changed_files(root: str | Path, base: str, diff_filter: str = "d") -> list[str]:
-    """Files changed between `base` and HEAD (three-dot: since the merge base), relative
+def check_increment_tree(root: Path, *, head: str | None = None) -> None:
+    """Require the index and working tree of the review target to agree with HEAD.
+
+    Git may compare working-tree bytes while collecting status. Disable configured clean and process filters
+    for that comparison, and disable submodule inspection. The report covers the target's tracked source.
+    """
+    index = _run_git(root, "ls-files", "-v", "-z", "--", ".", text=False)
+    if index is None or index.returncode != 0:
+        raise ValueError("cannot check the index for incremental review")
+    if any(entry[:1].islower() or entry.startswith(b"S ") for entry in index.stdout.split(b"\0")):
+        raise ValueError("cannot verify a clean working tree with assume-unchanged or skip-worktree paths; "
+                         "clear the index flags in the target or omit --base")
+    filters = _run_git(root, "config", "--null", "--name-only", "--get-regexp", r"^filter\..*\.(clean|process|required)$")
+    if filters is None or filters.returncode not in (0, 1):
+        raise ValueError("cannot check the working tree for incremental review")
+    overrides = [part for key in dict.fromkeys(filters.stdout.split("\0")) if key
+                 for part in ("-c", f"{key}={'false' if key.endswith('.required') else ''}")]
+    status = _run_git(root, *overrides, "--no-optional-locks", "status", "--porcelain=v1", "-z",
+                      "--untracked-files=all", "--ignore-submodules=all", "--", ".", text=False)
+    if status is None or status.returncode != 0:
+        raise ValueError("cannot check the working tree for incremental review")
+    if status.stdout:
+        raise ValueError("incremental review needs a clean working tree in the target; commit changes or omit --base")
+    if head is not None and _git(root, "rev-parse", "--verify", "HEAD") != head:
+        raise ValueError("HEAD changed during the incremental review; retry on a stable checkout")
+
+
+def git_changed_files(root: str | Path, base: str, diff_filter: str = "d", *, head: str = "HEAD") -> list[str]:
+    """Files changed between `base` and `head` (three-dot: since the merge base), relative
     to the review target directory (assessment #14). `diff_filter` is git's --diff-filter:
     "d" (the default) leaves deletions out, "D" lists only them.
 
@@ -453,8 +481,8 @@ def git_changed_files(root: str | Path, base: str, diff_filter: str = "d") -> li
         raise ValueError(problem)
     top = _git(root, "rev-parse", "--show-toplevel")
     prefix = _git(root, "rev-parse", "--show-prefix")
-    diff = _run_git(Path(top) if top is not None else root, "diff", "--name-only", "-z",
-                    f"--diff-filter={diff_filter}", "--end-of-options", f"{base}...HEAD", text=False)
+    diff = _run_git(Path(top) if top is not None else root, "diff", "--name-only", "-z", "--no-renames",
+                    f"--diff-filter={diff_filter}", "--end-of-options", f"{base}...{head}", text=False)
     if top is None or prefix is None or diff is None or diff.returncode != 0:
         raise ValueError(f"cannot resolve base ref {base!r} for incremental review")
     pre = prefix.replace("\\", "/")
@@ -489,7 +517,7 @@ def _py_module_names(rel: str) -> set[str]:
     parts = rel[:-3].replace("\\", "/").split("/")
     if parts and parts[-1] == "__init__":
         parts = parts[:-1]
-    return {".".join(parts), parts[-1]}
+    return {".".join(parts), parts[-1]} if parts else set()
 
 
 def _py_import_specs(rel: str, text: str) -> set[str]:
@@ -559,7 +587,9 @@ def import_neighbours(ctx: RepoContext, changed: list[str]) -> list[str]:
     string prefix: a bare `import re` used to pull in every path beginning with "re" (README.md,
     requirements.txt, report/...), and `from flask import request` every request.py in the bundle."""
     specs_of = {rel: _import_specs(rel, text) for rel, text in ctx.content.items()}
-    names_of = {rel: _py_module_names(rel) for rel in ctx.content}
+    specs_of.update(ctx.omitted_imports)
+    candidates = set(ctx.content) | (ctx.omitted.keys() - {"."})
+    names_of = {rel: _py_module_names(rel) for rel in candidates.union(changed)}
 
     def imports(importer: str, spec: str, rel: str, *, package: bool = True) -> bool:
         """`importer`'s import `spec` reaches bundle file `rel`. A package import also reaches the files below
@@ -571,10 +601,8 @@ def import_neighbours(ctx: RepoContext, changed: list[str]) -> list[str]:
 
     related: set[str] = set()
     for c in changed:
-        if c not in ctx.content:
-            continue
-        for spec in specs_of[c]:
-            related |= {p for p in ctx.content if p != c and imports(c, spec, p)}
+        for spec in specs_of.get(c, ()):
+            related |= {p for p in candidates if p != c and imports(c, spec, p)}
         for other, specs in specs_of.items():
             if other == c or other in related:
                 continue
@@ -589,51 +617,48 @@ def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[
     manifests/workflows (assessment #14). Everything else moves to ctx.excluded with the
     reason 'out_of_increment' — visible in coverage, never silently kept; a changed file the
     bundle cannot show (unreadable, oversize) lands in ctx.omitted so the run fails closed. Files
-    the increment deletes are listed in ctx.deleted: there is nothing left to show, so they cannot
-    make every deleting pull request incomplete; their importers are still pulled in as neighbours
-    when they changed too.
+    the increment deletes are listed in ctx.deleted and their remaining importers are pulled in as neighbours.
 
     The increment is judged on itself: a file outside it that the full bundle could not show no
     longer makes the review incomplete (it moves to ctx.excluded as 'out_of_increment'; a
-    repository-wide failure such as git_ls_files_failed stays), and a changed file the full bundle
-    left out for the repository budget is read again, since the narrowed bundle may have room for it.
+    repository-wide failure such as git_ls_files_failed stays), and files in scope left out for the repository
+    budget are read again, since the narrowed bundle may have room for them.
 
     Returns (changed, related). The tree-level revision is unchanged; content_hash is
     recomputed for the narrowed bundle.
     """
-    changed = git_changed_files(ctx.root, base)
-    ctx.deleted = git_changed_files(ctx.root, base, diff_filter="D")
-    readmitted = []
-    for rel in changed:
-        if ctx.omitted.get(rel) == "repository_size_limit":
-            try:
-                text = _read_bounded(ctx.root, Path(rel))  # read once already; the budget alone left it out
-            except (OSError, ValueError, UnicodeError):
-                continue
-            sanitized = redact_secrets(text)
-            ctx.content[rel] = sanitized
-            if sanitized != text and rel not in ctx.redacted:
-                ctx.redacted.append(rel)
-            del ctx.omitted[rel]
-            readmitted.append(rel)
-    in_bundle = [rel for rel in changed if rel in ctx.content]
-    for rel in changed:
-        if rel not in ctx.content and rel not in ctx.excluded and rel not in ctx.omitted:
-            ctx.omitted[rel] = "changed_file_not_in_bundle"
-    related = [rel for rel in import_neighbours(ctx, in_bundle) if rel not in in_bundle]
-    keep = set(in_bundle) | set(related) | {ctx.rel(m) for m in ctx.manifests} | {ctx.rel(w) for w in ctx.workflows}
+    pinned_base = _git(ctx.root, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}") if not base_ref_syntax_error(base) else None
+    if pinned_base is None:
+        raise ValueError(f"cannot resolve base ref {base!r} for incremental review")
+    head = ctx.commit or "HEAD"
+    changed = git_changed_files(ctx.root, pinned_base, head=head)
+    ctx.deleted = git_changed_files(ctx.root, pinned_base, diff_filter="D", head=head)
+    related = import_neighbours(ctx, changed + ctx.deleted)
+    keep = set(changed) | set(related) | {ctx.rel(m) for m in ctx.manifests} | {ctx.rel(w) for w in ctx.workflows}
     for rel in [rel for rel in ctx.content if rel not in keep]:
         ctx.excluded[rel] = "out_of_increment"
         del ctx.content[rel]
-    for rel in [rel for rel in ctx.omitted if rel != "." and rel not in keep and rel not in changed]:
+    for rel in [rel for rel in ctx.omitted if rel != "." and rel not in keep]:
         ctx.excluded[rel] = "out_of_increment"
         del ctx.omitted[rel]
-    if sum(len(t) for t in ctx.content.values()) > MAX_REPOSITORY_CHARS:
-        # the increment itself is too large: what the full bundle could not hold stays out, fail closed
-        for rel in readmitted:
-            del ctx.content[rel]
-            ctx.omitted[rel] = "repository_size_limit"
-        in_bundle = [rel for rel in in_bundle if rel not in readmitted]
+    total = sum(map(len, ctx.content.values()))
+    for rel in dict.fromkeys([*changed, *sorted(keep)]):
+        if ctx.omitted.get(rel) != "repository_size_limit":
+            continue
+        try:
+            text = redact_secrets(_read_bounded(ctx.root, Path(rel)))
+        except (OSError, ValueError, UnicodeError):
+            ctx.omitted[rel] = "unreadable_unsafe_or_oversize"
+            continue
+        if total + len(text) <= MAX_REPOSITORY_CHARS and bundle_cost(rel, text) <= MAX_TOTAL_CHARS:
+            total += len(text)
+            ctx.content[rel] = text
+            del ctx.omitted[rel]
+    for rel in changed:
+        if rel not in ctx.content and rel not in ctx.excluded and rel not in ctx.omitted:
+            ctx.omitted[rel] = "changed_file_not_in_bundle"
+    in_bundle = [rel for rel in changed if rel in ctx.content]
+    related = [rel for rel in related if rel in ctx.content]
     ctx.changed = in_bundle
     ctx.related = related
     ctx.content_hash = _content_hash(ctx.content)
@@ -721,9 +746,11 @@ def build_context(root: str | Path) -> RepoContext:
         if sanitized != text:
             ctx.redacted.append(rel)
         if bundle_cost(rel, sanitized) > MAX_TOTAL_CHARS:
+            ctx.omitted_imports[rel] = _import_specs(rel, sanitized)
             ctx.omitted[rel] = "request_size_limit"
             continue
         if total + len(sanitized) > MAX_REPOSITORY_CHARS:
+            ctx.omitted_imports[rel] = _import_specs(rel, sanitized)
             ctx.omitted[rel] = "repository_size_limit"
             continue
         total += len(sanitized)

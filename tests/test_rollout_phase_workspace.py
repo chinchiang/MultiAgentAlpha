@@ -49,6 +49,16 @@ def _workspace(tmp_path: Path, baseline: str = "# baseline\n") -> Path:
     return ws
 
 
+def test_baseline_skips_reports_in_a_publication_staging_directory(tmp_path):
+    ws = _workspace(tmp_path)
+    staged = ws / "pilot" / "reviews" / "1" / "head" / ".reports-interrupted"
+    staged.mkdir(parents=True)
+    (staged / "report.json").write_text("{}", encoding="utf-8")
+    config = _config(tmp_path / "mara.yaml", phase="shadow", started_on="2026-11-01")
+    result = _run(ws, config, "baseline", "--runs", str(staged.parents[2]), "--out", str(tmp_path / "baseline.md"))
+    assert result.returncode == 2 and "no report.json" in result.stderr
+
+
 def test_status_passes_g10_on_a_relative_baseline_report_in_the_workspace_and_fails_on_one_only_in_the_checkout(tmp_path):
     ws = _workspace(tmp_path)
     r = _run(ws, _config(tmp_path / "in-workspace.yaml", phase="advisory", started_on="2026-11-01",

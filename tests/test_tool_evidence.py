@@ -143,3 +143,28 @@ def test_a_review_reads_its_required_tools_and_each_dimension_s_tool_from_the_ev
     without_semgrep = review([r for r in every if r.tool != "semgrep"])
     assert "required_tool_incomplete" in without_semgrep.incomplete_reasons
     assert {d.dimension for d in without_semgrep.dimensions if not d.tool_ran} == {"architecture", *TOOL_DIMENSIONS["semgrep"]}
+
+
+@pytest.mark.parametrize("mode", ["mock", "live"])
+def test_overlapping_staged_reviews_keep_their_tool_output(tmp_path, mode):
+    cfg = load_config(ROOT / "config/mara.mock.yaml", Workspace(ROOT))
+    out = tmp_path / "out"
+    sarif = ROOT / "fixtures/vuln-sample-sarif" if mode == "live" else None
+
+    def second_runner(target, directory, enabled=None):
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "evidence").write_text("second")
+        return []
+
+    second = Pipeline(cfg, out_dir=out, report_dir=out / ".reports-second", run_tools=second_runner)
+
+    def first_runner(target, directory, enabled=None):
+        directory.mkdir(parents=True, exist_ok=True)
+        evidence = directory / "evidence"
+        evidence.write_text("first")
+        second._tools(target, sarif, mode, None)
+        assert evidence.read_text() == "first"
+        return []
+
+    first = Pipeline(cfg, out_dir=out, report_dir=out / ".reports-first", run_tools=first_runner)
+    first._tools(tmp_path, sarif, mode, None)

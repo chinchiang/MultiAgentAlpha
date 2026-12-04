@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from .config import INVALID_FILE_ERRORS, load_config
 from .progress import Progress
+from .report.publication import LOCK_DIR, PUBLICATION_FILE, REPORT_FILES
 from .workspace import Workspace
 
 if TYPE_CHECKING:
@@ -87,6 +88,12 @@ def check_paths(inv: ReviewInvocation, root: Path) -> Path:
                       workspace=Workspace.from_env(root=root))
     except WorkspaceInsideTarget as e:
         raise InvocationError(str(e), param="TARGET", kind="inside_target") from e
+    if inv.progress_file is not None:
+        progress = inv.progress_file.resolve()
+        if progress in {(inv.out / name).resolve() for name in (*REPORT_FILES, PUBLICATION_FILE)} or progress.is_relative_to(
+            (inv.out / LOCK_DIR).resolve()
+        ):
+            raise InvocationError("the progress file overlaps a review report", param="--progress-file", kind="bad_path")
     if not config.is_file():
         raise InvocationError(f"config file not found: {config} (run from the MARA workspace, set MARA_HOME or pass --config)",
                               param="--config", kind="config_not_found")
@@ -94,12 +101,21 @@ def check_paths(inv: ReviewInvocation, root: Path) -> Path:
 
 
 def check_base(target: Path, base: str) -> None:
-    """Nothing when `base` is a git revision of `target`'s repository that has a merge base with HEAD, the range
-    `<base>...HEAD` that an incremental review diffs; InvocationError bad_base_ref on --base otherwise. Runs git."""
+    """Require a git merge base and a clean target for an incremental review, or raise bad_base_ref on --base. Runs git."""
     from .context.repo_map import check_base_ref
 
     try:
         check_base_ref(target, base)
+    except ValueError as e:
+        raise InvocationError(str(e), param="--base", kind="bad_base_ref") from e
+
+
+def check_increment_head(target: Path, head: str) -> None:
+    """Require the incremental target still to be clean and on the reviewed HEAD. Runs git."""
+    from .context.repo_map import check_increment_tree
+
+    try:
+        check_increment_tree(target, head=head)
     except ValueError as e:
         raise InvocationError(str(e), param="--base", kind="bad_base_ref") from e
 
@@ -143,11 +159,8 @@ def load(config: Path, provider_mode: ProviderMode, workspace: Workspace) -> Mar
     return cfg
 
 
-# the files a review writes into its output directory: human_queue.* when the human queue is enabled,
-# psirt-notifications.json when PSIRT is, context.json when the context role returned a view (roles.context set and
-# source egress not blocked), progress.json when --progress-file names it there
-REVIEW_ARTIFACTS = ("report.md", "report.json", "report.sarif", "pipeline.log", "context.json", "human_queue.md",
-                    "human_queue.json", "psirt-notifications.json", "progress.json")
+# Reports and progress the workbench offers for download. Automation reads the report publication separately.
+REVIEW_ARTIFACTS = (*REPORT_FILES, "progress.json")
 
 EXIT_GATE = 2  # a blocked gate that is enforced; also a usage error, which only the progress record tells apart
 EXIT_PSIRT = 3  # an internal PSIRT hand-off that did not arrive
@@ -197,6 +210,7 @@ class ReviewInvocation:
     base: str | None = None
     calibration_sample: bool = False
     progress_file: Path | None = None
+    publication_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -253,6 +267,8 @@ def review_args(inv: ReviewInvocation) -> list[str]:
     args += ["--out", str(inv.out)]
     for flag, p in path_options(inv).items():
         args += [flag, str(p)]
+    if inv.publication_id is not None:
+        args += ["--publication-id", inv.publication_id]
     if inv.base is not None:
         args.append(f"--base={inv.base}")  # one argument: the ref can never be read as an option
     flags = (("--fail-on-gate", inv.fail_on_gate), ("--notify-psirt", inv.notify_psirt), ("--psirt-resend", inv.psirt_resend),
