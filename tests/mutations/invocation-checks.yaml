@@ -22,6 +22,11 @@ mutations:
     caught_by: tests/test_invocation_checks.py::test_the_pipeline_refuses_a_base_it_cannot_diff_against_before_it_makes_its_output_directory
     old: "        if base_ref:  # an empty one is no base; a refused one leaves no output directory behind\n            check_base(target, base_ref)\n        self.out_dir.mkdir(parents=True, exist_ok=True)\n"
     new: "        self.out_dir.mkdir(parents=True, exist_ok=True)\n        if base_ref:  # an empty one is no base; a refused one leaves no output directory behind\n            check_base(target, base_ref)\n"
+  - name: the pipeline leaves the base to the repository map
+    file: src/mara/pipeline.py
+    caught_by: tests/test_invocation_checks.py::test_the_pipeline_refuses_a_base_it_cannot_diff_against_as_an_invocation_error
+    old: "        if base_ref:  # an empty one is no base; a refused one leaves no output directory behind\n            check_base(target, base_ref)\n"
+    new: ""
   - name: the pipeline checks an empty base
     file: src/mara/pipeline.py
     caught_by: tests/test_invocation_checks.py::test_the_pipeline_reads_an_empty_base_as_no_base
