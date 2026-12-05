@@ -100,9 +100,12 @@ A change that becomes a pull request goes through these steps in order. Each end
    work is committed.
 4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it; then `scripts/mutate.py
    --base origin/main`, whose tests hold no credential whatever environment it is run in (`tests/SEAMS.md`, "The
-   credential guard"). It runs, focused and one after the other, each mutation list the change (committed or not,
-   untracked files included) touches: the list itself, the file of one of its mutations, or one of its focused test
-   files (`--lists-for origin/main` prints them and runs nothing). It ends on a `summary`: each list's last line, then
+   credential guard"). It refuses uncommitted or untracked non-ignored work, then runs in a throwaway git worktree of
+   `HEAD` under `scratch/` (linking `.mara-tools` when present and removing the worktree afterwards, so the main
+   checkout is not edited while it runs), focused and one after the other, each mutation list the committed change
+   touches: the list itself, the file of one of its mutations, or one of its focused test files (`--lists-for
+   origin/main` prints the lists the working tree touches and runs nothing). It ends on a `summary`: each list's last
+   line, then
    the marked catches, the catches with no `at:` and the `LEFT` lines of all of them, then the line of totals its
    docstring gives: the run's numbers the body states as this step's, beside the counts of the change's tests and
    mutations `scripts/change_counts.py` gives (step 3).

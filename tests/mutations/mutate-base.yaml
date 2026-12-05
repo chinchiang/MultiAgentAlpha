@@ -13,8 +13,8 @@ mutations:
   - name: run_base reads the change before it restores what a killed run left
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_restores_what_a_killed_run_left_before_it_reads_the_change
-    old: "    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n    try:\n        names = lists_for(base, root)\n    except ValueError as e:\n        print(f\"ERROR: {e}\", file=sys.stderr)\n        return 2\n"
-    new: "    try:\n        names = lists_for(base, root)\n    except ValueError as e:\n        print(f\"ERROR: {e}\", file=sys.stderr)\n        return 2\n    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n"
+    old: "    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n    dirty = git_status(root)\n    if dirty is None:\n        print(f\"ERROR: git status failed in {root}\", file=sys.stderr)\n        return 2\n    if dirty:\n        print(f\"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n"
+    new: "    dirty = git_status(root)\n    if dirty is None:\n        print(f\"ERROR: git status failed in {root}\", file=sys.stderr)\n        return 2\n    if dirty:\n        print(f\"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n"
   - name: a change that touches no list goes on to an empty summary
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_says_so_when_the_change_touches_no_list
@@ -23,23 +23,23 @@ mutations:
   - name: a list that does not load does not stop the run
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_refuses_a_list_that_does_not_load_before_any_file_is_touched
-    old: "    if refused:\n        print(\"\\n\".join(refused), file=sys.stderr)\n        return 2\n"
+    old: "        if refused:\n            print(\"\\n\".join(refused), file=sys.stderr)\n            return 2\n"
     new: ""
   - name: a list with no focused tests is not refused
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_refuses_a_list_with_no_focused_tests_before_any_file_is_touched
-    old: "        if not focused:\n            refused.append("
-    new: "        if False:\n            refused.append("
+    old: "            if not focused:\n                refused.append("
+    new: "            if False:\n                refused.append("
   - name: each list runs with the whole suite as well
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
-    old: "run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=False, python=python)"
-    new: "run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=True, python=python)"
+    old: "run_mutation_list(tree / name, focused, mutations, tree, runs, whole_suite=False, python=python)"
+    new: "run_mutation_list(tree / name, focused, mutations, tree, runs, whole_suite=True, python=python)"
   - name: only the first list runs
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
-    old: "    for name, focused, mutations, python, why in loaded:\n"
-    new: "    for name, focused, mutations, python, why in loaded[:1]:\n"
+    old: "        for name, focused, mutations, python, why in loaded:\n"
+    new: "        for name, focused, mutations, python, why in loaded[:1]:\n"
   - name: a marked catch is not gathered
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
@@ -96,3 +96,28 @@ mutations:
     caught_by: tests/test_mutate.py::test_base_reprints_where_a_marked_catch_was_raised
     old: '{sum(len(run.marked) for run in list_runs)} marked'
     new: '{sum(len(run.unplaced) for run in list_runs)} marked'
+  - name: --base skips the uncommitted work refusal
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_base_refuses_uncommitted_and_untracked_work_but_allows_ignored_files
+    old: "    if dirty:\n        print(f\"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n"
+    new: ""
+  - name: --base runs in place in root instead of the worktree
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_base_runs_in_a_throwaway_worktree_leaving_root_untouched_and_removing_it_afterwards
+    old: "run_mutation_list(tree / name, focused, mutations, tree, runs, whole_suite=False, python=python)"
+    new: "run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=False, python=python)"
+  - name: _pytest drops root/src from PYTHONPATH
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_base_puts_worktree_src_first_on_pythonpath_for_child_processes
+    old: '    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GITHUB_ACTIONS": "true", "PYTHONPATH": pythonpath}'
+    new: '    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GITHUB_ACTIONS": "true"}'
+  - name: --base skips linking .mara-tools into the worktree
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_base_links_mara_tools_into_the_worktree_and_leaves_roots_unchanged
+    old: "        if (root / \".mara-tools\").exists():\n            (tree / \".mara-tools\").symlink_to(root / \".mara-tools\")"
+    new: "        if False:\n            (tree / \".mara-tools\").symlink_to(root / \".mara-tools\")"
+  - name: --base skips removing the throwaway worktree
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_base_removes_worktree_on_baseline_failure_exception_and_keyboard_interrupt
+    old: '        subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=root, capture_output=True)'
+    new: '        pass'

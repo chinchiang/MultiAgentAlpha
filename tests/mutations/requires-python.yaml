@@ -23,8 +23,8 @@ mutations:
   - name: --base runs a list it should skip
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_skips_a_list_this_python_does_not_satisfy_says_so_in_the_summary_and_the_skip_fails_nothing
-    old: "        if why:\n            done.append((name, None, why))\n"
-    new: "        if False:\n            done.append((name, None, why))\n"
+    old: "            if why:\n                done.append((name, None, why))\n"
+    new: "            if False:\n                done.append((name, None, why))\n"
   - name: a skipped list has no summary line
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_skips_a_list_this_python_does_not_satisfy_says_so_in_the_summary_and_the_skip_fails_nothing
