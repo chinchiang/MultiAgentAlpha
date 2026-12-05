@@ -22,8 +22,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class GatePolicy:
-    """What the gate alone reads. The tier C rule's values come from the OutcomePolicy in force, so the jury outcome
-    and the gate see one tightening (mara.scoring.outcome)."""
+    """What the gate alone reads: which tiers and severities block, and the minimum dimension score."""
 
     block_on_tiers: frozenset[str]
     block_on_severity: frozenset[str]
@@ -143,7 +142,7 @@ def _blocking_reason(c: ConsensusResult, outcome_policy: OutcomePolicy, gate_pol
     cuts human work, and what the queue no longer shows passes as the jury settled it. A finding a human confirmed as
     a true positive blocks at a severity the gate blocks on whatever its tier: the tier says how much the pipeline's own
     evidence supports a finding, and a human's ruling that it is real is stronger than any of it. The severity read is
-    the gate severity (schemas.ConsensusResult.gate_severity). An unknown severity ranks above every band."""
+    the gate severity (schemas.ConsensusResult.gate_severity)."""
     if c.final_outcome != "accepted":
         return None
     if c.tier.value in gate_policy.block_on_tiers and c.gate_severity in gate_policy.block_on_severity:

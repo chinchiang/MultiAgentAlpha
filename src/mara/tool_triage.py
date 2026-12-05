@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .context.repo_map import source_lines
 from .identity import norm_path
 from .tools.evidence import is_alert
 from .tools.sarif import ToolResult
@@ -204,7 +205,7 @@ def fingerprint(t: ToolResult, content: Mapping[str, str], prefix: str = "") -> 
         text = content.get(path[len(prefix) + 1:])
     line = ""
     if text is not None and t.line >= 1:
-        lines = text.splitlines()
+        lines = source_lines(text)
         line = lines[t.line - 1].strip() if t.line <= len(lines) else ""
     basis = "line:" + line if line else "message:" + t.message
     return hashlib.sha256(basis.encode()).hexdigest()[:16]

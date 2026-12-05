@@ -12,13 +12,16 @@ schema is therefore the input_schema of the one tool the model is told to call, 
 auto; `effort` and adaptive thinking are accepted as on the Anthropic API, except by the models that
 have neither (Haiku 4.5, Sonnet 4.5: anthropic_provider.thinking_for sends a thinking budget). That JSON is not
 grammar-constrained: the agents' pydantic models enforce it, exactly as for the OpenAI-compatible
-endpoints. Text blocks around the call are kept as the reply's `aside`, so the canary check sees them.
+endpoints. Text blocks and any extra tool calls around the call are kept as the reply's `aside`, so the canary check
+sees them.
 
 A credential failure - no credentials, an expired SSO session - is raised as the sanitised code
 `provider_auth_failed`, so the agent layer records a provider error, never a refusal.
 """
 
 from __future__ import annotations
+
+import json
 
 import anthropic
 
@@ -64,10 +67,13 @@ class BedrockProvider(AnthropicProvider):
     def _answer(self, msg, schema: dict, tokens: dict) -> RawReply:
         texts = [b.text for b in msg.content if b.type == "text" and b.text]
         call = next((b for b in msg.content if b.type == "tool_use" and b.name == SUBMIT_TOOL), None)
+        extra_tools = [json.dumps({"name": b.name, "input": b.input}, ensure_ascii=False, default=str)
+                       for b in msg.content if b.type == "tool_use" and b is not call]
         stop = STOP_MAX_TOKENS if msg.stop_reason == "max_tokens" else STOP_END
         if call is not None:
             # the tool input is the structured answer; one that is not a JSON object is an unparseable reply
-            # (mara.exchange), and every text block around the call is aside
-            return RawReply(stop, structured=call.input if call.input is not None else "", aside="\n".join(texts), **tokens)
-        # no tool call: the first text block may still be a bare JSON answer, any other block is aside
-        return RawReply(stop, answer_text=texts[0] if texts else "", aside="\n".join(texts[1:]), **tokens)
+            # (mara.exchange), and every text block or extra tool call around it is aside
+            return RawReply(stop, structured=call.input if call.input is not None else "",
+                            aside="\n".join([*texts, *extra_tools]), **tokens)
+        # no tool call: the first text block may still be a bare JSON answer, any other block or tool call is aside
+        return RawReply(stop, answer_text=texts[0] if texts else "", aside="\n".join([*texts[1:], *extra_tools]), **tokens)

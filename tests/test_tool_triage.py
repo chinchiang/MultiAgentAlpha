@@ -379,3 +379,13 @@ def test_a_triage_file_that_lies_inside_the_target_is_not_read(tmp_path):
     report = _review(tmp_path, enabled=True)
     assert UNRESOLVED_TOOL_FINDINGS in report.incomplete_reasons and "triage" not in report.tool_results[0]
     assert report.bias_audit["tool_triage_not_usable[file_inside_target]"] == 1
+
+
+def test_fingerprint_uses_source_lines_so_non_lf_line_separators_do_not_shift_the_line():
+    """str.splitlines() splits on form feeds and Unicode line separators, shifting line numbers against SARIF/git."""
+    from mara.tool_triage import fingerprint
+
+    alert = _alert(file="app.py", line=2, fp=None)
+    plain = fingerprint(alert, {"app.py": "a = 1\nunsafe()\n"})
+    with_ff = fingerprint(alert, {"app.py": "a = '\x0c'\nunsafe()\n"})
+    assert with_ff == plain

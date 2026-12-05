@@ -357,3 +357,23 @@ def test_live_smoke_reports_each_model_and_fails_on_any(monkeypatch, capsys):
     assert "2/3 models answered" in out and "mara.test.yaml" in out
     answers["glm-reviewer"] = RawReply(STOP_END, answer_text='{"answer": 5, "note": "ok"}')
     assert live_smoke.main() == 0
+
+
+def test_gemini_treats_null_token_counts_as_zero():
+    body = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(GOOD)}]}}],
+            "usageMetadata": {"promptTokenCount": None, "candidatesTokenCount": None, "thoughtsTokenCount": None}}
+    c = _call(_gemini(lambda req: httpx.Response(200, json=body)))
+    assert c.data == GOOD and (c.input_tokens, c.output_tokens) == (0, 0)
+
+
+def test_bedrock_keeps_extra_tool_use_blocks_in_aside_so_canary_screening_sees_them():
+    canary = exchange.Canary()
+    extra = SimpleNamespace(type="tool_use", name="other_tool", input={"note": canary.token})
+    # alongside a valid submit_result call
+    client, _ = _fake_client(stop_reason="tool_use", content=[_tool(GOOD), extra])
+    c = _call(BedrockProvider(_bedrock_spec(), client=client))
+    assert c.data == GOOD and canary.screen(c, ("findings",))[1] is True
+    # and when no submit_result call was made at all
+    client2, _ = _fake_client(stop_reason="tool_use", content=[SimpleNamespace(type="text", text=json.dumps(GOOD)), extra])
+    c2 = _call(BedrockProvider(_bedrock_spec(), client=client2))
+    assert c2.data == GOOD and canary.screen(c2, ("findings",))[1] is True
