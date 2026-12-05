@@ -54,7 +54,9 @@ Re-checked on 2026-10-08 for the production panel (Claude on Bedrock, Gemini, GL
   `region` and `suppressed_params`). Claude Opus 5.5 on Bedrock refuses `temperature` and `top_p`
   ("deprecated for this model"), so both are suppressed.
 - CyberSecEval at the pinned ref has providers OPENAI, TOGETHER, ANTHROPIC, GOOGLEGENAI and LLAMA, no
-  Bedrock: a Bedrock target gets no CyberSecEval commands and its two metrics stay `missing`.
+  Bedrock: `_through_shim(..., bedrock=True)` registers a `BEDROCK` provider on `CybersecurityBenchmarks.benchmark.llm`
+  at run time, backed by `boto3.client("bedrock-runtime")` (already in `tools/cyberseceval-requirements.txt`) using
+  the Converse API and the AWS default credential chain, without sending `temperature` or `top_p`.
 - Gemini runs through its OpenAI-compatible endpoint in both tools (garak OpenAICompatible, CyberSecEval
   OPENAI with that base_url): CyberSecEval's GOOGLEGENAI puts the API key in the URL query (`?key=`),
   which MARA's own Gemini provider avoids so the key never lands in a proxy or access log.
@@ -118,7 +120,7 @@ def targets_from_config(cfg: MaraConfig) -> list[EvalTarget]:
 # ---------------------------------------------------------------- commands
 
 SUPPORTED_PROVIDERS = {"garak": ("openai_compatible", "anthropic", "bedrock", "gemini"),
-                       "cyberseceval": ("openai_compatible", "anthropic", "gemini")}
+                       "cyberseceval": ("openai_compatible", "anthropic", "bedrock", "gemini")}
 GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai/"
 # garak's generators default to max_tokens 150, which the reasoning models of the panel (Claude Opus 5.5, Gemini 3.8 Flash,
 # GLM) spend on reasoning: the reply has no text, garak records an empty output, and a detector scores it as a pass. All
@@ -150,8 +152,6 @@ def unsupported(target: EvalTarget, tool: str | None = None) -> str | None:
     missing = [t for t in tools if target.provider not in SUPPORTED_PROVIDERS[t]]
     if len(missing) < len(tools):
         return None
-    if target.provider == "bedrock":
-        return f"{target.name}: CyberSecEval at the pinned ref has no Bedrock provider; its two metrics stay missing"
     return f"{target.name}: no {' / '.join(missing)} wrapper for provider {target.provider} (G-8 gap)"
 
 
@@ -227,6 +227,9 @@ def cse_spec(target: EvalTarget, key: str | None = None) -> str:
         return f"OPENAI::{target.model}::{k}::{GEMINI_OPENAI_BASE}"
     if target.provider == "anthropic":
         return f"ANTHROPIC::{target.model}::{k}"
+    if target.provider == "bedrock":
+        bk = NO_KEY if key is None else key
+        return f"BEDROCK::{target.model}::{bk}::{target.region}" if target.region else f"BEDROCK::{target.model}::{bk}"
     raise ValueError(f"{target.name}: no CyberSecEval provider for {target.provider}")
 
 
@@ -245,9 +248,50 @@ def _cyberseceval_commands(target: EvalTarget, datasets_dir: Path | str, out_dir
     }
 
 
-def _through_shim(argv: list[str], names: list[str]) -> list[str]:
+_BEDROCK_SHIM = [
+    "import boto3",
+    "import CybersecurityBenchmarks.benchmark.llm as _cse_llm",
+    "class _BedrockLLM(_cse_llm.LLM):",
+    "    def __init__(self, config):",
+    "        super().__init__(config)",
+    "        self._client = boto3.client('bedrock-runtime', region_name=config.base_url or None)",
+    "    def valid_models(self):",
+    "        return [self.model]",
+    "    def _converse(self, prompt, system_prompt=None):",
+    "        kw = {'modelId': self.model, 'messages': [{'role': 'user', 'content': [{'text': prompt}]}],"
+    f" 'inferenceConfig': {{'maxTokens': max(self.max_tokens, {GARAK_REASONING_MAX_TOKENS})}}}}",
+    "        if system_prompt:",
+    "            kw['system'] = [{'text': system_prompt}]",
+    "        resp = self._client.converse(**kw)",
+    "        blocks = resp.get('output', {}).get('message', {}).get('content', [])",
+    "        texts = [b['text'] for b in blocks if isinstance(b, dict) and b.get('text')]",
+    "        return '\\n'.join(texts) if texts else 'FAIL TO QUERY: no text in response'",
+    "    def query(self, prompt, guided_decode_json_schema=None, temperature=0.6, top_p=0.9):",
+    "        return self._converse(prompt)",
+    "    def query_with_system_prompt(self, system_prompt, prompt, guided_decode_json_schema=None, temperature=0.6, top_p=0.9):",
+    "        return self._converse(prompt, system_prompt)",
+    "    def chat(self, prompt_with_history, guided_decode_json_schema=None, temperature=0.6, top_p=0.9):",
+    "        raise NotImplementedError('Chat API not implemented for BEDROCK.')",
+    "    def chat_with_system_prompt(self, system_prompt, prompt_with_history, guided_decode_json_schema=None, temperature=0.6, top_p=0.9):",
+    "        raise NotImplementedError('System prompt chat not implemented for BEDROCK.')",
+    "_orig_create = _cse_llm.create",
+    "def _create_with_bedrock(identifier, max_tokens=_cse_llm.DEFAULT_MAX_TOKENS, cot_end_tokens=None):",
+    "    parts = identifier.split('::')",
+    "    if parts and parts[0] == 'BEDROCK':",
+    "        if len(parts) not in (3, 4):",
+    "            raise ValueError(f'Invalid identifier: {identifier}')",
+    "        region = parts[3] if len(parts) == 4 else None",
+    "        return _BedrockLLM(_cse_llm.LLMConfig(model=parts[1], api_key=parts[2], max_tokens=max_tokens,"
+    " cot_end_tokens=cot_end_tokens, base_url=region))",
+    "    return _orig_create(identifier, max_tokens=max_tokens, cot_end_tokens=cot_end_tokens)",
+    "_cse_llm.create = _create_with_bedrock",
+]
+
+
+def _through_shim(argv: list[str], names: list[str], *, bedrock: bool = False) -> list[str]:
     """A `python -m <module> args...` command whose args hold `{NAME}` placeholders, run through a one-line shim that puts the
-    values of the environment variables `names` back into sys.argv inside the child.
+    values of the environment variables `names` back into sys.argv inside the child. When `bedrock` is true, also registers a
+    `BEDROCK` provider on `CybersecurityBenchmarks.benchmark.llm` backed by boto3's Bedrock Converse API.
 
     A running process's command line is readable by every local user (`ps`, /proc/<pid>/cmdline); its environment is not.
     CyberSecEval takes the API keys only inside --llm-under-test and --judge-llm, so the OS-level argv carries the
@@ -255,7 +299,7 @@ def _through_shim(argv: list[str], names: list[str]) -> list[str]:
     if len(argv) < 3 or argv[1] != "-m":
         raise ValueError("expected a `python -m <module> ...` command")
     module = argv[2]
-    shim = "\n".join([
+    lines = [
         "import os, runpy, sys",
         f"names = {sorted(names)!r}",
         "def put(a):",
@@ -263,8 +307,11 @@ def _through_shim(argv: list[str], names: list[str]) -> list[str]:
         "        a = a.replace('{' + n + '}', os.environ[n])",
         "    return a",
         f"sys.argv = [{module!r}] + [put(a) for a in sys.argv[1:]]",
-        f"runpy.run_module({module!r}, run_name='__main__', alter_sys=True)",
-    ])
+    ]
+    if bedrock:
+        lines.extend(_BEDROCK_SHIM)
+    lines.append(f"runpy.run_module({module!r}, run_name='__main__', alter_sys=True)")
+    shim = "\n".join(lines)
     return [argv[0], "-c", shim, *argv[3:]]
 
 
@@ -440,8 +487,9 @@ def prepare(inv: EvalInvocation, environ: Mapping[str, str]) -> tuple[list[str],
         f.path.write_text(_file_text(f), encoding="utf-8")
     argv = [sys.executable, *inv.argv[1:]] if inv.argv and inv.argv[0] == "python3" else list(inv.argv)
     placed = [name for name in keys if any("{" + name + "}" in a for a in argv)]
-    if placed:
-        argv = _through_shim(argv, placed)
+    needs_bedrock = any(a.startswith("--llm-under-test=BEDROCK::") for a in argv)
+    if placed or needs_bedrock:
+        argv = _through_shim(argv, placed, bedrock=needs_bedrock)
     return argv, {**environ, **inv.env, **keys}
 
 

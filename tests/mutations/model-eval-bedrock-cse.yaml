@@ -1,0 +1,27 @@
+focused: [tests/test_model_eval.py]
+mutations:
+  - name: bedrock is excluded from cyberseceval supported providers
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_targets_and_invocations_never_carry_keys
+    old: '                       "cyberseceval": ("openai_compatible", "anthropic", "bedrock", "gemini")}'
+    new: '                       "cyberseceval": ("openai_compatible", "anthropic", "gemini")}'
+  - name: bedrock cse_spec omits region
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_targets_and_invocations_never_carry_keys
+    old: '        return f"BEDROCK::{target.model}::{bk}::{target.region}" if target.region else f"BEDROCK::{target.model}::{bk}"'
+    new: '        return f"BEDROCK::{target.model}::{bk}"'
+  - name: prepare does not enable bedrock shim for bedrock invocations
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers
+    old: '    needs_bedrock = any(a.startswith("--llm-under-test=BEDROCK::") for a in argv)'
+    new: '    needs_bedrock = False'
+  - name: bedrock shim drops system prompt in converse
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers
+    old: '    "        if system_prompt:",'
+    new: '    "        if False:",'
+  - name: bedrock shim does not return FAIL TO QUERY on empty response
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers
+    old: "    \"        return '\\\\n'.join(texts) if texts else 'FAIL TO QUERY: no text in response'\","
+    new: "    \"        return '\\\\n'.join(texts)\","
