@@ -975,11 +975,16 @@ def _base_repo(tmp_path: Path) -> Path:
         mutations = [{"name": n, "file": f, "old": o, "new": w, "caught_by": c} for n, f, o, w, c in made]
         (root / "tests" / "mutations" / f"{name}.yaml").write_text(json.dumps({"focused": [focused], "mutations": mutations}),
                                                                     encoding="utf-8")
-    (root / ".gitignore").write_text("out/\n", encoding="utf-8")
+    (root / ".gitignore").write_text("out/\nscratch/\n.mara-tools/\n", encoding="utf-8")
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "lists")
     _git(root, "tag", "base")
     return root
+
+
+def _commit(root: Path, msg: str = "change") -> None:
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", msg)
 
 
 def test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks(tmp_path, capsys):
@@ -990,6 +995,7 @@ def test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_
     (root / "src" / "window.py").write_text(SOURCE + "# a change\n", encoding="utf-8")
     (root / "tests" / "test_door.py").write_text(
         (root / "tests" / "test_door.py").read_text(encoding="utf-8") + "# a change\n", encoding="utf-8")
+    _commit(root)
     assert mutate.main(["--lists-for", "base", "--root", str(root)]) == 0
     listed = capsys.readouterr().out.splitlines()
     code = mutate.main(["--base", "base", "--root", str(root)])
@@ -1019,11 +1025,12 @@ def test_base_reprints_where_a_marked_catch_was_raised(tmp_path, capsys):
                   "caught_by": "tests/test_window.py::test_limit"}]
     (root / "tests" / "mutations" / "sizes.yaml").write_text(json.dumps({"focused": ["tests/test_window.py"], "mutations": mutations}),
                                                              encoding="utf-8")
-    (root / ".gitignore").write_text("out/\n", encoding="utf-8")
+    (root / ".gitignore").write_text("out/\nscratch/\n", encoding="utf-8")
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "sizes")
     _git(root, "tag", "base")
     (root / "src" / "window.py").write_text(SIZES_SOURCE + "# a change\n", encoding="utf-8")
+    _commit(root)
     assert mutate.main(["--base", "base", "--root", str(root)]) == 0
     out = capsys.readouterr().out
     summary = out[out.index("\nsummary\n") + 1:].splitlines()
@@ -1036,6 +1043,7 @@ def test_base_refuses_a_list_that_does_not_load_before_any_file_is_touched(tmp_p
     root = _base_repo(tmp_path)
     (root / "src" / "door.py").write_text("DOOR = 3\n", encoding="utf-8")  # b-door.yaml's old is now stale
     (root / "src" / "window.py").write_text(SOURCE + "# a change\n", encoding="utf-8")
+    _commit(root)
     assert mutate.main(["--base", "base", "--root", str(root)]) == 2
     err = capsys.readouterr().err
     assert "ERROR: tests/mutations/b-door.yaml: another door: `old` occurs 0 times in src/door.py" in err
@@ -1054,6 +1062,7 @@ def test_base_goes_on_past_a_list_whose_baseline_fails_and_exits_2(tmp_path, cap
     root = _base_repo(tmp_path)
     (root / "tests" / "test_door.py").write_text("def test_door():\n    assert False\n", encoding="utf-8")
     (root / "src" / "wall.py").write_text("WALL = 1  # a change\n", encoding="utf-8")
+    _commit(root)
     assert mutate.main(["--base", "base", "--root", str(root)]) == 2
     summary = capsys.readouterr().out.split("\nsummary\n")[1].splitlines()
     assert summary[0].startswith("tests/mutations/b-door.yaml: ERROR: the focused tests exit 1 without a mutation")
@@ -1066,6 +1075,7 @@ def test_base_skips_a_list_this_python_does_not_satisfy_says_so_in_the_summary_a
     path = root / "tests" / "mutations" / "b-door.yaml"
     path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "requires-python": "<3"}), encoding="utf-8")
     (root / "src" / "wall.py").write_text("WALL = 1  # a change\n", encoding="utf-8")
+    _commit(root)
     code = mutate.main(["--base", "base", "--root", str(root)])
     out = capsys.readouterr().out
     assert [line for line in out.splitlines() if line.startswith("== ")] == ["== tests/mutations/c-wall.yaml"]
@@ -1083,6 +1093,7 @@ def test_base_runs_a_list_this_python_does_not_satisfy_under_the_python_given_an
     path = root / "tests" / "mutations" / "b-door.yaml"
     path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "requires-python": ">=99"}), encoding="utf-8")
     (root / "src" / "wall.py").write_text("WALL = 1  # a change\n", encoding="utf-8")
+    _commit(root)
     python, log = _stand_in_python(tmp_path, "99.0.0")
     mutate.main(["--base", "base", "--root", str(root), "--python", str(python)])
     out = capsys.readouterr().out
@@ -1100,6 +1111,7 @@ def test_base_gathers_a_catch_marked_for_another_error_than_its_mutation_names_a
     mutations = [{"name": n, "file": "src/wall.py", "old": "{'w': 1}", "new": w, "error": "KeyError"} for n, w in made]
     (root / "tests" / "mutations" / "c-wall.yaml").write_text(json.dumps({"focused": ["tests/test_wall.py"], "mutations": mutations}),
                                                                encoding="utf-8")
+    _commit(root)
     assert mutate.main(["--base", "base", "--root", str(root)]) == 0
     summary = capsys.readouterr().out.split("\nsummary\n")[1].splitlines()
     assert summary[0].startswith("tests/mutations/c-wall.yaml: 2 of 2 caught; ")
@@ -1122,6 +1134,7 @@ def test_base_refuses_a_list_with_no_focused_tests_before_any_file_is_touched(tm
     root = _base_repo(tmp_path)
     path = root / "tests" / "mutations" / "c-wall.yaml"
     path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "focused": []}), encoding="utf-8")
+    _commit(root)
     assert mutate.main(["--base", "base", "--root", str(root)]) == 2
     assert "ERROR: tests/mutations/c-wall.yaml: --base runs the focused tests alone, and the list names none" in capsys.readouterr().err
     assert not (root / "out").exists()
@@ -1131,14 +1144,110 @@ def test_base_refuses_a_list_with_no_focused_tests_before_any_file_is_touched(tm
 def test_base_restores_what_a_killed_run_left_before_it_reads_the_change(tmp_path, capsys):
     """A mutant a killed run left in src/window.py is not part of the change: a-window.yaml is not run."""
     root = _base_repo(tmp_path)
-    _left(tmp_path, root, SOURCE.replace("return 3", "return 4"), _gone_pid())
     (root / "tests" / "test_door.py").write_text(
         (root / "tests" / "test_door.py").read_text(encoding="utf-8") + "# a change\n", encoding="utf-8")
+    _commit(root)
+    _left(tmp_path, root, SOURCE.replace("return 3", "return 4"), _gone_pid())
     code = mutate.main(["--base", "base", "--root", str(root), "--runs", str(tmp_path / "runs")])
     assert (root / "src" / "window.py").read_text(encoding="utf-8") == SOURCE
     out = capsys.readouterr().out
     assert "== tests/mutations/b-door.yaml" in out and "a-window" not in out
     assert code == 1  # b-door.yaml misses its mutation
+
+
+def _worktrees(root: Path) -> list[str]:
+    return [line for line in subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=root, capture_output=True,
+                                            text=True, check=True).stdout.splitlines() if line.startswith("worktree ")]
+
+
+def test_base_refuses_uncommitted_and_untracked_work_but_allows_ignored_files(tmp_path, capsys):
+    root = _base_repo(tmp_path)
+    (root / "src" / "wall.py").write_text("WALL = 1  # dirty\n", encoding="utf-8")
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 2
+    assert "src/wall.py" in capsys.readouterr().err and len(_worktrees(root)) == 1
+    _git(root, "checkout", "--", "src/wall.py")
+    (root / "tests" / "mutations" / "new.yaml").write_text("focused: []\nmutations: []\n", encoding="utf-8")
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 2
+    assert "tests/mutations/new.yaml" in capsys.readouterr().err and len(_worktrees(root)) == 1
+    (root / "tests" / "mutations" / "new.yaml").unlink()
+    (root / "out").mkdir()
+    (root / "out" / "ignored.txt").write_text("ok\n", encoding="utf-8")
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 0
+    assert len(_worktrees(root)) == 1
+
+
+def test_base_runs_in_a_throwaway_worktree_leaving_root_untouched_and_removing_it_afterwards(tmp_path, monkeypatch):
+    root = _base_repo(tmp_path)
+    seen = tmp_path / "seen.txt"
+    wall_text = "WALL = 1  # committed\n"
+    (root / "src" / "wall.py").write_text(wall_text, encoding="utf-8")
+    (root / "tests" / "test_wall.py").write_text(
+        "import os\nfrom pathlib import Path\nfrom wall import WALL\n\n\ndef test_wall():\n"
+        "    if Path(os.environ['ORIG_WALL']).read_text(encoding='utf-8') != 'WALL = 1  # committed\\n':\n"
+        "        Path(os.environ['SEEN_MUTATED']).write_text('mutated', encoding='utf-8')\n"
+        "    assert WALL == 1\n", encoding="utf-8")
+    _commit(root)
+    monkeypatch.setenv("ORIG_WALL", str(root / "src" / "wall.py"))
+    monkeypatch.setenv("SEEN_MUTATED", str(seen))
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 0
+    assert not seen.exists(), "root/src/wall.py was mutated in place during --base"
+    assert len(_worktrees(root)) == 1
+    assert not list((root / "scratch").glob("mutate-base-*"))
+    assert len(list((root / "out" / "mutations").glob("*/results.json"))) == 1
+
+
+def test_base_puts_worktree_src_first_on_pythonpath_for_child_processes(tmp_path, monkeypatch):
+    root = _base_repo(tmp_path)
+    poison = tmp_path / "poison"
+    poison.mkdir()
+    (poison / "wall.py").write_text("raise RuntimeError('imported poison package')\n", encoding="utf-8")
+    (root / "src" / "wall.py").write_text("WALL = 1\nif __name__ == '__main__':\n    print(WALL)\n", encoding="utf-8")
+    (root / "tests" / "test_wall.py").write_text(
+        "import subprocess, sys\n\n\ndef test_wall():\n"
+        "    cp = subprocess.run([sys.executable, '-m', 'wall'], capture_output=True, text=True, check=True)\n"
+        "    assert cp.stdout.strip() == '1'\n", encoding="utf-8")
+    _commit(root)
+    monkeypatch.setenv("PYTHONPATH", str(poison))
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 0
+
+
+def test_base_links_mara_tools_into_the_worktree_and_leaves_roots_unchanged(tmp_path):
+    root = _base_repo(tmp_path)
+    (root / ".mara-tools").mkdir()
+    marker = root / ".mara-tools" / "marker.txt"
+    marker.write_text("locked-tools\n", encoding="utf-8")
+    (root / "src" / "wall.py").write_text("WALL = 1  # tools\n", encoding="utf-8")
+    (root / "tests" / "test_wall.py").write_text(
+        "from pathlib import Path\nfrom wall import WALL\n\n\ndef test_wall():\n"
+        "    assert (Path(__file__).resolve().parents[1] / '.mara-tools' / 'marker.txt').read_text() == 'locked-tools\\n'\n"
+        "    assert WALL == 1\n", encoding="utf-8")
+    _commit(root)
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 0
+    assert marker.read_text(encoding="utf-8") == "locked-tools\n"
+    assert len(_worktrees(root)) == 1
+
+
+def test_base_removes_worktree_on_baseline_failure_exception_and_keyboard_interrupt(tmp_path, monkeypatch):
+    root = _base_repo(tmp_path)
+    (root / "tests" / "test_wall.py").write_text("def test_wall():\n    assert False\n", encoding="utf-8")
+    _commit(root)
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 2
+    assert len(_worktrees(root)) == 1 and not list((root / "scratch").glob("mutate-base-*"))
+
+    def boom(*a, **kw):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(mutate, "run_mutation_list", boom)
+    with pytest.raises(RuntimeError, match="boom"):
+        mutate.main(["--base", "base", "--root", str(root)])
+    assert len(_worktrees(root)) == 1 and not list((root / "scratch").glob("mutate-base-*"))
+
+    def stop(*a, **kw):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(mutate, "run_mutation_list", stop)
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 130
+    assert len(_worktrees(root)) == 1 and not list((root / "scratch").glob("mutate-base-*"))
 
 
 # --realign: a stale mutation's file moved to where its old now is

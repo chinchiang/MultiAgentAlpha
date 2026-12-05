@@ -99,17 +99,22 @@ With --lists-for BASE it runs nothing and prints, one per line, each list of tes
 touches (lists_for): the change (GLOSSARY.md) is every path the working tree changes, adds or deletes over the merge
 base of BASE and HEAD, committed or not, and each untracked file git does not ignore (changed_paths); a list is touched
 when the change holds the list itself, the file of one of its mutations or one of its focused test files.
-With --base BASE it runs each of those lists, one after the other, as --focused-only runs one (run_mutation_list: its
-own run directory, results.json and lines, the line of totals aside, after a `== <list>` line), every one loaded first,
-so a list that does not load, or names no focused tests, stops the run before any mutation is applied. A list whose
+With --base BASE it first restores what a killed run left (restore_left), then refuses uncommitted or untracked
+non-ignored work (exit 2, naming the paths): step 4 runs on committed work. It then makes a detached git worktree of
+HEAD under <root>/scratch/, links <root>/.mara-tools into it when present, and runs each list lists_for names there,
+one after the other, as --focused-only runs one (run_mutation_list: its own run directory under <root>/out/mutations or
+--runs, results.json and lines, the line of totals aside, after a `== <list>` line), every one loaded first, so a list
+that does not load, or names no focused tests, stops the run before any mutation is applied. Every pytest puts
+<root>/src first on PYTHONPATH (what was there follows), so child processes import the worktree's code. The worktree is
+removed on every exit and on KeyboardInterrupt (exit 130). A list whose
 requires-python neither the interpreter running mutate.py nor --python's takes is not run (above). Then it prints
 `summary`: each list's last line after its name (`SKIP <list>: needs Python <specifier>, this is <version>` for one not
 run), and, across all of them, the marked
 catches, the catches with no `at:` and the LEFT lines, each after its list, then, last of every summary, the line of
 totals over the lists run, as a run of one list ends on it (above), `<s>` the lists not run for their Python (run_base).
-It exits 0 when every list caught all, 1 when a mutation was missed or an error, 2 when a list was refused (none runs)
-or a baseline failed (the other lists still run), whatever the lists it skipped; a change that touches no list is said
-so, exit 0.
+It exits 0 when every list caught all, 1 when a mutation was missed or an error, 2 when a list or dirty tree was refused
+(none runs) or a baseline failed (the other lists still run), 130 on interrupt, whatever the lists it skipped; a change
+that touches no list is said so, exit 0.
 With --realign it runs no mutation. It first restores what a killed run left (restore_left, as every run does), then,
 for each stale mutation (GLOSSARY.md; stale) of the list, or of those --only names, it searches every file git tracks,
 or that is untracked and not ignored, apart from tests/mutations/. When the `old` occurs exactly once in exactly one
@@ -143,6 +148,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -314,8 +320,10 @@ def _slug(name: str) -> str:
 
 def _pytest(root: Path, tests: list[str], python: str) -> tuple[int, str, str]:
     """(pytest's exit code, the first failing test, the whole output) of one pytest run that stops at a failure, under
-    the interpreter at `python`."""
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GITHUB_ACTIONS": "true"}
+    the interpreter at `python`, with `root / 'src'` first on PYTHONPATH."""
+    inherited = [os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else []
+    pythonpath = os.pathsep.join([str(root / "src"), *inherited])
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GITHUB_ACTIONS": "true", "PYTHONPATH": pythonpath}
     cp = subprocess.run([python, "-m", "pytest", "-x", "-q", "-rf", "-p", "no:cacheprovider", *tests], cwd=root, env=env,
                         capture_output=True, text=True, encoding="utf-8", errors="replace")
     failed = [line.removeprefix("FAILED ").split(" - ")[0] for line in cp.stdout.splitlines() if line.startswith("FAILED ")]
@@ -638,15 +646,20 @@ def totals(list_runs: list[MutationListRun], skipped: int) -> str:
 
 
 def run_base(base: str, root: Path, runs: Path, given: Interpreter | None = None) -> int:
-    """Restore what a killed run left (restore_left), then run, focused and one after the other, each list
-    lists_for(base, root) names, every one loaded before any runs, each under the interpreter `interpreter` gives it
-    with `given` (--python); a list neither takes is loaded too, and not run. Then print a summary: each list's last
-    line or why it was skipped, the marked catches, the catches with no `at:` and the LEFT lines of all of them,
-    each after its list, and the line of their totals the module's docstring gives. 0 every list caught all; 1 one
-    missed or an error; 2 restore_left or git refused, or a list does not load or names no focused tests (none
-    runs), or a baseline failed (the others still run). A skipped list does not change it."""
+    """Restore what a killed run left (restore_left), refuse uncommitted or untracked non-ignored work, then make a
+    detached git worktree of HEAD under `root / 'scratch'` (linking `root / '.mara-tools'` when present) and run,
+    focused and one after the other, each list lists_for(base, tree) names, every one loaded before any runs, each under
+    the interpreter `interpreter` gives it with `given` (--python); a list neither takes is loaded too, and not run.
+    Remove the worktree on every exit and on KeyboardInterrupt (130). Run directories stay under `runs`."""
     if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change
         print(f"ERROR: {why}", file=sys.stderr)
+        return 2
+    dirty = git_status(root)
+    if dirty is None:
+        print(f"ERROR: git status failed in {root}", file=sys.stderr)
+        return 2
+    if dirty:
+        print(f"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}", file=sys.stderr)
         return 2
     try:
         names = lists_for(base, root)
@@ -656,27 +669,44 @@ def run_base(base: str, root: Path, runs: Path, given: Interpreter | None = None
     if not names:
         print(f"the change since {base} touches no mutation list")
         return 0
-    loaded, refused = [], []
-    for name in names:
-        try:
-            focused, mutations, requires_python = load(root / name, root)
-        except ValueError as e:
-            refused.append(f"ERROR: {name}: {e}")
-            continue
-        if not focused:
-            refused.append(f"ERROR: {name}: --base runs the focused tests alone, and the list names none")
-            continue
-        loaded.append((name, focused, mutations, *interpreter(requires_python, given)))
-    if refused:
-        print("\n".join(refused), file=sys.stderr)
-        return 2
-    done: list[tuple[str, MutationListRun | None, str]] = []  # (the list, its run or None when skipped, why it was skipped)
-    for name, focused, mutations, python, why in loaded:
-        if why:
-            done.append((name, None, why))
-            continue
-        print(f"== {name}", flush=True)
-        done.append((name, run_mutation_list(root / name, focused, mutations, root, runs, whole_suite=False, python=python), ""))
+    (root / "scratch").mkdir(exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="mutate-base-", dir=root / "scratch"))
+    tree = work / "tree"
+    try:
+        made = subprocess.run(["git", "worktree", "add", "-q", "--detach", str(tree), "HEAD"],
+                              cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if made.returncode != 0:
+            print(f"ERROR: git worktree add: {made.stderr.strip()}", file=sys.stderr)
+            return 2
+        if (root / ".mara-tools").exists():
+            (tree / ".mara-tools").symlink_to(root / ".mara-tools")
+        loaded, refused = [], []
+        for name in names:
+            try:
+                focused, mutations, requires_python = load(tree / name, tree)
+            except ValueError as e:
+                refused.append(f"ERROR: {name}: {e}")
+                continue
+            if not focused:
+                refused.append(f"ERROR: {name}: --base runs the focused tests alone, and the list names none")
+                continue
+            loaded.append((name, focused, mutations, *interpreter(requires_python, given)))
+        if refused:
+            print("\n".join(refused), file=sys.stderr)
+            return 2
+        done: list[tuple[str, MutationListRun | None, str]] = []  # (the list, its run or None when skipped, why it was skipped)
+        for name, focused, mutations, python, why in loaded:
+            if why:
+                done.append((name, None, why))
+                continue
+            print(f"== {name}", flush=True)
+            done.append((name, run_mutation_list(tree / name, focused, mutations, tree, runs, whole_suite=False, python=python), ""))
+    except KeyboardInterrupt:
+        print("interrupted: the worktree is removed", file=sys.stderr)
+        return 130
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=root, capture_output=True)
+        shutil.rmtree(work, ignore_errors=True)
     ran = [(name, run) for name, run, _ in done if run is not None]
     print("\nsummary")
     for name, run, why in done:

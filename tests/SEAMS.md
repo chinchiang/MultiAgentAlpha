@@ -720,8 +720,10 @@ The tests of `--lists-for` build on `_git_repo` a repository with a list per way
 `base` (`_touching_repo`), change it the way each list's name says, and run real git (merge-base, diff, ls-files)
 through `main`; they read what it prints, one list per line. The tests of `--base` build their own repository whose
 lists load (`_base_repo`: a catch whose `caught_by` names another test, one with no traceback, a miss, a test that
-leaves a file), run real pytest and git through `main`, and read the lines after `summary`, by position, the line of
-totals last, compared word for word. The three tests of a run of one list's totals (`test_a_run_of_one_list_` and the
+leaves a file), commit their changes before running `--base` (which refuses uncommitted or untracked non-ignored work
+and runs in a detached git worktree under `<root>/scratch/`, linking `.mara-tools` when present and putting
+`<worktree>/src` first on PYTHONPATH), run real pytest and git through `main`, and read the lines after `summary`, by
+position, the line of totals last, compared word for word. The three tests of a run of one list's totals (`test_a_run_of_one_list_` and the
 rest of their names) read the last lines of its stdout, the line of totals last, word for word, and that a run refused
 before its baseline prints nothing there; the other tests of a run of one list read its first lines, or look for a line
 in it.

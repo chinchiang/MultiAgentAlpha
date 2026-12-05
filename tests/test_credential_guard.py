@@ -73,7 +73,8 @@ def _what_a_test_sees(tmp_path: Path, names: set[str]) -> dict:
     (tmp_path / "caller-bin" / "gh").chmod(0o755)
     (tmp_path / "test_inner.py").write_text(INNER, encoding="utf-8")
     out = tmp_path / "seen.json"
-    env = {**os.environ, **dict.fromkeys(names, "set-by-the-caller"), "HOME": str(home), "PYTHONPATH": str(ROOT),
+    env = {**os.environ, **dict.fromkeys(names, "set-by-the-caller"), "HOME": str(home),
+           "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)]),
            "AWS_CREDENTIAL_FILE": str(home / ".aws" / "ec2-credentials"),
            "GH_CONFIG_DIR": str(home / ".config" / "gh"), "AWS_CONFIG_FILE": str(home / ".aws" / "config"),
            "AWS_SHARED_CREDENTIALS_FILE": str(home / ".aws" / "credentials"), "BOTO_CONFIG": str(home / ".boto"),
