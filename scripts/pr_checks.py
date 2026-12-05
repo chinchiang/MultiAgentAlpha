@@ -39,8 +39,9 @@ SKIPPED [n]), and in full every skip no missing tool explains. A reason holding 
 a tool missing on the runner, except in a job that installs the tools (TOOLS_INSTALLED), where no skip is.
 
 Last, each workflow of .github/workflows that a pull request triggers but that has no check on this one (docs-check,
-for one, runs only when its paths change), with its jobs and the active rulesets of the repository that require one of
-them (gh api .../rulesets); a required check that did not run holds the merge.
+for one, runs only when its paths change), with its jobs and what requires any of them: main's branch protection (gh api
+.../branches/main/protection/required_status_checks, returning none when main is not protected) and the active rulesets
+of the repository (gh api .../rulesets); a required check that did not run holds the merge.
 
 Exit 0 when every check passed or was skipped, every result line is ok, every skip is a tool not installed, every
 job's log was read and no workflow that did not run is required; 1 otherwise, or when the head moved; 2 when gh fails
@@ -71,6 +72,7 @@ import semgrep_diff  # noqa: E402
 
 PASSING = ("pass", "skipping")
 NO_CHECK_YET = "no checks reported"  # what gh pr checks says before GitHub has reported any check of the pull request
+BRANCH_NOT_PROTECTED = "Branch not protected"  # what gh api says (HTTP 404) when main has no branch protection
 
 
 class Result(NamedTuple):
@@ -327,9 +329,18 @@ def pull_request_workflows(directory: Path) -> list[tuple[str, list[str]]]:
 
 
 def required_checks(gh: str) -> list[tuple[str, set[str]]]:
-    """(name, the checks it requires) of each active ruleset of the repository (one disabled, or only evaluated,
-    holds no merge)."""
-    out = []
+    """(source, the checks it requires) of main's branch protection (none when main is not protected) and of each active
+    ruleset of the repository (one disabled, or only evaluated, holds no merge)."""
+    out: list[tuple[str, set[str]]] = []
+    try:
+        protection = gh_json(gh, "api", "repos/{owner}/{repo}/branches/main/protection/required_status_checks")
+    except subprocess.CalledProcessError as e:
+        if BRANCH_NOT_PROTECTED not in (e.stderr or ""):
+            raise
+    else:
+        contexts = set(protection.get("contexts") or [])
+        contexts |= {c["context"] for c in (protection.get("checks") or []) if isinstance(c, dict) and "context" in c}
+        out.append(("branch protection (main)", contexts))
     for ruleset in gh_json(gh, "api", "repos/{owner}/{repo}/rulesets"):
         if ruleset.get("enforcement") != "active":
             continue
@@ -339,12 +350,13 @@ def required_checks(gh: str) -> list[tuple[str, set[str]]]:
     return out
 
 
-def not_run_lines(not_run: list[tuple[str, list[str]]], rulesets: list[tuple[str, set[str]]]) -> tuple[list[str], int]:
+def not_run_lines(not_run: list[tuple[str, list[str]]], sources: list[tuple[str, set[str]]]) -> tuple[list[str], int]:
     """(the lines to print, how many are required) of the workflows that did not run."""
     out, bad = [], 0
     for name, job_names in not_run:
-        requiring = [ruleset for ruleset, required in rulesets if required & set(job_names)]
-        out.append(f"not run  {name} ({', '.join(job_names)})  required by {', '.join(requiring) or 'no ruleset'}")
+        requiring = [source for source, required in sources if required & set(job_names)]
+        status = f"required by {', '.join(requiring)}" if requiring else "not required"
+        out.append(f"not run  {name} ({', '.join(job_names)})  {status}")
         bad += bool(requiring)
     return out, bad
 

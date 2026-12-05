@@ -7,10 +7,12 @@ tables that scroll horizontally on narrow screens instead of being cut off, ligh
 
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import html
 import re
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -224,6 +226,12 @@ def build() -> Path:
     return OUT
 
 
-if __name__ == "__main__":
+def main(argv: list[str] | None = None) -> int:
+    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args(argv)
     p = build()
     print(f"wrote {p} ({p.stat().st_size:,} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

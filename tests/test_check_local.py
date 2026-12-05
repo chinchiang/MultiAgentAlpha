@@ -299,3 +299,12 @@ def test_a_check_imports_the_mara_of_the_checkout_it_runs_in(tmp_path, monkeypat
     seen = (tmp_path / "path.log").read_text(encoding="utf-8").splitlines()[-1]
     src = str(check_local.ROOT / "src")
     assert seen == (src if inherited is None else src + os.pathsep + inherited)
+
+
+def test_help_states_the_worktree_check_count_accurately(capsys):
+    with pytest.raises(SystemExit) as exc:
+        check_local.main(["--help"])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert len(check_local.WORKTREE_CHECKS) == 5
+    assert "worktree: the five of the working tree" in out and "worktree: the four" not in out

@@ -2,7 +2,7 @@
 
 - Before writing or reviewing code or docs: read `CODING_STANDARDS.md`, the judgement calls a review checks.
 - Before every push: run `HOME=$PWD/scratch/empty-home .venv/bin/python scripts/check_local.py` (CI has no `~/.mara`).
-  Add `--only osv` (network) when a change touches `tools/*-requirements.txt` or `tools/osv-*.toml`, or when L0 fails
+  Add `--only osv` (network) when a change touches `tools/*requirements*.txt` or `tools/osv-*.toml`, or when L0 fails
   on osv.
 - Before moving, renaming or re-signing a function in `src/mara` or `scripts/`: read `tests/SEAMS.md`, what the tests
   patch or read and the shape each relies on.
@@ -10,7 +10,7 @@
 - When naming anything in code, docs or tests: use the terms of `GLOSSARY.md`; a new term is added to it.
 - Commit messages, pull request bodies, handoffs, architecture reports and other files a later step needs go in
   `scratch/`, not `/tmp` (which is emptied). It is excluded from git by `.git/info/exclude`; on a fresh clone add
-  `/scratch/` there first.
+  `/scratch/` there and create `scratch/empty-home` first.
 - Before writing a handoff: read `docs/agents/issue-tracker.md`, "A rule a document already states".
 
 ## Agent skills

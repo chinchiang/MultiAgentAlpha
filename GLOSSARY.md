@@ -229,7 +229,10 @@ _中文_: 必要工具
 _Avoid_: enabled tool (a tool can run without being required)
 
 **Required check**:
-A check of a pull request (a job of `.github/workflows/mara-review.yml`) that the repository's branch protection and ruleset name: the pull request cannot be merged until it passes. The workflow file does not say which jobs are required; `tests (CPython 3.12)` and `tests (CPython 3.13)` run and report but are not.
+A check of a pull request (a job of `.github/workflows/mara-review.yml`) that `main`'s branch protection names (active
+rulesets may name checks too, though R1 names none): the pull request cannot be merged until it passes. The workflow
+file does not say which jobs are required; `tests (CPython 3.12)` and `tests (CPython 3.13)` run and report but are not.
+_中文_: 必要檢查
 _Avoid_: required tool (a tool a review needs to be complete, not a check of a pull request)
 
 **Tool alert**:
@@ -402,7 +405,10 @@ A place where a test reaches into the code: a name it patches or a value it read
 _Avoid_: hook, mock point (a seam is the place, a mock is only one thing a test puts there)
 
 **Credential guard**:
-What `tests/conftest.py` does before any test module is imported, whoever starts pytest: no test sees a credential (a GitHub token or gh login, a key variable, a credential of the AWS chain), and a gh a test reaches without naming its own is the guard's, which refuses every call. What it removes and sets, and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
+What `tests/conftest.py` does before any test module is imported, whoever starts pytest: no test sees a credential (a
+GitHub token or gh login, a key variable, a credential of the AWS chain), and on POSIX a gh a test reaches without
+naming its own is the guard's, which refuses every call (on Windows there is no guard's gh). What it removes and sets,
+and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
 _Avoid_: sandbox, environment scrub, isolation (the tool directory's isolation is another fixture)
 
 **Mutation list**:
@@ -422,7 +428,9 @@ A mutation `scripts/mutate.py` counts as caught whose `CAUGHT` line it marks for
 _Avoid_: false catch, bad catch (the script does not judge it)
 
 **Left path**:
-A path git status lists after a run of `scripts/mutate.py` that it did not list before, outside the run's own directory: a file a mutant made a test write, change or delete in the checkout. It is printed on a `LEFT` line and recorded under `left`, not removed.
+A path git status lists after a run of `scripts/mutate.py` that it did not list before, outside the run's own directory:
+a file the baseline run (`LEFT <path>  (baseline)`) or a mutant made a test write, change or delete in the checkout. It
+is printed on a `LEFT` line and recorded under `left`, not removed.
 _Avoid_: leftover, stray file (a left path can be a tracked file changed or deleted); not the copies a killed run leaves, which `restore_left` restores
 
 **Change**:
@@ -430,7 +438,11 @@ What a branch adds over its base: the commits since the merge base of the two, o
 _Avoid_: diff, patch (git's text of a change, not the change), finding (a finding is what a reviewer reports; a check's are its hits)
 
 **Version commit**:
-The last commit of a branch that takes a version: `mara.__version__`, its row of `docs/CHANGELOG.md` and the demo page rebuilt for it, and nothing else (`docs/agents/pr-flow.md` step 3; which changes take a version is in the CHANGELOG's "## 版本規則"). `scripts/version_commit.py` makes it; `scripts/renumber.py` gives it another version when a pull request merged first took its own. What both compute about it is in `scripts/version_files.py`.
+The last commit of a branch that takes a version: `mara.__version__`, its row of `docs/CHANGELOG.md` and the demo page
+rebuilt for it, and nothing else (`docs/agents/pr-flow.md` step 3; which changes take a version is in the CHANGELOG's
+"## 版本規則"). `scripts/version_commit.py` makes it; `scripts/renumber.py` gives it another version when a pull request
+merged first took its own. What both compute about it is in `scripts/version_files.py`.
+_中文_: 版本 commit
 _Avoid_: release commit, bump commit (it records a version; nothing is released)
 
 **Result line**:
@@ -442,7 +454,11 @@ The run of main a pull request's semgrep result line is read against: among main
 _Avoid_: baseline run (the baseline is the rollout's report, and `scripts/mutate.py`'s run without a mutation), main's run (any run of main)
 
 **Change run**:
-The run of a pull request's own workflow whose job holds its semgrep result line, the run beside the **Reference run**: `scripts/pr_checks.py` reads its id from that check's link, prints it `Change run <id>` under the result line, and downloads its l0-sarif to compare with the Reference run's; step 6 of `docs/agents/pr-flow.md` downloads it to compare with the local scan. A run of a GitHub Actions workflow, not a Run of the workbench, and not the **Change** itself, which is what the branch adds.
+The run of a pull request's own workflow whose job holds its semgrep result line, the run beside the **Reference run**:
+`scripts/pr_checks.py` reads its id from that check's link, prints it `Change run <id>` under the result line, and, when
+the accepted counts differ, downloads its l0-sarif to compare with the Reference run's; step 6 of
+`docs/agents/pr-flow.md` downloads it to compare with the local scan. A run of a GitHub Actions workflow, not a Run of
+the workbench, and not the **Change** itself, which is what the branch adds.
 _Avoid_: the pull request's run, the pull request's own run (a pull request triggers several workflows, each a run of its own)
 
 **Agent brief**:
