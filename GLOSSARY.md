@@ -196,7 +196,11 @@ _中文_: 不採納覆核
 _Avoid_: needing a human (that outcome is undecided; a rejection under review is decided), 否決檢視
 
 **Queue tightening**:
-What the human queue does while its ticket backlog is over the limit: the agreement a finding needs to avoid a human rises, and tier C findings are left to the jury unless the config keeps them queued. Fewer findings reach a human, and those tier C ones pass on the jury's word: a tier C finding never blocks the gate (policy S3), unless a human confirmed it as a true positive at a blocking severity.
+What the human queue does while its ticket backlog is over the limit: the agreement a finding needs to avoid a human
+rises by `human_queue.tighten_alpha_step` (0 in `config/mara.yaml`, where no step changes an outcome on a three-family
+panel), and tier C findings are left to the jury unless the config keeps them queued (see `docs/human-queue.md`). Fewer
+findings reach a human, and those tier C ones pass on the jury's word: a tier C finding never blocks the gate (policy
+S3), unless a human confirmed it as a true positive at a blocking severity.
 _中文_: 佇列收緊
 _Avoid_: throttling, backpressure
 

@@ -51,3 +51,8 @@ replacing the report publication record last (GLOSSARY.md). A completed publicat
 at their existing paths and removes optional reports this review did not produce. The Pilot poller verifies the
 publication and matches its ID to the one it assigned the review before it files the human queue and withdraws earlier tickets. The workbench's progress record and
 the use of individual run directories stand. No sentence of the decision is stale.
+
+- Amended 2026-12-05: policy P9 (`in-country`) joined the policies a config loads under in v0.15.0 (2026-11-23). The
+  decision still stands (every refusal of the command line decides, and the server runs the same checks before it
+  starts the child). The sentences made stale are the decision's "the policies P1 to P8 when the config loads" and the
+  2026-10-30 amendment's "the config loaded under P1 to P8"; what holds instead is P1 to P9.

@@ -74,7 +74,7 @@ questions:
     question: The open ticket backlog exceeds human_queue.backlog_limit. What does the pipeline do?
     options:
       a: Accepts low-agreement findings automatically to drain the queue
-      b: Raises the alpha threshold and stops queuing tier C, instead of approving faster
+      b: Tightens the queue by raising the alpha threshold by tighten_alpha_step (0 in config/mara.yaml) and stopping tier C queuing, instead of approving faster
       c: Sends everything to the PSIRT
     answer: b
     rationale: "src/mara/human_queue.py::tightening; report section 15.2 on review fatigue."

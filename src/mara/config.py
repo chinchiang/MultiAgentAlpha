@@ -379,7 +379,7 @@ class MaraConfig(BaseModel):
             if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+", host):
                 raise ValueError(f"vendor_api_hosts: {host!r} must be a lower-case host name such as api.example-vendor.com "
                                  "(no scheme, port, path or wildcard)")
-        # `mara check-config` validates the structure first and then renders every policy result. P1 to P6 read nothing
+        # `mara check-config` validates the structure first and then renders every policy result. P1 to P6 and P9 read nothing
         # but the config, so a config one of them fails is never built; load_config runs P7 and P8, which read a workspace.
         if info.context and info.context.get("skip_policies"):
             return self

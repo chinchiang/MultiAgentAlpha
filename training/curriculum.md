@@ -40,7 +40,9 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
   - **B** several families agree and the path is reachable;
   - **C** a single family; accepted only above the consensus threshold and never counted as strong
     evidence (score coefficient 0.4);
-  - **D** provenance unverified: the quote is not in the file at the line. Never accepted, scores 0.
+  - **D** provenance unverified (quote not in the file at the line), refuted by the skeptic without
+    crossing the accept threshold, or below the accept threshold (`src/mara/scoring/tiers.py`).
+    Never accepted, scores 0.
 - CVSS 4.0 vectors are proposed by models; the score is computed (`src/mara/scoring/cvss4.py`).
   SSVC gives the action (Track, Track*, Attend, Act). Report section 11.1.
 - The bias audit at the end of every `report.md` is the integrity record of the run:
@@ -69,8 +71,9 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
   the skeptic's verdict and named control, the red team's preconditions, every judge vote in both
   passes. Report section 15.1; `docs/human-queue.md`.
 - How to decide: open the file at the quoted line; check whether the control the skeptic named
-  actually applies on the path the red team described; decide `true_positive` or `false_positive`
-  with exactly one label and close the ticket. A ticket closed as not planned with no label is withdrawn on purpose;
+  actually applies on the path the red team described; apply exactly one label
+  (`decision:true-positive` or `decision:false-positive`, see `docs/human-queue.md`) and close the
+  ticket. A ticket closed as not planned with no label is withdrawn on purpose;
   any other ticket closed without exactly one decision label is unrecorded, and the sync lists it and exits 2
   (`scripts/human_queue_issues.py`).
 - What the decision does: it is recorded in `calib/decisions/`. A usable true-positive decision on a
@@ -84,8 +87,9 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 
 ## 5. Operating the pipeline (security, 60 min)
 
-- Policies P1–P9 (`mara check-config`): covered models, DeepSeek on-prem only, panel size, gate
-  bounds, data residency, PSIRT scope, ML-BOM. `docs/…` and report chapter 25.
+- Policies P1–P9 (`mara check-config`): covered models, DeepSeek/Qwen/GLM on-prem only, panel size,
+  gate bounds, data residency, PSIRT scope, ML-BOM, unsupervised rejection (AAT), and in-country
+  isolation (`site: prc`). `docs/…` and report chapter 25.
 - Calibration (`scripts/calibrate.py`, report section 15.3): quarterly and after any model upgrade;
   inputs are seeded samples and human decisions; outputs are weights and family agreement. The
   Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked
@@ -101,7 +105,7 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 
 - Source code goes only to on-prem endpoints or vendor APIs under zero-data-retention terms;
   Fable/Mythos-class models are not ZDR-eligible; the PRC in-country pipeline is separate.
-  Policies P1, P2, P5; report Part VIII.
+  Policies P1, P2, P5, P9; report Part VIII.
 
 ## 7. Assessment and record
 

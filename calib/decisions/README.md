@@ -21,5 +21,7 @@ also settles its finding when the same content is reviewed again (docs/adr/0003-
 applied automatically. Regenerate the review and ticket after migration. Do not fabricate or
 manually relabel old records as current evidence. See [human-queue.md](../../docs/human-queue.md).
 
-`backlog.json` records open ticket count. When it exceeds the configured limit the pipeline raises
-the agreement threshold; unresolved findings remain visible and keep the gate blocked.
+`backlog.json` records the open ticket count. When it exceeds `human_queue.backlog_limit`, the pipeline tightens the
+queue: it raises the agreement threshold by `human_queue.tighten_alpha_step` (0 in `config/mara.yaml`, so the
+threshold does not move there) and, with `human_queue.tighten_exclude_tier_c`, stops queuing tier C findings at the
+severity floor (see `docs/human-queue.md`). Unresolved findings remain visible and keep the gate blocked.

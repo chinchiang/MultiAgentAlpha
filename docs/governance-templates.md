@@ -19,7 +19,7 @@ not started, so all three fail today with precise reasons.
   | `<!-- policy:S2 -->` | a pass does not exempt human security testing |
   | `<!-- policy:S3 -->` | obligations on blocking-tier findings |
   | `<!-- policy:S4 -->` | human adjudication and adjudicator qualification (G-11, G-13) |
-  | `<!-- policy:S5 -->` | data residency and model-use limits (P1, P2, P5) |
+  | `<!-- policy:S5 -->` | data residency and model-use limits (P1, P2, P5, P9) |
   | `<!-- policy:S6 -->` | exceptions and risk acceptance |
 
 - A statement is the marker's own text: the first line after it, before the next marker or heading,
@@ -82,7 +82,7 @@ not started, so all three fail today with precise reasons.
     human-queue size, token cost, false-positive rate from decisions). A report that does not say
     whether its gate passed counts as blocked.
     A baseline that includes mock-mode reviews says so and cannot support advancing.
-  - `advance --to advisory|blocking`: checks time in phase, the baseline report and (for blocking) a
+  - `advance --to shadow|advisory|blocking`: checks time in phase, the baseline report and (for blocking) a
     live calibration that governance check G-9 accepts (front matter `mode: live`, younger than 90
     days, covering every production family), then prints the config change; it never edits the config.
 - `check_g10` fails while `not_started`; in `shadow` it fails once the phase is a month past its
