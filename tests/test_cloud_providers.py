@@ -359,6 +359,38 @@ def test_live_smoke_reports_each_model_and_fails_on_any(monkeypatch, capsys):
     assert live_smoke.main() == 0
 
 
+def test_live_smoke_reports_a_provider_it_cannot_build_and_goes_on(monkeypatch, capsys):
+    import sys
+    from pathlib import Path
+
+    from mara.providers.base import STOP_END, ProviderConfigError, RawReply
+
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "scripts"))
+    import live_smoke
+
+    built = []
+
+    class Fake:
+        def __init__(self, spec):
+            built.append(spec.name)
+            if spec.name == "gemini-reviewer":  # not the last model, so the one after it shows the run went on
+                raise ProviderConfigError("ca_bundle ~/.mara/internal-ca.pem does not exist")
+
+        def complete(self, **kw):
+            return RawReply(STOP_END, answer_text='{"answer": 5, "note": "ok"}')
+
+    monkeypatch.setattr(live_smoke, "make_provider", Fake)
+    monkeypatch.delenv("AWS_MODEL", raising=False)
+    monkeypatch.setattr(sys, "argv", ["live_smoke.py"])
+    assert live_smoke.main() == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert built == ["claude-reviewer", "gemini-reviewer", "glm-reviewer"]
+    assert [ln.split()[:2] for ln in lines[:3]] == [["PASS", "claude-reviewer"], ["FAIL", "gemini-reviewer"], ["PASS", "glm-reviewer"]]
+    assert "ca_bundle ~/.mara/internal-ca.pem does not exist" in lines[1]
+    assert lines[3].startswith("2/3 models answered")
+
+
 def test_gemini_treats_null_token_counts_as_zero():
     body = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(GOOD)}]}}],
             "usageMetadata": {"promptTokenCount": None, "candidatesTokenCount": None, "thoughtsTokenCount": None}}

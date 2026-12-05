@@ -1,0 +1,8 @@
+focused: [tests/test_cloud_providers.py]
+mutations:
+  - name: a provider that cannot be built stops the run
+    file: scripts/live_smoke.py
+    caught_by: tests/test_cloud_providers.py::test_live_smoke_reports_a_provider_it_cannot_build_and_goes_on
+    old: '    except (RuntimeError, ProviderConfigError) as e:'
+    new: '    except RuntimeError as e:'
+    error: ProviderConfigError
