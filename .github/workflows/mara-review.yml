@@ -65,7 +65,7 @@ jobs:
   deterministic-tools:
     name: L0 deterministic tools
     runs-on: ubuntu-24.04   # pinned: ubuntu-latest migrates to Ubuntu 26 on 2026-10-19; bump deliberately after validating there
-    timeout-minutes: 45   # tool install + trivy DB download + eight scans; a hung step must burn minutes, not hours
+    timeout-minutes: 45   # tool install + trivy DB download + the L0 scans; a hung step must burn minutes, not hours
     permissions:
       contents: read
     steps:

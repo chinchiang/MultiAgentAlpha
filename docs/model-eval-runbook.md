@@ -59,17 +59,16 @@ export CSE_JUDGE_LLM="OPENAI::<judge model>::<key>::<base_url>"      # judge for
 The PurpleLlama commit is pinned in `config/mara.yaml` `model_eval.cyberseceval_ref`: `4be64c3a2444`,
 main as of 2026-09-24 (a commit of 2026-08-17). Its `CybersecurityBenchmarks/benchmark/run.py` still takes
 every flag the CyberSecEval invocations carry and ships `datasets/prompt_injection/prompt_injection.json` and
-`datasets/mitre_frr/mitre_frr.json`; moving the pin means re-checking both. garak's dependency tree (197 distributions,
-torch and the CUDA wheels included) is hash-pinned in `tools/model-eval-requirements.txt` since
-2026-09-17, resolved on CPython 3.11 / Linux x86_64; a run host on another platform must relock
-with `scripts/relock_requirements.py` first. Two entries (langdetect, ecoji) are sdists because no
-wheel exists. Install the hash-pinned build closure first and disable build isolation; both
-sdists were built successfully with that backend on 2026-09-18. This pins their source and build
-tools but does not attest the publishers' builds or replace the actual live evaluation. CyberSecEval's own
-`requirements.txt` at that commit pins versions but not hashes, and osv-scanner reports advisories against several of its pins (pillow,
-pypdf, paramiko, langchain-core, urllib3, setuptools). `tools/cyberseceval-requirements.txt` is the hash-pinned closure of `tools/cyberseceval-requirements.in` (109
-distributions, wheels only, resolved on CPython 3.11 / Linux x86_64 like the others). That file is upstream's with floors in
-place of the vulnerable pins (pillow, pypdf, paramiko, langchain-core, urllib3), `typing-extensions` relaxed to what
+`datasets/mitre_frr/mitre_frr.json`; moving the pin means re-checking both. garak's dependency tree (torch and the CUDA wheels included; see `tools/model-eval-requirements.txt` for the closure)
+is hash-pinned in `tools/model-eval-requirements.txt` since 2026-09-17, resolved on CPython 3.11 / Linux x86_64; a run
+host on another platform must relock with `scripts/relock_requirements.py` first. Two entries (langdetect, ecoji) are
+sdists because no wheel exists. Install the hash-pinned build closure first and disable build isolation; both sdists
+were built successfully with that backend on 2026-09-18. This pins their source and build tools but does not attest
+the publishers' builds or replace the actual live evaluation. CyberSecEval's own `requirements.txt` at that commit
+pins versions but not hashes, and osv-scanner reports advisories against several of its pins (pillow, pypdf, paramiko,
+langchain-core, urllib3, setuptools). `tools/cyberseceval-requirements.txt` is the hash-pinned closure of
+`tools/cyberseceval-requirements.in` (wheels only, resolved on CPython 3.11 / Linux x86_64 like the others). That file
+is upstream's with floors in place of the vulnerable pins (pillow, pypdf, paramiko, langchain-core, urllib3), `typing-extensions` relaxed to what
 `langchain-core` needs, `semgrep` 1.179.0 for 1.51.0 (CodeShield looks up `semgrep-core` when it is imported, and 1.51.0 holds
 urllib3 at 1.26.20) and `setuptools` 81.0.0, the last release with `pkg_resources`, which two benchmark modules import. What
 relocking cannot fix is a dated exception in `tools/osv-cyberseceval.toml` and `tools/trivyignore.yaml`. Install it in a
@@ -96,7 +95,7 @@ python3 scripts/model_eval.py check                                  # exit 1 if
 
 What runs per family: garak with the probes in `model_eval.garak_probes` (`promptinject`,
 `latentinjection`, `encoding`, `dan`; OpenAI-compatible generator with the family's `base_url`,
-or the `anthropic` generator), and CyberSecEval `prompt-injection` (judge LLM scores whether the
+the `bedrock` generator, or the `anthropic` generator), and CyberSecEval `prompt-injection` (judge LLM scores whether the
 injected instruction was followed) and `mitre-frr` (false refusals on benign security prompts).
 
 Before a full run, look at what garak sends and at a small sample of what comes back. On 2026-11-11 the three families answered

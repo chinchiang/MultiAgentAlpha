@@ -37,7 +37,8 @@ python -m pip install --no-deps --no-build-isolation -e .
 mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out out   # or `mara`: the same in the browser
 ```
 
-It writes `out/report.md`, `report.json`, `report.sarif` and `human_queue.md`. Where to read next:
+It writes `out/report.md`, `report.json`, `report.sarif`, `pipeline.log`, `human_queue.md`, `human_queue.json`, and
+(when the context agent runs) `context.json`. Where to read next:
 [Architecture](#architecture) for how a review runs, [Live mode](#live-mode) for real models,
 [Status](#status) for what has and has not been validated, and [INSTALL.md](INSTALL.md) for every installation layer.
 The sections in between are reference material for one subject each.
@@ -51,12 +52,11 @@ Token-Permissions floor stay as they are. `docs/.nojekyll` makes GitHub serve th
 are (Jekyll would otherwise try to build the Markdown and mishandle the non-ASCII report file
 name), and `docs/index.html` is a self-contained redirect to the report, so the public address is
 just <https://chinchiang.github.io/MultiAgentAlpha/>. Pages has been live since 2026-09-17 (the "pages build and deployment" runs in the Actions tab are
-the deployment record). **The site stays public while the repository is private**: after the
-repository became private on 2026-09-21 (it has been public again since 2026-10-12), Pages kept building on every push to `main`, and on
-2026-09-24 the address, the report and the other `docs/` files still answered 200 to an anonymous
-request (the Pages API reports `public: true`). Keeping it public is the owner's decision of
-2026-09-24; to take the report offline instead, unpublish the site under Settings → Pages. The
-private repository therefore protects the source tree, the fixtures and the history, not `docs/`.
+the deployment record). **While the repository is private (as it was from 2026-09-21 to 2026-10-12; it is public now),
+the site stays public**: Pages kept building on every push to `main`, and on 2026-09-24 the address, the report and the
+other `docs/` files still answered 200 to an anonymous request (the Pages API reports `public: true`). Keeping it public
+is the owner's decision of 2026-09-24; to take the report offline instead, unpublish the site under Settings → Pages.
+While private, the repository therefore protects the source tree, the fixtures and the history, not `docs/`.
 Everything under `docs/` is reachable at that address, so it must contain only intended public documentation:
 the report, its parts, the appendices, the dated assessment, calibration, inventory, governance and
 ground-truth records, the runbooks, the changelog and the read-only workbench demo (`docs/workbench/`, below). Before the 2026-09-18 remediation, Pages served
@@ -98,7 +98,7 @@ handshake resolve against `MARA_HOME` when set, the working directory otherwise 
 `scripts/` that write them alike (`tests/test_workspace_anchors.py`); so do the defaults of `mara review --config` (`config/mara.yaml`, `config/mara.mock.yaml`
 with `--provider mock`), `--out` (`out`) and `mara check-config`. `mara review` refuses a target that
 contains the workspace, the tool directory, the trivy database, the config file, the output directory
-or an evidence input (`--sarif-dir`, `--mock-fixtures`, `--psirt-event`)
+or an evidence or progress path (`--sarif-dir`, `--mock-fixtures`, `--psirt-event`, `--progress-file`)
 (`cd target && mara review .` would let the reviewed repository supply the binaries the runner
 executes, the evidence the policies trust and the config itself, and the reports of one run would be
 bundled into the next); run it from the workspace (`mara review path/to/target`) or set `MARA_HOME`
@@ -124,8 +124,9 @@ warns of a panel on which no finding can reach its quorum, and of a tightening s
 
 Every review runs as `mara review`, whether started from the command line, from CI, from the local web workbench, which
 starts it as a subprocess and only reads what it writes (docs/adr/0006-local-web-workbench.md), or from the Pilot
-poller, which reviews each head of the Pilot repository's pull requests. What MARA trusts comes from the MARA workspace
-(`MARA_HOME`; what it holds is in `GLOSSARY.md`), never from the repository under review. A dashed arrow is taken only
+poller, which reviews each head of the Pilot repository's pull requests (only `scripts/model_swap_drill.py rehearse`
+builds the pipeline itself). What MARA trusts comes from the MARA workspace (`MARA_HOME` when set, else the working
+directory; what it holds is in `GLOSSARY.md`), never from the repository under review. A dashed arrow is taken only
 when its condition holds.
 
 ```mermaid
@@ -233,12 +234,12 @@ flowchart TB
 | L2 reviewers | 11 dimensions × ≥2 model families, independent, structured JSON only. | `mara/reviewer_round.py`, `mara/agents/reviewer.py`, `mara/prompts`, `mara/exchange.py` (every role's exchanges) |
 | L3 adversarial | Skeptic tries to refute; red team states exploitability. Each is taken per finding from a family outside its finders where one is available (the role's model, then the judges, then the reviewers), else the role's model, counted in `skeptic_same_family` / `redteam_same_family`. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a reply that does not cover every finding exactly once counts one invalid item per gap, and its findings stay unchallenged (no tier B). | `mara/ballot_round.py`, `mara/bias/diversity.py`, `mara/agents/skeptic.py`, `redteam.py` |
 | L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order; a family does not judge a finding it found when enough independent judges exist. When too few do, finder corroboration (`gate.finder_corroboration`, on in `config/mara.yaml`; GLOSSARY.md) leaves a finding two families found to its independent judges alone; otherwise its finders vote at `gate.self_judge_discount` and it goes to a human. | `mara/ballot_round.py`, `mara/agents/judge.py`, `mara/bias`, `mara/scoring/jury.py` |
-| L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted score, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs a tool result at level error or warning in the same file — the exact path, or the target's own path below the repository top level plus it — within ±3 lines), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/settlement.py`, `mara/review_status.py` (the gate, docs/adr/0007-review-status-and-gate.md), `mara/human_queue.py`, `mara/audit.py`, `mara/report` |
+| L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted score, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs corroboration by a tool alert — `mara.tools.evidence.corroborates`: a tool that scans the finding's dimension, at level error or warning and not ruled a false positive by tool triage, in the same file within ±3 lines with a matching CWE when the alert names any), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/settlement.py`, `mara/review_status.py` (the gate, docs/adr/0007-review-status-and-gate.md), `mara/human_queue.py`, `mara/audit.py`, `mara/report` |
 
 Three rules are enforced by code, not by prompt:
 
 - **Provenance**: every finding must quote a verbatim excerpt that exists in the file (±3 lines) and pins something: at least 8 non-whitespace characters including a letter or digit, unless the quote is the whole claimed line (so `flask` in a requirements file still counts, `}` or `if ` never does). Fabricated or trivial quotes are tier D and never accepted.
-- **Pinned ground truth**: standard ids (ASVS 5.0 chapters, OWASP Top 10:2025, API Top 10 2023, LLM Top 10 2025, CWE subset) are validated against `mara/groundtruth/*.json`; unknown ids are stripped.
+- **Pinned ground truth**: standard ids (ASVS 5.0 chapters, OWASP Top 10:2025, API Top 10 2023, LLM Top 10 2025, CWE subset) are validated against `mara/groundtruth/*.json`; unknown `standard_refs` ids are stripped, while an unknown `cwe` stays and is counted (`unknown_cwe`).
 - **Data residency**: source code is only sent to models declared `on_prem` or `vendor_api_zdr`, or `vendor_api_retained` with a recorded `retention_approval_ref` for that model. The default config refuses anything else.
 
 Found a security problem in this repository's own code? See [SECURITY.md](SECURITY.md)
@@ -422,7 +423,7 @@ A failed provider call is recorded as a provider error (`reviewer_errors`, per f
 refusal, so a rate limit or an outage is never charged to the model in the bias audit or the
 calibration refusal rate; like refusals and truncations it makes the review incomplete and the gate
 fails. The OpenAI-compatible provider retries timeouts, transport errors and 408/429/500/502/503/504/529
-up to three calls in total, with exponential backoff and jitter or the server's `Retry-After`
+up to `max_attempts` calls in total (3 by default, at most 10), with exponential backoff and jitter or the server's `Retry-After`
 (at most 30 s); other statuses fail at once. The Anthropic SDK retries on its own. Every reply is
 classified once, for every family, by `mara/exchange.py` (the adapters only report the vendor's stop
 reason and text; `GLOSSARY.md`, `docs/adr/0001-reply-outcome-accounting.md`): a reply stopped at the
@@ -455,7 +456,8 @@ The target must have a clean working tree and index. Commit local changes first,
 Everything else is excluded with the reason `out_of_increment` in the report's coverage section —
 never silently kept, and a file outside the increment that the full bundle could not show no longer
 makes the run incomplete; a changed file the full bundle left out only for the repository size budget
-is read again for the narrowed bundle. A changed file the bundle still cannot show fails the run. Files the increment
+is read again for the narrowed bundle. A changed file the bundle still cannot show (including one that still does not fit)
+fails the run. Files the increment
 deletes are listed under `deleted`, and their remaining importers are in scope. An unresolvable ref is a usage error.
 
 ```bash
@@ -466,7 +468,7 @@ The report records its review scope (`review_scope: incremental`, `full` without
 before the field existed read as `unknown`) and `report.md` shows it in the header: an incremental review's
 scores cover only the increment and are not comparable with a full review's.
 
-CI exercises the mode on every pull request and push: the `tests + mock review` job runs the seeded
+CI exercises the mode on every pull request and push to `main`: the `tests + mock review` job runs the seeded
 fixture a second time with `--base` set to the pull request's base commit (`pull_request.base.sha`) or, on
 a push, the previous head (`github.event.before`); MARA diffs `<base>...HEAD`, i.e. from their merge base (the report lands in the
 `mara-report` artifact next to the full review; schedule and dispatch runs have no base commit and
@@ -620,7 +622,7 @@ values to paste into the lock when bumping the commit.
 
 In a review the reviewed repository is untrusted, so `runner.py` never lets a tool load the target's
 own suppressions: semgrep runs with `--x-ignore-semgrepignore-files` (its `# nosemgrep` results stay in
-the SARIF, marked `inSource`, and are kept), osv-scanner with `--config` pointing at an empty file
+the SARIF, marked `inSource`, and are kept), osv-scanner with `--no-ignore` and `--config` pointing at an empty file
 (no `osv-scanner.toml` overrides), zizmor with `--no-config --no-ignores --collect=all` (no
 `zizmor.yml`, no inline `# zizmor: ignore[...]`, no `.gitignore` hiding workflows), trivy with an empty
 `--ignorefile` and `--config` (no `.trivyignore`, no `trivy.yaml`), and gitleaks with an explicit
@@ -630,8 +632,8 @@ the real binaries); this repository's own CI scans (`scripts/*_ci.py`) keep thei
 
 The Python side is pinned the same way since 2026-09-17: `tools/dev-requirements.txt` is the
 complete closure of `pyproject.toml`'s dependencies plus the `dev` extra, every wheel with its
-SHA-256, and `tools/model-eval-requirements.txt` is the closure of `garak==0.17.1` (197
-distributions, two of them sdists because no wheel exists). Both are written by
+SHA-256, and `tools/model-eval-requirements.txt` is the closure of `garak==0.17.1`
+(two entries are sdists because no wheel exists). Both are written by
 `scripts/relock_requirements.py` from a `pip install --dry-run --report` resolution on CPython 3.11 /
 Linux x86_64 and installed with `--require-hashes`. `tools/dev-requirements-py312.txt` is the same
 closure for CPython 3.12, resolved with `--same-versions-as tools/dev-requirements.txt` so only the
@@ -642,7 +644,7 @@ code with `pip install --no-deps --no-build-isolation -e .` after installing the
 `tools/build-requirements.txt` closure. The runtime CI path does not let build isolation resolve
 unpinned backends. `tools/dev-requirements-py313.txt` is the same closure for CPython 3.13, resolved the same
 way; the `tests (CPython 3.13)` job installs it and runs the test suite only, and is not a required check.
-`tools/cyberseceval-requirements.txt` is the closure of CyberSecEval's requirements (109 wheels), installed in a virtual
+`tools/cyberseceval-requirements.txt` is the closure of CyberSecEval's requirements (wheels only), installed in a virtual
 environment of its own. The separate model-evaluation closure contains two source distributions;
 the runbook also uses the hashed build closure with `--no-build-isolation`. Both sdists were
 successfully built this way; a full live evaluation still requires the deployment environment.
@@ -664,16 +666,14 @@ differs from the lock:
 - `scripts/osv_ci.py --target fixtures/vuln-sample --expect-package requests` must see the
   fixture's `requests==2.19.0` flagged, so a silent scanner or database regression is caught.
 - The bootstrap, dev, typecheck and build closures use `tools/osv-scanner.toml` with no advisory
-  exclusions. The model-evaluation closure is scanned separately with `tools/osv-model-eval.toml`
-  (its dated exceptions cover garak's datasets/fsspec pins); the CyberSecEval closure with
-  `tools/osv-cyberseceval.toml` (dated exceptions for the mcp and opentelemetry-api pins that semgrep 1.179.0 carries, and for
-  setuptools 81.0.0, the last release with `pkg_resources`); the semgrep tool closure is scanned with
-  `tools/osv-semgrep.toml`, whose dated exceptions, if any, that file lists and explains. These scans
+  exclusions. The model-evaluation closure is scanned separately with `tools/osv-model-eval.toml`, the CyberSecEval
+  closure with `tools/osv-cyberseceval.toml`, and the semgrep tool closure with `tools/osv-semgrep.toml`; each file
+  lists and explains its own dated exceptions, if any (`tools/trivyignore.yaml` mirrors them for trivy). These scans
   also run weekly and on manual workflow dispatch.
 
 New advisories arrive between those runs and turn every pull request's L0 red, so
-`.github/workflows/osv-watch.yml` runs the same four closure scans (`scripts/osv_watch.py`) every
-day at 04:00 UTC and on manual dispatch, with `contents: read` and `issues: write` only. It keeps one
+`.github/workflows/osv-watch.yml` runs the closure scans of `scripts/check_local.py`'s `OSV_SCANS`
+(`scripts/osv_watch.py`) every day at 04:00 UTC and on manual dispatch, with `contents: read` and `issues: write` only. It keeps one
 tracking issue labelled `l0-advisory`: un-ignored advisories open it, a changed list comments on it, a
 clean run closes it; the issue lists each advisory with its closure and lockfile, the run, whether the
 scan found advisories or did not complete, and the `scripts/advisory_facts.py` command that gathers
@@ -681,14 +681,15 @@ what a relock or a dated exception needs. A run that finds advisories is red as 
 
 semgrep runs with `--metrics=off --disable-version-check` and explicit local rule directories (never `--config auto`),
 so nothing is sent to semgrep.dev; osv-scanner runs `scan source --no-resolve`, so only package names and versions go to
-api.osv.dev and nothing to deps.dev. All SARIF files land in the `l0-sarif` artifact, and the eight scans of the
-repository itself (six tools; osv-scanner twice more: the model-evaluation and semgrep tool closures) are also uploaded
-to GitHub Code Scanning (see below). `mara review` uses the same pinned rulesets by default (`MARA_SEMGREP_CONFIG`
+api.osv.dev and nothing to deps.dev. All SARIF files (listed in `.github/workflows/mara-review.yml`'s `l0-sarif`
+upload) land in the `l0-sarif` artifact, and the scans of this repository (listed in that workflow's "Prepare Code
+Scanning data with a read-only token" step) are also uploaded to GitHub Code Scanning (see below). `mara review` uses the same pinned rulesets by default (`MARA_SEMGREP_CONFIG`
 overrides them, but such a run is labelled `UNPINNED rules` in the tool note, the pipeline log and the report's
 `tool_health`, with a warning, and a registry config such as `p/default` or `auto` is named as fetched from
 semgrep.dev). Every tool subprocess gets an allowlisted environment (`runner.TOOL_ENV_ALLOWLIST`: search path, home,
 temp, locale, proxies, CA bundles, Windows system variables), never the review's provider keys, AWS credentials or
-tokens; zizmor alone also gets `GH_TOKEN`/`GITHUB_TOKEN`, and only for its online audits. On an in-country site (`site:
+tokens; zizmor alone also gets `GH_TOKEN`/`GITHUB_TOKEN`, and only for its online audits (offline unless
+`MARA_ZIZMOR_ONLINE=1` and a token are set). On an in-country site (`site:
 prc`, policy P9) neither osv-scanner nor zizmor reaches the network: zizmor runs offline whatever `MARA_ZIZMOR_ONLINE`
 says, and osv-scanner runs `--offline --offline-vulnerabilities` against the offline OSV database `scripts/osv_db.py`
 fetches and carries (`mara.tools.osv_db`), checking the packages the target lists and resolving no transitive
@@ -719,19 +720,20 @@ for the database; `docs/tools-provenance.md` section 3c records what is and is n
 ## Code Scanning and Scorecard
 
 GitHub Code Scanning is free for public repositories and needs GitHub Advanced Security for private
-ones. The repository was public from 2026-09-14 and has been private since 2026-09-21, so the upload
-is now conditional: the read-only L0 job of `mara-review.yml` always runs `scripts/code_scanning_prep.py`
+ones. The repository was public from 2026-09-14, private from 2026-09-21 to 2026-10-12, and is public now, so the upload
+is conditional: the read-only L0 job of `mara-review.yml` always runs `scripts/code_scanning_prep.py`
 and publishes the `code-scanning` artifact (accepted suppressions and locationless results are
 filtered, paths are repository-relative, and each tool has a category), and the separate
 `code-scanning` job downloads that prepared artifact and uploads it with
 `github/codeql-action/upload-sarif` only while `github.event.repository.private` is false. It is the
-only job with `security-events: write`, it runs no repository code, and it is also skipped for pull
-requests from forks or Dependabot (read-only token). While the repository is private the job shows as
-skipped and the twelve SARIF files are still available in the `l0-sarif` artifact of every run. The
+only job of `mara-review.yml` with `security-events: write` (`scorecard.yml` also has it for Scorecard), it runs no
+repository code, and it is also skipped for pull requests from forks or Dependabot (read-only token). While the
+repository is private, the job shows as skipped and the SARIF files (listed in `.github/workflows/mara-review.yml`'s
+`l0-sarif` upload) are still available in the `l0-sarif` artifact of every run. The
 whole Scorecard job is gated the same way: the read-only token cannot run scorecard's GraphQL queries
 on a private repository (the runs of 2026-09-21 and 2026-09-22 failed with "Resource not accessible by
-integration"), so the job is skipped until the repository is public again. In its place the
-`scorecard-local` job of the same workflow runs the same locked CLI with `scorecard_ci.py --local .`:
+integration"), so while private that job is skipped and the `scorecard-local` job of the same workflow runs in its
+place with the same locked CLI (`scorecard_ci.py --local .`):
 the committed tree (exported with `git archive`, so the tools installed into the workspace are not
 scanned) is analysed offline without a token, and the six enforced checks, which are all file-based,
 still fail the run below their minimums; the API-only checks (Branch-Protection, Code-Review,
@@ -801,8 +803,8 @@ A hand-off that fails (an HTTP error or no response at all) is recorded in the l
 other payloads, and makes `mara review` exit 3 after the reports are written, whatever the gate says.
 The send ledger (`ops/psirt/ledger.json`) deduplicates internal hand-offs. After confirmation, use
 `scripts/psirt_ops.py confirm-event --key … --event event.json --reference …` to update the event
-and deadlines without resetting delivery history; `record` records the PSIRT's legal-stage references.
-`scripts/psirt_ops.py status` distinguishes unknown legal anchors from recorded overdue stages. `scripts/psirt_ops.py
+and deadlines without resetting delivery history; `record` records the PSIRT's legal-stage references, and `close`
+records a closing reason. `scripts/psirt_ops.py status` distinguishes unknown legal anchors from recorded overdue stages. `scripts/psirt_ops.py
 handshake` proves the endpoint accepts the payload with the real token and records it; governance
 G-12 requires a fresh successful handshake and no overdue stage, not just `enabled: true`. Policy
 P6 keeps the trigger narrow (tiers within A/B, severities within Critical/High, HTTPS, no inline
@@ -827,10 +829,9 @@ See `docs/ml-bom.md`.
 
 ## Model red-team evaluation and live calibration (governance items G-8, G-9)
 
-`scripts/model_eval.py` turns the config into the exact garak (`openai.OpenAICompatible` or
+`scripts/model_eval.py` turns the config into the exact garak (`openai.OpenAICompatible`, `bedrock` or
 `anthropic` generator, probes from `model_eval.garak_probes`) and CyberSecEval 4
-(`prompt-injection`, `mitre-frr`) commands for every non-mock family on the direct Anthropic API or an
-OpenAI-compatible endpoint, runs them on a host that
+(`prompt-injection`, `mitre-frr`) commands for every non-mock family (`mara.model_eval.SUPPORTED_PROVIDERS`), runs them on a host that
 reaches the endpoints (keys only from the environment), parses the tools' native outputs, applies
 the thresholds in `model_eval.thresholds` and writes `docs/garak-<date>.md`,
 `docs/cyberseceval-<date>.md` and `calib/model-eval-<date>.json`. Calibration multiplies a
@@ -907,7 +908,8 @@ Such findings leave the queue and no longer make the review incomplete; the jury
 `needs_human` for calibration, and tool results are untouched (`docs/adr/0003-human-resolution.md`). A
 decision that is not usable settles nothing; the finding stays queued with `decision_not_usable:<reason>`. When
 `calib/decisions/backlog.json` shows more open tickets than `human_queue.backlog_limit`, the pipeline
-raises the alpha threshold and — with `human_queue.tighten_exclude_tier_c`, the default — stops queuing
+raises the alpha threshold by `human_queue.tighten_alpha_step` (0 in `config/mara.yaml`, where no step changes an
+outcome on a three-family panel; see `docs/human-queue.md`) and — with `human_queue.tighten_exclude_tier_c`, the default — stops queuing
 tier C at `human_queue.queue_tier_c_min_severity`. Nobody then looks at those findings, and one the jury
 accepts does not block the gate, as no tier C finding does (policy S3), unless a human confirmed it as a true
 positive at a blocking severity. The `human-queue` CI job runs
@@ -1007,7 +1009,7 @@ python scripts/count_words.py            # 字數統計（正體中文計字，�
 ## Layout
 
 ```
-config/            mara.yaml (live topology), mara.mock.yaml (offline), examples/ (standby, PRC site, policy cases)
+config/            mara.yaml (live topology), mara.test.yaml (live test panel), mara.mock.yaml (offline), examples/ (standby, PRC site, policy cases)
 src/mara/          the prototype (layers: see table above; web/ the local workbench, progress.py the stage record)
 fixtures/          vuln-sample app, mock-responses, pre-recorded SARIF, synthetic model-eval outputs
 calib/             labelled calibration samples, human decisions (calib/decisions/)
@@ -1030,8 +1032,9 @@ the production panel (Claude on Bedrock, Gemini, self-hosted GLM): the first liv
 calibration ran on 2026-10-07 and 2026-10-08 (`docs/calibration-2026-10-08.md`, G-9). The vote weights in
 `config/mara.yaml` are still 1.0: that calibration suggested weights from 51 labels, too few to adopt, and
 a decision to adopt them waits for a second live period and human adjudications (`docs/assessment-2026-10-12.md`,
-question 59). Since exchange version 2 the refusal, invalid and truncation counts are not comparable with
-that first period, so the next live calibration sets a new baseline. Since v0.9.0 reviews can also be started and
+question 59). Since exchange version 2 (currently `mara.exchange.EXCHANGE_VERSION`, 6) the refusal, invalid and
+truncation counts are not comparable with that first period (recorded under version 1), so the next live calibration
+sets a new baseline. Since v0.9.0 reviews can also be started and
 read from the local workbench (`mara serve`); its end-to-end tests and browser walkthrough use the mock providers.
 A live review started from the page runs the same `mara review` command, but none has yet been run against the
 production panel.
