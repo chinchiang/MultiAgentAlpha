@@ -5,6 +5,7 @@ of _subject, which calls it with a message alone."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -268,3 +269,13 @@ def test_the_subject_takes_the_new_version_where_it_opens_or_closes_it_and_nowhe
             ("v0.13.260: another version", "v0.13.260: another version"),
             ("see v0.13.26: in the middle", "see v0.13.26: in the middle")):
         assert _subject(message, "0.13.26", "0.13.27") == renamed, message
+
+
+def test_renumber_finishes_rebase_even_when_git_editor_is_set(tmp_path):
+    """GIT_EDITOR in the environment overrides git's -c core.editor=true; renumber clears it for rebase --continue."""
+    repo = _repo(tmp_path)
+    _collide_on_the_changelog(repo, {"src/mara/feature.py": "LIMIT = 4\n"}, "v0.13.26: CHANGELOG row and demo page")
+    env = {**os.environ, "GIT_EDITOR": "false"}
+    res = subprocess.run([sys.executable, str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert not _rebasing(repo) and _rows(repo)[0] == "v0.13.27 分支的修正。報告正文未變"

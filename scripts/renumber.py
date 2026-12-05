@@ -130,7 +130,9 @@ def renumber(target: str | None) -> None:
     _git("add", CHANGELOG, VERSION_FILE, DEMO)
 
     message = _git("log", "-1", "--format=%B", "REBASE_HEAD").stdout
-    _git("-c", "core.editor=true", "rebase", "--continue")
+    env = {k: v for k, v in os.environ.items() if k != "GIT_EDITOR"}
+    subprocess.run(["git", "-c", "core.editor=true", "rebase", "--continue"],
+                   capture_output=True, encoding="utf-8", check=True, env=env)
     renamed = _subject(message, old, target)
     if renamed != message:
         subprocess.run(["git", "commit", "-q", "--amend", "-F", "-"], input=renamed, encoding="utf-8", check=True)
