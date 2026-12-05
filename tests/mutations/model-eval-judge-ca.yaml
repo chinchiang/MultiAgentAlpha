@@ -12,6 +12,7 @@ mutations:
 - name: the bundle is made only when the target has a chain of its own
   file: src/mara/model_eval.py
   caught_by: 'tests/test_model_eval.py::test_a_line_pasted_from_plan_run_or_a_report_into_a_shell_runs_what_run_executes[plan]'
+  error: ValueError
   old: |2
         if not target.ca_bundle and not judge_ca_bundle:
             return None
@@ -31,6 +32,7 @@ mutations:
 - name: a chain written with a tilde is looked for as a relative path
   file: src/mara/model_eval.py
   caught_by: tests/test_model_eval.py::test_a_tilde_path_is_the_users_home_and_names_the_same_file_as_its_absolute_spelling
+  error: FileNotFoundError
   old: '        if named and (path := resolve_user_path(named)) not in paths:'
   new: '        if named and (path := Path(named)) not in paths:'
 - name: the CA file of a family with a chain of its own is written without the judge's chain
