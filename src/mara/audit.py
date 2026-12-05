@@ -53,7 +53,6 @@ class RoleCounters:
     canary: CanaryCounters | None = None
     retries: str | None = None
     local: Mapping[str, tuple[str, bool]] = field(default_factory=dict)
-    tokens: bool = False  # the ballot roles do not count their tokens
 
     def names(self) -> tuple[str, ...]:
         """Every persisted name of this role, whether or not it makes the review incomplete."""
@@ -83,13 +82,13 @@ ROLES: Mapping[Role, RoleCounters] = {
                              unparseable="reviewer_unparseable_replies", invalid="invalid_findings_dropped",
                              window_truncations="reviewer_window_truncations",
                              canary=CanaryCounters("canary_echoes", "canary_reports"),
-                             local={"unverified_quotes": ("findings_with_unverified_quotes", False)}, tokens=True),
+                             local={"unverified_quotes": ("findings_with_unverified_quotes", False)}),
     "context": RoleCounters(role_type="extraction", calls="context_calls", refusals="context_refusals",
                             truncations="context_truncations", errors="context_errors",
                             unparseable="context_unparseable_replies", invalid="context_invalid_items",
                             window_truncations="context_window_truncations",
                             canary=CanaryCounters("context_canary_echoes", "context_canary_reports"),
-                            local={"unverified": ("context_unverified_items", True)}, tokens=True),
+                            local={"unverified": ("context_unverified_items", True)}),
     "skeptic": _ballot("skeptic", canary=True, local={"unverified_controls": ("skeptic_unverified_controls", False),
                                                       "refuted": ("skeptic_refuted", False)}),
     "redteam": _ballot("redteam", canary=True, local={"exploit_code_stripped": ("redteam_exploit_code_stripped", True)}),
@@ -292,16 +291,18 @@ class Audit(defaultdict[str, Any]):
             self.add(c.canary.reports, fam, rec.canary_reports)
         for local, (name, _) in c.local.items():
             self.add(name, fam, rec.counts.get(local, 0))
-        if c.tokens:
-            self[Count.INPUT_TOKENS] += rec.input_tokens
-            self[Count.OUTPUT_TOKENS] += rec.output_tokens
+        self[Count.INPUT_TOKENS] += rec.input_tokens
+        self[Count.OUTPUT_TOKENS] += rec.output_tokens
 
     def retried(self, rec: ReplyRecord) -> None:
-        """Count a reply discarded for one more call (worth_retrying): only the answer used counts otherwise."""
+        """Count a reply discarded for one more call (worth_retrying): its tokens still count, and only the answer used
+        counts otherwise."""
         retries = ROLES[rec.role].retries
         if retries is None:
             raise ValueError(f"{rec.role} is never asked again")
         self.add(retries, rec.family)
+        self[Count.INPUT_TOKENS] += rec.input_tokens
+        self[Count.OUTPUT_TOKENS] += rec.output_tokens
 
     def incomplete_reasons(self) -> list[str]:
         """The counters of INCOMPLETE_COUNTERS that are non-zero, in that order. Every one of them is then present

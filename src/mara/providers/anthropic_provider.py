@@ -77,9 +77,13 @@ class AnthropicProvider(Provider):
             raise RuntimeError(f"provider_http_error:{e.status_code}") from None
         except anthropic.APIConnectionError:
             raise RuntimeError("provider_connection_failed") from None
-        tokens: dict[str, Any] = {"input_tokens": msg.usage.input_tokens, "output_tokens": msg.usage.output_tokens,
-                  # Top-level `model` names the model that produced the message (a vendor-side fallback changes it).
-                  "served_model": getattr(msg, "model", "") or ""}
+        input_tokens = ((getattr(msg.usage, "input_tokens", 0) or 0)
+                        + (getattr(msg.usage, "cache_creation_input_tokens", 0) or 0)
+                        + (getattr(msg.usage, "cache_read_input_tokens", 0) or 0))
+        output_tokens = getattr(msg.usage, "output_tokens", 0) or 0
+        tokens: dict[str, Any] = {"input_tokens": input_tokens, "output_tokens": output_tokens,
+                                  # Top-level `model` names the model that produced the message (a vendor-side fallback changes it).
+                                  "served_model": getattr(msg, "model", "") or ""}
         if msg.stop_reason == "refusal":
             return RawReply(STOP_REFUSAL, **tokens)
         return self._answer(msg, schema, tokens)

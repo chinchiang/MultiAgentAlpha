@@ -105,3 +105,78 @@ def test_a_finding_built_around_the_validation_is_merged_by_its_normalised_weakn
     spelled = _f("F-2", "app.py", 10, fam=ModelFamily.DEEPSEEK).model_copy(update={"cwe": " cwe-89 "})
     kept = reviewer_round.dedupe([_f("F-1", "app.py", 10), spelled])
     assert [k.id for k in kept] == ["F-1"] and kept[0].finder_families == [ModelFamily.ANTHROPIC, ModelFamily.DEEPSEEK]
+
+
+def test_reviewer_families_run_concurrently_and_record_in_deterministic_order(tmp_path):
+    """Distinct reviewer families execute in parallel while audit, log and finding order stay deterministic."""
+    import threading
+
+    cfg = load_config(ROOT / "config" / "mara.mock.yaml", Workspace(ROOT))
+    cfg = cfg.model_copy(update={"dimensions": ["vulnerabilities"]})
+    barrier = threading.Barrier(len(cfg.roles.reviewers), timeout=1.0)
+    met = {"ok": True}
+
+    class BarrierProvider(Provider):
+        def complete(self, **kwargs):
+            try:
+                barrier.wait()
+            except threading.BrokenBarrierError:
+                met["ok"] = False
+            return RawReply(STOP_END, answer_text=json.dumps({"findings": []}))
+
+    providers = {n: BarrierProvider(cfg.model_by_name(n)) for n in cfg.roles.reviewers}
+    logs: list[str] = []
+    reviewer_round.run(RepoContext(root=tmp_path, content=CONTENT), None, cfg=cfg, providers=providers, audit=Audit(),
+                       say=logs.append, progress=Progress(), egress_blocked=False)
+    assert met["ok"], "reviewers did not run concurrently across families"
+    assert [line.split(" × ")[1].split(":")[0] for line in logs] == [cfg.model_by_name(n).family.value for n in cfg.roles.reviewers]
+
+
+def test_ballot_judge_families_run_concurrently_and_preserve_order(tmp_path):
+    """Distinct judge families execute concurrently while votes and logs stay in config judge order."""
+    import threading
+
+    from mara import ballot_round
+
+    cfg = load_config(ROOT / "config" / "mara.mock.yaml", Workspace(ROOT))
+    f = Finding(id="F-0001", dimension="vulnerabilities", cwe="CWE-94", title="exec",
+                provenance=[Provenance(file="a.py", line=9, quote="exec(user_input)", verified=True)],
+                reachability="reachable", reachability_argument="a", exploit_sketch="b", cvss4_vector=VECTOR,
+                model_confidence=0.9, source_model="mock-claude",
+                source_family=ModelFamily.ANTHROPIC, finder_families=[ModelFamily.ANTHROPIC])
+    # two judge families are independent of anthropic (deepseek, nemotron)
+    barrier = threading.Barrier(2, timeout=1.0)
+    met = {"ok": True}
+
+    class BarrierBallot(Provider):
+        def __init__(self, spec):
+            super().__init__(spec)
+            self._judge_calls = 0
+
+        def complete(self, *, role: str, **kwargs):
+            if role == "judge":
+                self._judge_calls += 1
+                if self._judge_calls == 1:
+                    try:
+                        barrier.wait()
+                    except threading.BrokenBarrierError:
+                        met["ok"] = False
+                return RawReply(STOP_END, answer_text=json.dumps({"items": [
+                    {"finding_id": "F-0001", "verdict": "true_positive", "severity_band": "High", "reason": "ok"}
+                ]}))
+            if role == "skeptic":
+                return RawReply(STOP_END, answer_text=json.dumps({"verdicts": [
+                    {"finding_id": "F-0001", "verdict": "confirmed", "reason": "no control"}
+                ]}))
+            return RawReply(STOP_END, answer_text=json.dumps({"notes": [
+                {"finding_id": "F-0001", "exploitable": "yes", "preconditions": "none", "impact": "rce"}
+            ]}))
+
+    providers = {m.name: BarrierBallot(m) for m in cfg.models}
+    logs: list[str] = []
+    ballots = ballot_round.run(RepoContext(root=tmp_path, content=CONTENT), [f], cfg=cfg, providers=providers,
+                               audit=Audit(), say=logs.append, progress=Progress())
+    assert met["ok"], "judge families did not run concurrently"
+    judge_logs = [line for line in logs if line.startswith("L4: judge ")]
+    assert len(judge_logs) == 2 and "deepseek" in judge_logs[0] and "nemotron" in judge_logs[1]
+    assert len(ballots.votes) == 4

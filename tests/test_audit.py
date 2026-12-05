@@ -80,12 +80,15 @@ def test_a_count_is_read_by_a_name_the_table_declares():
     with pytest.raises(ValueError, match="declares no count"):
         rec.count("unverified_control")
 
-def test_only_the_extraction_roles_count_their_tokens():
+def test_every_role_and_retried_reply_counts_its_tokens():
     a = Audit()
     a.record(extraction("reviewer", "glm", input_tokens=5, output_tokens=2))
     a.record(extraction("context", "glm", exchange.TRUNCATION, input_tokens=3, output_tokens=1))
+    a.record(ballot("skeptic", "glm", 1, input_tokens=4, output_tokens=3))
+    a.record(ballot("redteam", "glm", 1, input_tokens=6, output_tokens=2))
     a.record(ballot("judge", "glm", 1, input_tokens=7, output_tokens=7))
-    assert (a["input_tokens"], a["output_tokens"]) == (8, 3), "a ballot role's tokens are not counted"
+    a.retried(ballot("judge", "glm", 1, exchange.TRUNCATION, input_tokens=11, output_tokens=9))
+    assert (a["input_tokens"], a["output_tokens"]) == (36, 24)
 
 def test_the_incomplete_counters_are_the_old_ones_in_their_old_order_and_the_context_canary_echoes():
     assert set(INCOMPLETE_COUNTERS) == set(_V4_INCOMPLETE_COUNTERS) | {"context_canary_echoes"}

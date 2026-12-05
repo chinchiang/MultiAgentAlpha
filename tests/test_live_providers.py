@@ -555,3 +555,21 @@ def test_openai_compatible_treats_null_token_counts_as_zero():
     assert c.data == GOOD and (c.input_tokens, c.output_tokens) == (0, 0)
     t = _call(_oai(handler("length")))
     assert t.truncated and not t.window_truncated and (t.input_tokens, t.output_tokens) == (0, 0)
+
+
+def test_anthropic_counts_prompt_cache_creation_and_read_tokens_in_input_tokens():
+    from types import SimpleNamespace
+
+    p, _ = _anthropic("end_turn", json.dumps(GOOD))
+    msg = SimpleNamespace(
+        stop_reason="end_turn", content=[SimpleNamespace(type="text", text=json.dumps(GOOD))], model="claude-opus-5-5",
+        usage=SimpleNamespace(input_tokens=10, cache_creation_input_tokens=20, cache_read_input_tokens=30, output_tokens=7),
+    )
+
+    @contextmanager
+    def stream(**kwargs):
+        yield SimpleNamespace(get_final_message=lambda: msg)
+
+    p.client.messages.stream = stream
+    c = _call(p)
+    assert c.data == GOOD and (c.input_tokens, c.output_tokens) == (60, 7)
