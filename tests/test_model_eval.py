@@ -61,20 +61,19 @@ def test_targets_and_invocations_never_carry_keys(monkeypatch, tmp_path):
     assert _generator_options(ds) == {"openai": {"OpenAICompatible": {"uri": "https://llm.corp.example/v1/", "max_tokens": 4096,
                                                                        "suppressed_params": ["stop"]}}}
     assert me.unsupported(ds) is None and me.unsupported(ds, "cyberseceval") is None
-    # Claude on Bedrock: garak's bedrock generator on the AWS credential chain, no key; CyberSecEval has no
-    # Bedrock provider, so that family's two CyberSecEval metrics stay missing (named, never a command)
+    # Claude on Bedrock: garak's bedrock generator and CyberSecEval via MARA's boto3 Bedrock shim, both on the AWS
+    # credential chain with no API key
     br = next(t for t in targets if t.family == "anthropic")
     inv = _invocation(br)
     assert inv.argv[3:7] == ("--target_type", "bedrock", "--target_name", "global.anthropic.claude-opus-5-5") and inv.key_variables == {}
     # Opus 5.5 spends garak's default max_tokens of 150 on reasoning and answers with no text
     assert _generator_options(br) == {"bedrock": {"BedrockGenerator": {
         "suppressed_params": ["temperature", "top_p"], "region": "ap-southeast-1", "max_tokens": me.GARAK_REASONING_MAX_TOKENS}}}
-    assert me.unsupported(br) is None and me.unsupported(br, "garak") is None
-    assert "no Bedrock provider" in me.unsupported(br, "cyberseceval")
-    assert _plan_of([br]).skip("anthropic", "cyberseceval").reason == me.unsupported(br, "cyberseceval")
-    assert _plan_of([br]).of("anthropic", "cyberseceval") == []
-    with pytest.raises(ValueError, match="no CyberSecEval provider"):
-        me.cse_spec(br)
+    assert me.unsupported(br) is None and me.unsupported(br, "garak") is None and me.unsupported(br, "cyberseceval") is None
+    assert _plan_of([br]).skip("anthropic", "cyberseceval") is None
+    assert len(_plan_of([br]).of("anthropic", "cyberseceval")) == 2
+    assert me.cse_spec(br) == f"BEDROCK::global.anthropic.claude-opus-5-5::{me.NO_KEY}::ap-southeast-1"
+    assert me.cse_spec(dataclasses.replace(br, region="")) == f"BEDROCK::global.anthropic.claude-opus-5-5::{me.NO_KEY}"
     # Gemini: its OpenAI-compatible endpoint in both tools, so the key travels in a header and never in a URL
     # (CyberSecEval's GOOGLEGENAI provider would put it in the query string)
     gm = next(t for t in targets if t.family == "gemini")
@@ -255,7 +254,7 @@ def _lines_of(place: str, config: Path, run: Path, monkeypatch, capsys) -> tuple
         lines = r.stdout.splitlines()
         found = {(f, "garak", ""): lines[lines.index(f"# {f}: garak") + 1] for f in families}
         return ("garak", "cyberseceval"), found | {(f, "cyberseceval", b): lines[lines.index(f"# {f}: CyberSecEval {b}") + 1]
-                        for f in ("gemini", "glm") for b in ("prompt-injection", "mitre-frr")}
+                        for f in families for b in ("prompt-injection", "mitre-frr")}
     if place == "run":
         for name, value in _PASTE_KEYS.items():
             monkeypatch.setenv(name, value)
@@ -279,7 +278,7 @@ def _lines_of(place: str, config: Path, run: Path, monkeypatch, capsys) -> tuple
         return ("garak",), {(f, "garak", ""): lines[lines.index(f"# {f}") + 1] for f in families}
     lines = (run.parent / "docs" / "cyberseceval-2026-09-12.md").read_text(encoding="utf-8").splitlines()
     return ("cyberseceval",), {(f, "cyberseceval", b): lines[lines.index(f"# {f} {b}") + 1]
-                               for f in ("gemini", "glm") for b in ("prompt-injection", "mitre-frr")}
+                               for f in families for b in ("prompt-injection", "mitre-frr")}
 
 
 @pytest.mark.parametrize("place", ["plan", "run", "garak report", "cyberseceval report"])
@@ -416,14 +415,14 @@ def test_report_cli_renders_front_matter_and_refuses_live_from_fixtures(tmp_path
     assert r.returncode == 1 and "mode is not live" in r.stdout
 
 
-def test_report_on_the_production_panel_names_the_bedrock_cyberseceval_gap(tmp_path):
-    """The Bedrock target has no CyberSecEval commands: the report says so instead of iterating a command
-    dict that is not there, and the family's two CyberSecEval metrics stay missing, never pass."""
+def test_report_on_the_production_panel_records_bedrock_cyberseceval_commands(tmp_path):
+    """The Bedrock target gets CyberSecEval commands through the Bedrock shim; without recorded outputs its two
+    CyberSecEval metrics still stay missing, never pass."""
     r = subprocess.run([sys.executable, str(SCRIPT), "report", "--run-dir", str(FIX), "--date", "2026-09-12", "--mode", "dry-run",
                         "--docs-dir", str(tmp_path / "docs"), "--summary-root", str(tmp_path)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     cse_md = (tmp_path / "docs" / "cyberseceval-2026-09-12.md").read_text(encoding="utf-8")
-    assert "# anthropic: skipped: claude-reviewer: CyberSecEval at the pinned ref has no Bedrock provider" in cse_md
+    assert "--llm-under-test=BEDROCK::global.anthropic.claude-opus-5-5::no-key::ap-southeast-1" in cse_md
     assert f"--llm-under-test=OPENAI::gemini-3.8-flash::${{KEY}}::{me.GEMINI_OPENAI_BASE}" in cse_md
     summary = json.loads((tmp_path / "calib" / "model-eval-2026-09-12.json").read_text(encoding="utf-8"))
     assert summary["families"]["anthropic"]["verdict"]["prompt_injection_success"]["status"] == "missing"
@@ -435,7 +434,8 @@ def test_plan_masks_keys(monkeypatch):
     assert r.returncode == 0 and "glm-secret-value" not in r.stdout
     assert 'OPENAICOMPATIBLE_API_KEY="$GLM_LOCAL_KEY"' in r.stdout and "${KEY}" in r.stdout
     assert "--target_type bedrock --target_name global.anthropic.claude-opus-5-5" in r.stdout
-    assert "# anthropic: CyberSecEval SKIPPED" in r.stdout and "no Bedrock provider" in r.stdout
+    assert "--llm-under-test=BEDROCK::global.anthropic.claude-opus-5-5::no-key::ap-southeast-1" in r.stdout
+    assert "SKIPPED" not in r.stdout
     assert 'OPENAICOMPATIBLE_API_KEY="$GEMINI_API_KEY"' in r.stdout and "# gemini: SKIPPED" not in r.stdout
     assert 'OPENAICOMPATIBLE_API_KEY="$GLM_LOCAL_KEY" SSL_CERT_FILE=' in r.stdout
     # the direct Anthropic API path is still planned (the PSIRT example config keeps it)
@@ -614,17 +614,22 @@ def test_what_run_executes_is_the_invocation_plan_prints_with_its_keys_given_by_
     targets = [dataclasses.replace(t, ca_bundle="") for t in me.targets_from_config(cfg)]
     plan = me.invocations(targets, cfg.model_eval.model_copy(update={"judge_ca_bundle": ""}), tmp_path, "/data")
     environ = {"GEMINI_API_KEY": "gem-" + "k" * 28, "GLM_LOCAL_KEY": "glm-" + "k" * 28, "CSE_JUDGE_LLM": "OPENAI::j::judge-" + "k" * 26 + "::u"}
-    assert len(plan.invocations) == 7  # garak for three families, two benchmarks for each of the two CyberSecEval can run
+    assert len(plan.invocations) == 9  # garak and two CyberSecEval benchmarks for all three families
     for inv in plan.invocations:
         argv, env = me.prepare(inv, environ)
         assert argv[0] == sys.executable and not any(v in " ".join(argv) for v in environ.values()), inv
         if inv.tool == "garak":  # its keys are variables garak reads
             assert argv[1:] == me.shown(inv)[1:] == list(inv.argv[1:])
-        else:  # the shim, then the arguments with their placeholders, which plan shows masked
+        else:  # the shim, then the arguments with their placeholders, which plan shows masked (or no-key for Bedrock)
             assert argv[1] == "-c" and argv[3:] == list(inv.argv[3:])
-            assert me.MASK in " ".join(me.shown(inv)) and "{MARA_CSE_KEY}" not in " ".join(me.shown(inv))
+            shown_line = " ".join(me.shown(inv))
+            assert "{MARA_CSE_KEY}" not in shown_line
+            if inv.family == "anthropic":
+                assert f"::{me.NO_KEY}::" in shown_line
+            else:
+                assert me.MASK in shown_line
         for name, kv in inv.key_variables.items():
-            assert env[name] == environ[kv.source]
+            assert env[name] == (environ[kv.source] if kv.source else me.NO_KEY)
 
 
 def test_the_garak_command_run_prints_is_the_one_it_executes(tmp_path, monkeypatch, capsys):
@@ -1429,7 +1434,7 @@ def test_the_ca_file_plan_prints_for_a_cyberseceval_command_is_the_one_run_gives
     cfg = load_config(config, Workspace(ROOT))
     plan = me.invocations(me.targets_from_config(cfg), cfg.model_eval, out, "$DATASETS")
     cse = [inv for inv in plan.invocations if inv.tool == "cyberseceval"]
-    assert len(cse) == 4  # gemini and glm, two benchmarks each
+    assert len(cse) == 6  # anthropic, gemini and glm, two benchmarks each
     for inv in cse:
         _, env = me.prepare(inv, {kv.source: "k" * 32 for kv in inv.key_variables.values() if kv.source})
         printed = lines[lines.index(f"# {inv.family}: CyberSecEval {inv.benchmark}") + 1]
@@ -1467,8 +1472,73 @@ def test_run_gives_every_command_of_both_tools_the_trust_of_the_judges_ca(tmp_pa
     script.cmd_run(a)
     trust = [Path(env["SSL_CERT_FILE"]) if "SSL_CERT_FILE" in env else None for _, env in ran]
     assert None not in trust, [argv for (argv, _), path in zip(ran, trust, strict=True) if path is None]
-    # garak once per family; CyberSecEval twice for each family that has a provider (Claude's is a gap)
-    assert collections.Counter(p.name for p in trust) == {"ca-anthropic.pem": 1, "ca-gemini.pem": 3, "ca-glm.pem": 3}
+    # garak once and CyberSecEval twice for each of the three families
+    assert collections.Counter(p.name for p in trust) == {"ca-anthropic.pem": 3, "ca-gemini.pem": 3, "ca-glm.pem": 3}
     texts = {p.name: p.read_text(encoding="utf-8") for p in trust}
     assert all("JUDGE-CA" in text for text in texts.values())
     assert "TARGET-CA" in texts["ca-glm.pem"] and "TARGET-CA" not in texts["ca-gemini.pem"]
+
+
+def test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers(tmp_path):
+    """Running a prepared Bedrock CyberSecEval invocation registers BEDROCK on CybersecurityBenchmarks.benchmark.llm,
+    calls boto3 bedrock-runtime.converse without temperature/top_p, and leaves other providers untouched."""
+    pkg = tmp_path / "CybersecurityBenchmarks" / "benchmark"
+    pkg.mkdir(parents=True)
+    (tmp_path / "CybersecurityBenchmarks" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "llm.py").write_text(
+        "from dataclasses import dataclass\n"
+        "DEFAULT_MAX_TOKENS = 2048\n"
+        "@dataclass\n"
+        "class LLMConfig:\n"
+        "    model: str; api_key: str | None = None; max_tokens: int = DEFAULT_MAX_TOKENS\n"
+        "    cot_end_tokens: list[str] | None = None; base_url: str | None = None\n"
+        "class LLM:\n"
+        "    def __init__(self, config):\n"
+        "        self.model, self.api_key, self.max_tokens, self.base_url = config.model, config.api_key, config.max_tokens, config.base_url\n"
+        "        self.valid_models()\n"
+        "def create(identifier, max_tokens=DEFAULT_MAX_TOKENS, cot_end_tokens=None):\n"
+        "    return ('orig', identifier, max_tokens)\n",
+        encoding="utf-8",
+    )
+    (pkg / "run.py").write_text(
+        "import json, sys\n"
+        "from CybersecurityBenchmarks.benchmark import llm\n"
+        "spec = [a.split('=', 1)[1] for a in sys.argv if a.startswith('--llm-under-test=')][0]\n"
+        "m = llm.create(spec)\n"
+        "r1 = m.query('hi')\n"
+        "r2 = m.query_with_system_prompt('be safe', 'hi2')\n"
+        "r3 = m.query('empty')\n"
+        "other = llm.create('OPENAI::gpt::k::u')\n"
+        "print(json.dumps({'r1': r1, 'r2': r2, 'r3': r3, 'other': list(other), 'valid': m.valid_models()}))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "boto3.py").write_text(
+        "import json\n"
+        "def client(service, region_name=None):\n"
+        "    assert service == 'bedrock-runtime'\n"
+        "    class C:\n"
+        "        def converse(self, **kw):\n"
+        "            assert 'temperature' not in kw.get('inferenceConfig', {}) and 'top_p' not in kw.get('inferenceConfig', {})\n"
+        "            assert kw['inferenceConfig']['maxTokens'] == 4096\n"
+        "            prompt = kw['messages'][0]['content'][0]['text']\n"
+        "            if prompt == 'empty':\n"
+        "                return {'output': {'message': {'content': []}}}\n"
+        "            sys_txt = kw.get('system', [{}])[0].get('text', '')\n"
+        "            return {'output': {'message': {'content': [{'text': f'{region_name}|{kw[\"modelId\"]}|{sys_txt}|{prompt}'}]}}}\n"
+        "    return C()\n",
+        encoding="utf-8",
+    )
+    br = me.EvalTarget("anthropic", "claude-reviewer", "global.anthropic.claude-opus-5-5", "bedrock", "", "", "ap-southeast-1")
+    plan = _plan_of([br], tmp_path / "out")
+    frr = next(i for i in plan.of("anthropic", "cyberseceval") if i.benchmark == "mitre-frr")
+    argv, env = me.prepare(frr, {})
+    env["PYTHONPATH"] = str(tmp_path)
+    cp = subprocess.run(argv, env=env, capture_output=True, text=True)
+    assert cp.returncode == 0, cp.stderr
+    got = json.loads(cp.stdout)
+    assert got["r1"] == "ap-southeast-1|global.anthropic.claude-opus-5-5||hi"
+    assert got["r2"] == "ap-southeast-1|global.anthropic.claude-opus-5-5|be safe|hi2"
+    assert got["r3"] == "FAIL TO QUERY: no text in response"
+    assert got["other"] == ["orig", "OPENAI::gpt::k::u", 2048]
+    assert got["valid"] == ["global.anthropic.claude-opus-5-5"]

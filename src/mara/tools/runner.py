@@ -22,6 +22,7 @@ import logging
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -216,20 +217,26 @@ def has_actions_inputs(target: Path) -> bool:
 
 
 def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, workspace: Workspace,
-            in_country: bool = False) -> list[ToolRun]:
+            in_country: bool = False, _neutral: dict[str, Path] | None = None) -> list[ToolRun]:
     """Run the deterministic tools over `target`, from the tool directory of `workspace`. `in_country` (a site other
     than global, policy P9) runs osv-scanner against the workspace's offline OSV database (osv_db) and zizmor offline,
-    so that no tool sends anything of the target out of the country."""
+    so that no tool sends anything of the target out of the country. Multiple tools run concurrently and their runs
+    are returned in the order of `wanted`."""
     # tools run with cwd=target, so the report path must be absolute or it lands inside the target
     out_dir = out_dir.resolve()
     target = target.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    neutral = neutral_configs(out_dir)
+    neutral = _neutral if _neutral is not None else neutral_configs(out_dir)
+    wanted = enabled or list(TOOL_DIMENSIONS)
+    if len(wanted) > 1:
+        with ThreadPoolExecutor(max_workers=len(wanted)) as pool:
+            futures = [pool.submit(run_all, target, out_dir, [tool], workspace=workspace, in_country=in_country, _neutral=neutral)
+                       for tool in wanted]
+            return [f.result()[0] for f in futures]
     # the workspace's lock, read once: a tool runs only at the version it pins, as the CI scripts require
     lock = workspace.root / pins.LOCK
     locked, kinds = pins.locked_versions(lock), pins.locked_kinds(lock)
     runs: list[ToolRun] = []
-    wanted = enabled or list(TOOL_DIMENSIONS)
     for tool in wanted:
         exe_path = tool_path(tool, workspace=workspace)
         if exe_path is None:

@@ -35,9 +35,10 @@ labelled `live` (the scripts refuse), so the governance checks cannot be satisfi
 - Scale and cost: the configured probes send 7,210 prompts × 5 generations to each family (about
   36,000 calls; Bedrock takes one generation per call). Budget it before the quarterly run; a trial
   with `garak_probes: [test.Test]` (8 prompts) checks the wiring for a few cents.
-- G-8 gap: CyberSecEval at the pinned ref has no Bedrock provider. `plan` lists it as skipped for the
-  anthropic family, `run` exits 1, and that family's two CyberSecEval metrics stay missing, so G-8
-  stays red for it until there is a route (e.g. the same model through the Anthropic API).
+- Bedrock in CyberSecEval: CyberSecEval at the pinned ref has no built-in Bedrock provider, so `scripts/model_eval.py run`
+  registers a `BEDROCK` provider on `CybersecurityBenchmarks.benchmark.llm` through MARA's execution shim, backed by
+  `boto3.client("bedrock-runtime")` (already pinned in `tools/cyberseceval-requirements.txt`) using the Converse API and
+  the AWS default credential chain (`BEDROCK::<model>::no-key::<region>`).
 - `mara check-config config/mara.yaml` passes (P1–P9).
 - Python 3.11 on Linux x86_64, this package installed from the hash-pinned closure
   (`pip install --require-hashes --only-binary=:all: -r tools/dev-requirements.txt && pip install --require-hashes --only-binary=:all: -r tools/build-requirements.txt && pip install --no-deps --no-build-isolation -e .`).
@@ -185,8 +186,8 @@ python3 scripts/calibration_run.py --mode mock --date <date> --report /tmp/calib
   nothing about how safe a model is. What is still missing for G-8:
   - garak with the real `garak_probes` in `config/mara.yaml` (about 36,000 calls for the full `run`, which has
     not been made);
-  - CyberSecEval: it has not been run for any family, and at the pinned ref it has no Bedrock provider, so the
-    anthropic family's two CyberSecEval metrics stay missing until there is a route;
+  - CyberSecEval: it has not yet been run live for any family (Claude on Bedrock now runs through MARA's boto3 Converse
+    shim);
   - the reports themselves: there is still no `docs/garak-*.md`, `docs/cyberseceval-*.md` or
     `calib/model-eval-<date>.json`, and the trial output is `dry-run` at best, which G-8 does not accept.
 - `fixtures/model-eval/` holds synthetic outputs used only to test the parsers; nothing generated from them

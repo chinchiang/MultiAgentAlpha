@@ -169,7 +169,7 @@ class RepoContext:
         """Untrusted-data bundle handed to reviewers: every file is fenced and labelled."""
         parts = []
         for rel, text in self.content.items():
-            if paths and rel not in paths:
+            if paths is not None and rel not in paths:
                 continue
             numbered = "\n".join(f"{i + 1:5d}| {line}" for i, line in enumerate(source_lines(fence_safe(text))))
             parts.append(f'<file path="{escape(rel, quote=True)}">\n{numbered}\n</file>')

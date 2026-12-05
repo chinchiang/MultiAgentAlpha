@@ -12,6 +12,13 @@ Amended 2026-10-17: every exchange is one of two flows in `mara.agents.base`: `e
 
 Amended 2026-11-02: `mara.audit` holds every name a report's `bias_audit` carries, not only the roles'. The table keeps the 49 names of the roles' counters; the 21 others, which the pipeline and the rounds wrote as bare strings (the counts of dropped, merged and excluded findings, the position flips, the human decisions applied or not usable, the tokens, the jury's agreement and alpha, `exchange_version`), are the members of `Count`, a `StrEnum` whose values are the persisted names. Together they are `COUNTER_NAMES`. Each name has one shape: a plain number, a number per model family (`name[family]`), per pair of families (`judge_agreement[a~b]`) or per reason (`human_decisions_not_usable[<why>]`). `Audit` writes each through the entry of its shape (`add`, `set`, `count`, `set_reason`, `set_pair`, `set_alpha`) and refuses a name it does not hold, on a write and on a read; and the module reads a report's `bias_audit` back by name (`read`, `by_family`, `by_pair`, `by_reason`, `alpha`), a report written before a counter existed reading 0 for it. Calibration takes the roles' counter names from the table instead of typing them. No name changes, `EXCHANGE_VERSION` stays 6, and the `bias_audit` of a mock review in the three scenarios of `scripts/compare_reviews.py` is the same before and after. No sentence of this decision is stale. One reads wider than it is: "the table is the one place that knows them" says it of the roles' counters, the irregular ones included, and it holds for those; the names outside the table are `Count`'s. The decision, and the rest of the first amendment, stand as they were.
 
+Amended 2026-12-05: every role counts its tokens in `input_tokens` and `output_tokens`, ballot roles and discarded
+retry attempts (`Audit.retried`) included, and `AnthropicProvider` counts `cache_creation_input_tokens` and
+`cache_read_input_tokens` in `input_tokens`. Before, only extraction roles counted tokens, and retried ballot attempts
+and Anthropic prompt-cache tokens were omitted, understating review spend in the bias audit and weekly governance
+reports. What stands: tokens remain plain totals (`Count.INPUT_TOKENS`, `Count.OUTPUT_TOKENS`), `EXCHANGE_VERSION`
+stays 6, and no other counter of a discarded retry attempt is recorded.
+
 ## Considered options
 
 - **Rename every counter to `<role>_<kind>`:** rejected. Calibration, the markdown report and the score summary would need a second read path for every report written before; the table keeps the irregular names in one place instead.

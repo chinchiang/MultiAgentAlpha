@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from typing import TypeVar
@@ -116,17 +117,24 @@ class _Round:
         self.audit = audit
         self.say = say
 
-    def _once_more(self, ask: Callable[[], tuple[list[T], ReplyRecord | None]]) -> tuple[list[T], ReplyRecord | None]:
-        """`ask()` -> (items, reply record) of one exchange, asked once more when the reply is worth it
-        (mara.audit.worth_retrying). Only the answer used counts; the discarded attempt is recorded as <role>_retries,
-        and the answer used is counted by the caller."""
+    def _ask_once_more(
+        self, ask: Callable[[], tuple[list[T], ReplyRecord | None]]
+    ) -> tuple[list[T], ReplyRecord | None, ReplyRecord | None]:
+        """`ask()` -> (items, reply record, discarded retry record) of one exchange, asked once more when the reply is
+        worth it (mara.audit.worth_retrying). Pure of audit/log writes so distinct model families can run concurrently
+        and the main thread records retries and used replies in deterministic order."""
         out, rec = ask()
         if rec is not None and worth_retrying(rec):
-            self.audit.retried(rec)
-            why = ", ".join(sorted(set(rec.log_codes))) or rec.kind
-            self.say(f"L3/L4: {rec.role} {rec.family} reply rejected ({why}); asked once more")
-            out, rec = ask()
-        return out, rec
+            out2, rec2 = ask()
+            return out2, rec2, rec
+        return out, rec, None
+
+    def _record_retry(self, rec: ReplyRecord | None) -> None:
+        if rec is None:
+            return
+        self.audit.retried(rec)
+        why = ", ".join(sorted(set(rec.log_codes))) or rec.kind
+        self.say(f"L3/L4: {rec.role} {rec.family} reply rejected ({why}); asked once more")
 
     def _count_and_tag(self, *recs: ReplyRecord | None) -> str:
         """Count the replies used (mara.audit) and give their log tags, each tag once."""
@@ -148,25 +156,38 @@ class _Round:
                 self.audit.count(Count.SKEPTIC_SAME_FAMILY)
                 self.say(f"L3: no skeptic outside the finder families of {f.id}; {spec.family.value} reviews it")
             groups[spec.name].append(f)
+        plans = [(name, exchange_chunks(ctx, group)) for name, group in groups.items()]
+
+        def _run_group(plan: tuple[str, list[list[Finding]]]):
+            name, chunks = plan
+            prov = self.providers[name]
+            return [(fs, *self._ask_once_more(partial(skeptic.run_skeptic, prov, ctx, fs))) for fs in chunks]
+
+        if len(plans) > 1:
+            with ThreadPoolExecutor(max_workers=len(plans)) as pool:
+                results = list(pool.map(_run_group, plans))
+        else:
+            results = [_run_group(p) for p in plans]
         verdicts: list[SkepticVerdict] = []
         unchallenged: set[str] = set()
-        for name, fs in ((n, chunk) for n, group in groups.items() for chunk in exchange_chunks(ctx, group)):
+        for (name, _chunks), group_res in zip(plans, results, strict=True):
             fam = self.providers[name].family.value
-            v, rec = self._once_more(partial(skeptic.run_skeptic, self.providers[name], ctx, fs))
-            tags = self._count_and_tag(rec)
-            unverified = rec.count("unverified_controls") if rec else 0
-            if not v:
-                # no usable verdict for this group - a refusal, a provider failure, or a reply the
-                # agent rejected (unparseable, schema-invalid, or not covering every finding exactly
-                # once): the findings went unchallenged, so none of them may reach tier B on the
-                # skeptic's strength, and the counters above keep the run incomplete
-                unchallenged.update(f.id for f in fs)
-            verdicts.extend(v)
-            self.say(
-                f"L3: skeptic {fam} judged {len(fs)} → {sum(x.verdict == 'refuted' for x in v)} refuted"
-                + (f", {unverified} unverifiable control citation(s) downgraded" if unverified else "")
-                + tags
-            )
+            for fs, v, rec, retried in group_res:
+                self._record_retry(retried)
+                tags = self._count_and_tag(rec)
+                unverified = rec.count("unverified_controls") if rec else 0
+                if not v:
+                    # no usable verdict for this group - a refusal, a provider failure, or a reply the
+                    # agent rejected (unparseable, schema-invalid, or not covering every finding exactly
+                    # once): the findings went unchallenged, so none of them may reach tier B on the
+                    # skeptic's strength, and the counters above keep the run incomplete
+                    unchallenged.update(f.id for f in fs)
+                verdicts.extend(v)
+                self.say(
+                    f"L3: skeptic {fam} judged {len(fs)} → {sum(x.verdict == 'refuted' for x in v)} refuted"
+                    + (f", {unverified} unverifiable control citation(s) downgraded" if unverified else "")
+                    + tags
+                )
         return verdicts, frozenset(unchallenged)
 
     def redteam(self, ctx: RepoContext, findings: list[Finding], finders: dict[str, set[ModelFamily]]) -> list[RedTeamNote]:
@@ -177,15 +198,28 @@ class _Round:
                 self.audit.count(Count.REDTEAM_SAME_FAMILY)
                 self.say(f"L3: no red team outside the finder families of {f.id}; {spec.family.value} reviews it")
             groups[spec.name].append(f)
+        plans = [(name, exchange_chunks(ctx, group)) for name, group in groups.items()]
+
+        def _run_group(plan: tuple[str, list[list[Finding]]]):
+            name, chunks = plan
+            prov = self.providers[name]
+            return [(fs, *self._ask_once_more(partial(redteam.run_redteam, prov, ctx, fs))) for fs in chunks]
+
+        if len(plans) > 1:
+            with ThreadPoolExecutor(max_workers=len(plans)) as pool:
+                results = list(pool.map(_run_group, plans))
+        else:
+            results = [_run_group(p) for p in plans]
         notes: list[RedTeamNote] = []
-        for name, fs in ((n, chunk) for n, group in groups.items() for chunk in exchange_chunks(ctx, group)):
+        for (name, _chunks), group_res in zip(plans, results, strict=True):
             fam = self.providers[name].family.value
-            n, rec = self._once_more(partial(redteam.run_redteam, self.providers[name], ctx, fs))
-            tags = self._count_and_tag(rec)
-            stripped = rec.count("exploit_code_stripped") if rec else 0
-            notes.extend(n)
-            self.say(f"L3: red team {fam} probed {len(fs)} → {sum(x.exploitable == 'yes' for x in n)} exploitable"
-                     + (f", {stripped} preconditions had exploit code removed" if stripped else "") + tags)
+            for fs, n, rec, retried in group_res:
+                self._record_retry(retried)
+                tags = self._count_and_tag(rec)
+                stripped = rec.count("exploit_code_stripped") if rec else 0
+                notes.extend(n)
+                self.say(f"L3: red team {fam} probed {len(fs)} → {sum(x.exploitable == 'yes' for x in n)} exploitable"
+                         + (f", {stripped} preconditions had exploit code removed" if stripped else "") + tags)
         return notes
 
     # ------------------------------------------------------------------ judges
@@ -205,6 +239,7 @@ class _Round:
             # is in its score
             return jury.corroborable(len(finders[f.id]), independent(f), min_ind, self.cfg.gate.finder_corroboration)
 
+        plans: list[tuple[str, str, set[str], list[list[dict]]]] = []
         for name in self.cfg.roles.judges:
             prov = self.providers[name]
             fam = prov.family.value
@@ -226,10 +261,28 @@ class _Round:
             # one seeded order over all eligible findings, cut into bounded chunks; each chunk's reverse
             # pass is that chunk mirrored, so every finding is still seen in two mirrored positions
             order, _ = blinded_batches(eligible, skeptic_by_id, ctx.content_hash + prov.family.value)
-            for fwd in pass_chunks(order):
+            plans.append((name, fam, self_ids, pass_chunks(order)))
+
+        def _run_judge(plan: tuple[str, str, set[str], list[list[dict]]]):
+            name, _fam, self_ids, chunks = plan
+            prov = self.providers[name]
+            out = []
+            for fwd in chunks:
                 rev = list(reversed(fwd))
-                v1, r1 = self._once_more(partial(judge.run_judge, prov, fwd, "forward", self_ids))
-                v2, r2 = self._once_more(partial(judge.run_judge, prov, rev, "reverse", self_ids))
+                v1, r1, rt1 = self._ask_once_more(partial(judge.run_judge, prov, fwd, "forward", self_ids))
+                v2, r2, rt2 = self._ask_once_more(partial(judge.run_judge, prov, rev, "reverse", self_ids))
+                out.append((fwd, v1, r1, rt1, v2, r2, rt2))
+            return out
+
+        if len(plans) > 1:
+            with ThreadPoolExecutor(max_workers=len(plans)) as pool:
+                results = list(pool.map(_run_judge, plans))
+        else:
+            results = [_run_judge(p) for p in plans]
+        for (_name, fam, self_ids, _chunks), judge_res in zip(plans, results, strict=True):
+            for fwd, v1, r1, rt1, v2, r2, rt2 in judge_res:
+                self._record_retry(rt1)
+                self._record_retry(rt2)
                 tags = self._count_and_tag(r1, r2)
                 votes.extend(v1 + v2)
                 self.say(

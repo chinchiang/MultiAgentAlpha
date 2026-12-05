@@ -463,3 +463,24 @@ def test_an_in_country_review_runs_zizmor_offline_and_without_the_token_whatever
     assert "--offline" in argvs["zizmor"]
     _clean(dict(calls)["zizmor"])
     assert "MARA_ZIZMOR_ONLINE" in caplog.text, "the review says it set the variable aside"
+
+
+def test_run_all_runs_multiple_tools_concurrently_and_preserves_order(every_tool, monkeypatch):
+    import threading
+
+    target, out, _calls, ws = every_tool
+    barrier = threading.Barrier(2, timeout=1.0)
+    met = {"ok": True}
+    orig = runner.subprocess.run
+
+    def synced(cmd, *a, **kw):
+        try:
+            barrier.wait()
+        except threading.BrokenBarrierError:
+            met["ok"] = False
+        return orig(cmd, *a, **kw)
+
+    monkeypatch.setattr(runner.subprocess, "run", synced)
+    runs = runner.run_all(target, out, enabled=["gitleaks", "osv-scanner"], workspace=ws)
+    assert met["ok"], "multiple L0 tools did not run concurrently"
+    assert [r.tool for r in runs] == ["gitleaks", "osv-scanner"] and all(r.ran for r in runs)

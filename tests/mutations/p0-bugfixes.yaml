@@ -1,0 +1,38 @@
+focused: [tests/test_tool_triage.py, tests/test_cloud_providers.py, tests/test_live_providers.py, tests/test_context_scope.py]
+mutations:
+  - name: tool_triage fingerprint uses str.splitlines instead of source_lines
+    file: src/mara/tool_triage.py
+    caught_by: tests/test_tool_triage.py::test_fingerprint_uses_source_lines_so_non_lf_line_separators_do_not_shift_the_line
+    old: '        lines = source_lines(text)'
+    new: '        lines = text.splitlines()'
+  - name: gemini fails on null output token counts
+    file: src/mara/providers/gemini_provider.py
+    caught_by: tests/test_cloud_providers.py::test_gemini_treats_null_token_counts_as_zero
+    error: TypeError
+    old: '                  "output_tokens": (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0),'
+    new: '                  "output_tokens": usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0),'
+  - name: gemini passes null input token count through
+    file: src/mara/providers/gemini_provider.py
+    caught_by: tests/test_cloud_providers.py::test_gemini_treats_null_token_counts_as_zero
+    old: '        tokens: dict[str, Any] = {"input_tokens": usage.get("promptTokenCount") or 0,'
+    new: '        tokens: dict[str, Any] = {"input_tokens": usage.get("promptTokenCount", 0),'
+  - name: openai_compatible passes null token counts through
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_openai_compatible_treats_null_token_counts_as_zero
+    old: '        tokens: dict[str, Any] = {"input_tokens": usage.get("prompt_tokens") or 0, "output_tokens": usage.get("completion_tokens") or 0,'
+    new: '        tokens: dict[str, Any] = {"input_tokens": usage.get("prompt_tokens", 0), "output_tokens": usage.get("completion_tokens", 0),'
+  - name: bedrock drops extra tool_use blocks when submit_result is present
+    file: src/mara/providers/bedrock_provider.py
+    caught_by: tests/test_cloud_providers.py::test_bedrock_keeps_extra_tool_use_blocks_in_aside_so_canary_screening_sees_them
+    old: '                            aside="\n".join([*texts, *extra_tools]), **tokens)'
+    new: '                            aside="\n".join(texts), **tokens)'
+  - name: bedrock drops extra tool_use blocks when submit_result is absent
+    file: src/mara/providers/bedrock_provider.py
+    caught_by: tests/test_cloud_providers.py::test_bedrock_keeps_extra_tool_use_blocks_in_aside_so_canary_screening_sees_them
+    old: '        return RawReply(stop, answer_text=texts[0] if texts else "", aside="\n".join([*texts[1:], *extra_tools]), **tokens)'
+    new: '        return RawReply(stop, answer_text=texts[0] if texts else "", aside="\n".join(texts[1:]), **tokens)'
+  - name: bundle treats an empty path list as all files
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_scope.py::test_bundle_with_an_empty_path_list_returns_no_files
+    old: '            if paths is not None and rel not in paths:'
+    new: '            if paths and rel not in paths:'

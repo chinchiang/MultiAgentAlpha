@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable
+from typing import Any
 
 import httpx
 
@@ -76,8 +77,8 @@ class GeminiProvider(Provider):
             blocked = (payload.get("promptFeedback") or {}).get("blockReason")
         except (ValueError, AttributeError):
             raise RuntimeError("provider_malformed_payload") from None
-        tokens = {"input_tokens": usage.get("promptTokenCount", 0),
-                  "output_tokens": usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0),
+        tokens: dict[str, Any] = {"input_tokens": usage.get("promptTokenCount") or 0,
+                  "output_tokens": (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0),
                   # the model version that answered, e.g. an alias resolved to a dated release
                   "served_model": str(payload.get("modelVersion") or "")[:200]}
         if blocked or not candidates:

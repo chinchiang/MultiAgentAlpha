@@ -28,6 +28,7 @@ import random
 import ssl
 import time
 from collections.abc import Callable
+from typing import Any
 
 import certifi
 import httpx
@@ -124,7 +125,7 @@ class OpenAICompatibleProvider(Provider):
         text = message.get("content") or ""
         finish = choice.get("finish_reason", "")
         usage = payload.get("usage", {}) or {}
-        tokens = {"input_tokens": usage.get("prompt_tokens", 0), "output_tokens": usage.get("completion_tokens", 0),
+        tokens: dict[str, Any] = {"input_tokens": usage.get("prompt_tokens") or 0, "output_tokens": usage.get("completion_tokens") or 0,
                   "served_model": str(payload.get("model") or "")[:200], "output_limit": max_tokens}
         if finish == "length":
             # The server stopped at max_tokens, or at its context window below it (a window truncation, told by

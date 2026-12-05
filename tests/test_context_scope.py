@@ -95,3 +95,10 @@ def test_a_targets_own_file_at_the_canarys_path_is_omitted_so_the_coverage_is_in
                                         (b"a\0b", False), (b"\xff\xfe", False), (b"ok \xc3\x28 bad", False)])
 def test_what_reads_as_text(data, text):
     assert looks_like_text(data) is text
+
+
+def test_bundle_with_an_empty_path_list_returns_no_files(tmp_path):
+    (tmp_path / "app.py").write_text("print(1)\n", encoding="utf-8")
+    ctx = build_context(tmp_path)
+    assert "app.py" in ctx.bundle()
+    assert ctx.bundle([]) == ""

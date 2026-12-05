@@ -1,0 +1,37 @@
+focused: [tests/test_audit.py, tests/test_live_providers.py, tests/test_reviewer_round.py, tests/test_tool_env.py]
+mutations:
+  - name: audit drops ballot role tokens in record
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_and_retried_reply_counts_its_tokens
+    old: "        self[Count.INPUT_TOKENS] += rec.input_tokens\n        self[Count.OUTPUT_TOKENS] += rec.output_tokens\n\n    def retried"
+    new: "        if c.role_type == 'extraction':\n            self[Count.INPUT_TOKENS] += rec.input_tokens\n            self[Count.OUTPUT_TOKENS] += rec.output_tokens\n\n    def retried"
+  - name: audit drops discarded retry attempt tokens
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_and_retried_reply_counts_its_tokens
+    old: "        self.add(retries, rec.family)\n        self[Count.INPUT_TOKENS] += rec.input_tokens\n        self[Count.OUTPUT_TOKENS] += rec.output_tokens"
+    new: "        self.add(retries, rec.family)"
+  - name: anthropic drops cache_creation_input_tokens
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_live_providers.py::test_anthropic_counts_prompt_cache_creation_and_read_tokens_in_input_tokens
+    old: '                        + (getattr(msg.usage, "cache_creation_input_tokens", 0) or 0)'
+    new: '                        + 0'
+  - name: anthropic drops cache_read_input_tokens
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_live_providers.py::test_anthropic_counts_prompt_cache_creation_and_read_tokens_in_input_tokens
+    old: '                        + (getattr(msg.usage, "cache_read_input_tokens", 0) or 0))'
+    new: '                        + 0)'
+  - name: reviewer round runs families sequentially
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_reviewer_round.py::test_reviewer_families_run_concurrently_and_record_in_deterministic_order
+    old: '    if len(reviewers) > 1 and batches and cfg.dimensions:'
+    new: '    if False:'
+  - name: ballot round runs judge families sequentially
+    file: src/mara/ballot_round.py
+    caught_by: tests/test_reviewer_round.py::test_ballot_judge_families_run_concurrently_and_preserve_order
+    old: "        if len(plans) > 1:\n            with ThreadPoolExecutor(max_workers=len(plans)) as pool:\n                results = list(pool.map(_run_judge, plans))"
+    new: "        if False:\n            with ThreadPoolExecutor(max_workers=len(plans)) as pool:\n                results = list(pool.map(_run_judge, plans))"
+  - name: runner runs L0 tools sequentially
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_run_all_runs_multiple_tools_concurrently_and_preserves_order
+    old: '    if len(wanted) > 1:'
+    new: '    if False:'
