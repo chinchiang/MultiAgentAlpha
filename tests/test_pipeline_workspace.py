@@ -88,9 +88,10 @@ def _with_a_self_hosted_model(cfg):
     is a local address nothing listens on, and the pipeline's provider for it is replaced by a mock one."""
     live = load_config(ROOT / "config" / "mara.yaml", Workspace(ROOT))
     # no CA bundle: the live config's names a file on the operator's host, absent elsewhere (CI), and a loopback
-    # http:// endpoint needs none
+    # http:// endpoint needs none; no key variable: the credential guard removes the one it names, and a provider whose
+    # named variable holds no key is not built
     spec = next(m for m in live.models if m.provider == "openai_compatible").model_copy(
-        update={"name": "self-hosted", "base_url": "http://127.0.0.1:9/v1", "ca_bundle": None})
+        update={"name": "self-hosted", "base_url": "http://127.0.0.1:9/v1", "ca_bundle": None, "api_key_env": None})
     ml_bom = cfg.ml_bom.model_copy(update={"path": live.ml_bom.path, "bundle": live.ml_bom.bundle, "require_signature": True})
     return cfg.model_copy(update={"models": [*cfg.models, spec], "ml_bom": ml_bom}), spec
 

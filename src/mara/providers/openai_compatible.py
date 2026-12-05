@@ -19,6 +19,11 @@ Each HTTP request waits the model's `timeout_seconds` (ModelSpec) in each phase.
 seconds, capped at RETRY_AFTER_CAP. Any other status is a configuration or request error and fails at
 once. After the last attempt the sanitised code is raised as before, and the agent layer records it as
 a provider error, not a refusal. (The Anthropic SDK retries on its own, so that provider adds nothing.)
+
+The key is read from the model's key variable (GLOSSARY.md, mara.credentials.key_env), its `api_key_env`; with none the
+request carries no key. A key variable that holds no key (unset or empty) is a ProviderConfigError when the provider is
+built, before any request. Not pure: building a provider reads the environment and the CA bundle's file, and
+complete() calls the endpoint.
 """
 
 from __future__ import annotations
@@ -82,6 +87,10 @@ class OpenAICompatibleProvider(Provider):
             raise ValueError(f"model {spec.name}: base_url required for openai_compatible provider")
         name = key_env(spec.provider, spec.api_key_env)
         key = os.environ.get(name, "") if name else ""
+        if name and not key:
+            # a key variable that holds no key would send no key header, and the endpoint answer 401
+            raise ProviderConfigError(f"model {spec.name}: api_key_env {name} holds no key (unset or empty): export it, "
+                                      "or remove api_key_env for an endpoint that needs no key")
         headers = ({spec.api_key_header: key} if spec.api_key_header else {"Authorization": f"Bearer {key}"}) if key else {}
         # `client` is for tests (httpx.MockTransport); production always builds its own from the spec.
         # An explicit transport switches off httpx's HTTP_PROXY/HTTPS_PROXY/ALL_PROXY handling (the
