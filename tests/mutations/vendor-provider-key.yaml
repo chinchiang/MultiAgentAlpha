@@ -1,0 +1,57 @@
+focused: [tests/test_credentials.py]
+# the vendor adapters' key variable that holds no key: unset and set to "" are refused apart, so each case of a
+# parametrized test is shown to matter; the Anthropic SDK's own lookup is read for each credential it can find
+mutations:
+  - name: an unset named Anthropic key variable falls back to the SDK's lookup
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_credentials.py::test_the_anthropic_adapter_refuses_a_named_key_variable_that_holds_no_key_and_never_falls_back
+    old: '        if spec.api_key_env:  # never the zero-argument client'
+    new: '        if spec.api_key_env and name in os.environ:  # never the zero-argument client'
+    error: Failed
+  - name: an empty named Anthropic key variable falls back to the SDK's lookup
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_credentials.py::test_the_anthropic_adapter_refuses_a_named_key_variable_that_holds_no_key_and_never_falls_back
+    old: '        if spec.api_key_env:  # never the zero-argument client'
+    new: '        if spec.api_key_env and name not in os.environ:  # never the zero-argument client'
+    error: Failed
+  - name: the SDK finding no credential builds the provider
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_credentials.py::test_the_anthropic_adapter_refuses_when_the_sdk_finds_no_credential_and_takes_one_it_finds
+    old: '        if not (self.client.api_key or self.client.auth_token or self.client.credentials):'
+    new: '        if not (self.client.api_key or self.client.auth_token or self.client.credentials or True):'
+    error: Failed
+  - name: an ANTHROPIC_AUTH_TOKEN the SDK found is refused
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_credentials.py::test_the_anthropic_adapter_refuses_when_the_sdk_finds_no_credential_and_takes_one_it_finds
+    old: '        if not (self.client.api_key or self.client.auth_token or self.client.credentials):'
+    new: '        if not (self.client.api_key or self.client.credentials):'
+    error: ProviderConfigError
+  - name: a profile the SDK found is refused
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_credentials.py::test_the_anthropic_adapter_reads_its_default_or_the_named_variable
+    old: '        if not (self.client.api_key or self.client.auth_token or self.client.credentials):'
+    new: '        if not (self.client.api_key or self.client.auth_token):'
+    error: ProviderConfigError
+  - name: the SDK's CredentialsError goes through as it is
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_credentials.py::test_the_anthropic_adapter_reports_the_sdks_credentials_error_as_a_provider_config_error
+    old: '        except anthropic.CredentialsError as e:'
+    new: '        except anthropic.APIError as e:'
+    error: CredentialsError
+  - name: an unset Gemini key variable builds the provider
+    file: src/mara/providers/gemini_provider.py
+    caught_by: tests/test_credentials.py::test_the_gemini_adapter_refuses_a_key_variable_that_holds_no_key
+    old: '        if not key:  # a request with no x-goog-api-key header'
+    new: '        if not key and name in os.environ:  # a request with no x-goog-api-key header'
+    error: Failed
+  - name: an empty Gemini key variable builds the provider
+    file: src/mara/providers/gemini_provider.py
+    caught_by: tests/test_credentials.py::test_the_gemini_adapter_refuses_a_key_variable_that_holds_no_key
+    old: '        if not key:  # a request with no x-goog-api-key header'
+    new: '        if not key and name not in os.environ:  # a request with no x-goog-api-key header'
+    error: Failed
+  - name: the Gemini refusal does not name the variable
+    file: src/mara/providers/gemini_provider.py
+    caught_by: tests/test_credentials.py::test_the_gemini_adapter_refuses_a_key_variable_that_holds_no_key
+    old: 'f"model {spec.name}: {named}{name} holds no key (unset or empty): export it, "'
+    new: 'f"model {spec.name}: {named}the key variable holds no key (unset or empty): export it, "'

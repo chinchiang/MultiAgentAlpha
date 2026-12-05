@@ -2,7 +2,10 @@
 
 Structured output is requested with `responseMimeType: application/json` and `responseJsonSchema`;
 the returned text is always re-validated by the caller. The key is sent in the `x-goog-api-key`
-header, never in the URL, so it cannot end up in a proxy or access log.
+header, never in the URL, so it cannot end up in a proxy or access log. It is read from the model's key variable
+(GLOSSARY.md, mara.credentials.key_env); one that holds no key (unset or empty) is a ProviderConfigError when the
+provider is built, before any request. A client a test gives carries its own headers. Not pure: building a provider
+reads the environment, and complete() calls the API.
 
 Stop mapping (RawReply): `finishReason` MAX_TOKENS is the output limit even with empty text; a
 blocked prompt (`promptFeedback.blockReason`) or a SAFETY / RECITATION / PROHIBITED_CONTENT /
@@ -27,7 +30,7 @@ import httpx
 
 from ..config import ModelSpec
 from ..credentials import key_env
-from .base import STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL, Provider, RawReply
+from .base import STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL, Provider, ProviderConfigError, RawReply
 from .openai_compatible import MAX_ATTEMPTS, RETRY_STATUSES, retry_delay
 
 API_BASE = "https://generativelanguage.googleapis.com/v1beta"
@@ -42,10 +45,16 @@ class GeminiProvider(Provider):
                  max_attempts: int = MAX_ATTEMPTS, sleep: Callable[[float], None] = time.sleep):
         super().__init__(spec)
         self.max_attempts, self.sleep = max(1, max_attempts), sleep
-        key = os.environ.get(key_env(spec.provider, spec.api_key_env) or "", "")
-        headers = {"x-goog-api-key": key} if key else {}
-        # `client` is for tests (httpx.MockTransport)
-        self.client = client or httpx.Client(base_url=API_BASE, headers=headers, timeout=timeout)
+        if client is not None:  # for tests (httpx.MockTransport): they give the client its headers
+            self.client = client
+            return
+        name = key_env(spec.provider, spec.api_key_env) or ""
+        key = os.environ.get(name, "")
+        if not key:  # a request with no x-goog-api-key header would only be refused by the API
+            named = "api_key_env " if spec.api_key_env else ""
+            raise ProviderConfigError(f"model {spec.name}: {named}{name} holds no key (unset or empty): export it, "
+                                      "or name the variable that holds it in api_key_env")
+        self.client = httpx.Client(base_url=API_BASE, headers={"x-goog-api-key": key}, timeout=timeout)
 
     def complete(self, *, system: str, user: str, schema: dict, role: str, max_tokens: int = MAX_TOKENS) -> RawReply:
         body = {
