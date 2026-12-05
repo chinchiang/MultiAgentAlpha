@@ -8,6 +8,7 @@ mutations:
   - name: a single-file tool with no recorded hash is run
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_installed_file.py::test_a_single_file_tool_whose_manifest_holds_no_hash_of_it_is_not_run
+    error: TypeError
     old: '    if not isinstance(recorded, str) or not recorded:'
     new: '    if False:'
   - name: a binary install is not checked, only an archive
