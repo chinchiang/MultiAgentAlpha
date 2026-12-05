@@ -245,9 +245,11 @@ def test_the_command_line_says_so_when_nothing_changes(tmp_path, capsys):
     assert capsys.readouterr().out == f"{path}: line 1 already wrapped\n"
 
 
-@pytest.mark.parametrize("name, text, phrase, why", [("doc.py", "one two\n", "two", "not a Markdown file"),
-                                                  *(("doc.md", *case) for case in REFUSED)],
-                         ids=["not markdown", *REFUSED_IDS])
+@pytest.mark.parametrize("name, text, phrase, why", [
+    ("doc.txt", "one two\n", "two", "not a Markdown or Python file"),
+    ("COMMIT_EDITMSG", "one two\n", "two", "not a Markdown or Python file"),
+    *(("doc.md", *case) for case in REFUSED),
+], ids=["not markdown", "commit message", *REFUSED_IDS])
 def test_the_command_line_refuses_with_exit_2_and_leaves_the_file(tmp_path, capsys, name, text, phrase, why):
     path = tmp_path / name
     path.write_text(text, encoding="utf-8")
@@ -260,3 +262,151 @@ def test_the_command_line_refuses_a_file_that_is_not_there(tmp_path, capsys):
     path = tmp_path / "gone.md"
     assert reflow.main([str(path), "--containing", "two"]) == 2
     assert capsys.readouterr().err == f"ERROR: {path}: no such file\n"
+
+
+def test_lines_rewraps_only_the_named_lines_of_a_long_list_item(tmp_path, capsys):
+    text = (
+        "3. **Step three** keep this first line ragged\n"
+        "   and keep line two as it is\n"
+        "   three four\n"
+        "   five six seven eight\n"
+        "   nine\n"
+        "   and keep the tail untouched too\n"
+    )
+    path = tmp_path / "doc.md"
+    path.write_text(text, encoding="utf-8")
+    assert reflow.main([str(path), "--containing", "five", "--lines", "3-5", "--width", "20"]) == 0
+    expected = (
+        "3. **Step three** keep this first line ragged\n"
+        "   and keep line two as it is\n"
+        "   three four five\n"
+        "   six seven eight\n"
+        "   nine\n"
+        "   and keep the tail untouched too\n"
+    )
+    assert path.read_text(encoding="utf-8") == expected
+    assert capsys.readouterr().out == f"{path}: lines 3-5 rewrapped\n"
+
+
+@pytest.mark.parametrize("spec, why", [
+    ("1-3", "lines 1-3 leave the paragraph (lines 2-4)"),
+    ("3-5", "lines 3-5 leave the paragraph (lines 2-4)"),
+    ("2-2", "lines 2-2 do not hold the phrase's line (line 3)"),
+    ("4-2", "invalid line range '4-2'; expected <a>-<b> with 1 <= a <= b"),
+    ("0-3", "invalid line range '0-3'; expected <a>-<b> with 1 <= a <= b"),
+    ("bad", "invalid line range 'bad'; expected <a>-<b>"),
+], ids=["before start", "after end", "misses phrase", "reversed", "zero", "malformed"])
+def test_lines_refusals_exit_2_with_exact_message_and_leave_the_file(tmp_path, capsys, spec, why):
+    text = "before\n\none two\nthree four\nfive six\n\nafter\n"
+    # lines 1: before, 2: blank, 3: one two, 4: three four, 5: five six -> wait, let's put paragraph on lines 2-4
+    text = "\none two\nthree four\nfive six\n\nafter\n"
+    path = tmp_path / "doc.md"
+    path.write_text(text, encoding="utf-8")
+    assert reflow.main([str(path), "--containing", "three", "--lines", spec]) == 2
+    assert path.read_text(encoding="utf-8") == text
+    assert capsys.readouterr().err == f"ERROR: {path}: {why}\n"
+
+
+def test_python_docstrings_rewrap_module_class_and_function_and_keep_quotes_and_code(tmp_path, capsys):
+    src = (
+        '"""Module first\n'
+        'line continues here.\n'
+        '\n'
+        'Second paragraph.\n'
+        '"""\n'
+        '\n'
+        'class Box:\n'
+        '    """Class doc\n'
+        '    wrapped here."""\n'
+        '\n'
+        '    def method(self):\n'
+        '        """One two\n'
+        '        three four five."""\n'
+        '        return 1\n'
+    )
+    path = tmp_path / "mod.py"
+    path.write_text(src, encoding="utf-8")
+    assert reflow.main([str(path), "--containing", "Module", "--width", "120"]) == 0
+    assert capsys.readouterr().out == f"{path}: lines 1-2 rewrapped\n"
+    assert reflow.main([str(path), "--containing", "Class doc", "--width", "120"]) == 0
+    assert capsys.readouterr().out == f"{path}: lines 7-8 rewrapped\n"
+    assert reflow.main([str(path), "--containing", "three four", "--width", "24"]) == 0
+    # line 10: '        """One two' (18), + ' three' = 24 fits; '        four five."""' (21 <= 24)
+    out = path.read_text(encoding="utf-8")
+    assert out == (
+        '"""Module first line continues here.\n'
+        '\n'
+        'Second paragraph.\n'
+        '"""\n'
+        '\n'
+        'class Box:\n'
+        '    """Class doc wrapped here."""\n'
+        '\n'
+        '    def method(self):\n'
+        '        """One two three\n'
+        '        four five."""\n'
+        '        return 1\n'
+    )
+    # closing quotes count in width: at width 20, '        three four' (18) fits alone, while 'five."""' (16) wraps
+    wrapped = reflow.reflow_python(out, "four five", 20).text
+    assert '        """One two\n        three four\n        five."""\n        return 1\n' in wrapped
+    # and on a 2-word line where '        four five' (17 <= 19) fits but '        four five."""' (21 > 19) wraps:
+    short = 'def f():\n    """four five."""\n'
+    assert reflow.reflow_python(short, "four", 17).text == 'def f():\n    """four\n    five."""\n'
+
+
+@pytest.mark.parametrize("src, phrase, why", [
+    ('x = "in code"\n', "in code", "line 1 is not in a docstring"),
+    ('# a comment\nx = 1\n', "comment", "line 1 is not in a docstring"),
+    ('S = """not a docstring\nsecond line\n"""\n', "not a docstring", "line 1 is not in a docstring"),
+    ('"""\n```\nfenced line\n```\n"""\n', "fenced", "line 3 is in a code fence"),
+    ('"""\n| a | cell |\n"""\n', "cell", "line 2 is a table row"),
+    ('"""\n    indented code\n    line two\n"""\n', "indented", "line 2 is indented 4, as an indented code block may be"),
+], ids=["code", "comment", "non-docstring string", "docstring fence", "docstring table", "docstring indented block"])
+def test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks(tmp_path, capsys, src, phrase, why):
+    path = tmp_path / "mod.py"
+    path.write_text(src, encoding="utf-8")
+    assert reflow.main([str(path), "--containing", phrase]) == 2
+    assert path.read_text(encoding="utf-8") == src
+    assert capsys.readouterr().err == f"ERROR: {path}: {why}\n"
+
+
+def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempotence():
+    """Property test (fixed seed): --lines slices and Python docstrings keep words/order, leave lines outside the
+    range or docstring untouched byte for byte, keep opening/closing quotes, and are unchanged on a second run."""
+    rng = random.Random(477)
+    for _ in range(500):
+        para, indent = _generated_paragraph(rng)
+        plines = para.rstrip("\n").split("\n")
+        if len(plines) >= 2:
+            # test --lines on a subrange holding "zq"
+            zq_idx = next(i for i, ln in enumerate(plines) if "zq" in ln)
+            lo = rng.randint(0, zq_idx)
+            hi = rng.randint(zq_idx, len(plines) - 1)
+            width = rng.randint(5, 30)
+            res = reflow.reflow(para, "zq", width, lines=(lo + 1, hi + 1))
+            out_lines = res.text.rstrip("\n").split("\n")
+            assert out_lines[:lo] == plines[:lo]
+            after_count = len(plines) - 1 - hi
+            if after_count:
+                assert out_lines[-after_count:] == plines[hi + 1:]
+            assert res.text.split() == para.split()
+            new_hi = len(out_lines) - after_count
+            assert reflow.reflow(res.text, "zq", width, lines=(lo + 1, new_hi)).text == res.text
+        # test inside a Python function docstring (plain words so quotes don't clash with markdown markers)
+        words = [rng.choice(["alpha", "beta", "gamma", "delta", "eps"]) for _ in range(rng.randint(2, 10))]
+        words.insert(rng.randint(0, len(words)), "zq")
+        raw = ["        " + " ".join(words[:2])]
+        i = 2
+        while i < len(words):
+            step = rng.randint(1, 3)
+            raw.append("        " + " ".join(words[i:i + step]))
+            i += step
+        raw[0] = '        """' + raw[0].lstrip()
+        raw[-1] = raw[-1] + '"""'
+        py = "def f():\n" + "\n".join(raw) + "\n        return 0\n"
+        width = rng.randint(18, 40)
+        once = reflow.reflow_python(py, "zq", width).text
+        assert once.startswith('def f():\n        """') and once.endswith('"""\n        return 0\n')
+        assert once.replace('"""', "").split() == py.replace('"""', "").split()
+        assert reflow.reflow_python(once, "zq", width).text == once
