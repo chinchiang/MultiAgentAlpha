@@ -74,10 +74,10 @@ mutations:
     old: '"--config", str(self.a.config)], self.env) != 0:'
     new: '], self.env) != 0:'
   - name: a review with no human queue is filed all the same
-    file: scripts/pilot_poller.py
+    file: src/mara/report/publication.py
     caught_by: tests/test_pilot_poller.py::test_a_review_that_wrote_no_human_queue_files_nothing_and_the_run_goes_on
-    old: '            if queue.is_file() and run([sys.executable'
-    new: '            if run([sys.executable'
+    old: '    return Publication(identity, queue)'
+    new: "    return Publication(identity, b'{\"items\": []}' if queue is None else queue)"
   - name: a key the current head queues too is withdrawn
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_new_head_that_queues_the_same_key_keeps_its_ticket
@@ -103,34 +103,34 @@ mutations:
     caught_by: tests/test_pilot_poller.py::test_the_earlier_heads_tickets_are_not_withdrawn_while_the_current_head_is_not_filed
     old: |-
       the next run files it",
-                            file=sys.stderr)
-                      return False
+                                    file=sys.stderr)
+                              return False
     new: |-
       the next run files it",
-                            file=sys.stderr)
-                      self.withdraw(number, withdrawals(pull, head))
-                      return False
+                                    file=sys.stderr)
+                              self.withdraw(number, withdrawals(pull, head))
+                              return False
   - name: a failed filing leaves the run's exit 0
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_filing_that_fails_is_tried_again_by_the_next_run_without_reviewing_the_head_again
     old: |-
       the next run files it",
-                            file=sys.stderr)
-                      return False
+                                    file=sys.stderr)
+                              return False
     new: |-
       the next run files it",
-                            file=sys.stderr)
-                      return True
+                                    file=sys.stderr)
+                              return True
   - name: a head whose filing failed is reviewed again
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_filing_that_fails_is_tried_again_by_the_next_run_without_reviewing_the_head_again
     old: '        ok, known = True, head in pull["heads"]'
     new: '        ok, known = True, head in pull["heads"] and pull.get("filed") == head'
-  - name: a review that wrote no report counts as reviewed
+  - name: report.json without a report publication counts as completed
     file: scripts/pilot_poller.py
-    caught_by: tests/test_pilot_poller.py::test_a_review_that_writes_no_report_leaves_its_head_unreviewed_for_the_next_run_and_the_run_exits_non_zero
-    old: '        return (out, code) if (out / "report.json").is_file() else None'
-    new: '        return (out, code)'
+    caught_by: tests/test_pilot_poller.py::test_a_partial_review_keeps_the_old_tickets_and_is_retried
+    old: '        published = read_publication(out)'
+    new: '        published = read_publication(out) or (Publication(expected_id, None) if (out / "report.json").is_file() else None)'
   - name: a review that wrote no report leaves the run's exit 0
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_review_that_writes_no_report_leaves_its_head_unreviewed_for_the_next_run_and_the_run_exits_non_zero
@@ -145,8 +145,8 @@ mutations:
   - name: a review that completed with another exit than 0 is reviewed again
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_review_that_wrote_its_report_and_exited_non_zero_is_kept_and_the_run_exits_non_zero
-    old: '        return (out, code) if (out / "report.json").is_file() else None'
-    new: '        return (out, code) if code == 0 else None'
+    old: '        if code not in (0, EXIT_GATE, EXIT_PSIRT) or published is None or published.id != expected_id:'
+    new: '        if code != 0 or published is None or published.id != expected_id:'
   - name: a review that completed with another exit than 0 leaves the run's exit 0
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_review_that_wrote_its_report_and_exited_non_zero_is_kept_and_the_run_exits_non_zero
@@ -157,8 +157,13 @@ mutations:
   - name: a review whose human queue cannot be read is not kept
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_review_whose_human_queue_cannot_be_read_is_kept_and_its_filing_fails
-    old: '                keys, ok = [], False'
-    new: '                raise'
+    old: '                    pull["heads"][head]["keys"] = queue_keys(queue)'
+    new: |2-
+                          try:
+                              pull["heads"][head]["keys"] = queue_keys(queue)
+                          except PollError:
+                              del pull["heads"][head]
+                              raise
   - name: a merged pull request's last head is left unreviewed
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_merged_pull_request_has_its_last_head_reviewed_and_filed_and_is_then_left_alone
@@ -319,3 +324,13 @@ mutations:
     new: |-
       number, labels = issue.get("number"), issue.get("labels")
           if False:
+  - name: another review publication at gate exit can file and withdraw tickets
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_foreign_publication_at_gate_exit_cannot_file_or_withdraw
+    old: ' or published.id != expected_id:'
+    new: ':'
+  - name: a pending filing accepts a different or unbound publication
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_pending_filing_needs_its_recorded_publication
+    old: ' and published.id == pull["heads"][head].get("publication_id")'
+    new: ''

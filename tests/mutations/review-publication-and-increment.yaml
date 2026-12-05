@@ -1,0 +1,63 @@
+focused: [tests/test_context_increment.py, tests/test_invocation.py, tests/test_rollout_phase_workspace.py, tests/test_tool_evidence.py, tests/test_pilot_poller.py]
+mutations:
+  - name: an incremental review admits a dirty target
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_incremental_review_refuses_changes_outside_the_committed_increment[unstaged]
+    old: '    if status.stdout:'
+    new: '    if False:'
+  - name: importers of deleted files are excluded from the increment
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_deleted_modules_keep_their_unchanged_importers
+    old: '    related = import_neighbours(ctx, changed + ctx.deleted)'
+    new: '    related = import_neighbours(ctx, changed)'
+  - name: optional reports from the previous publication stay in the output directory
+    file: src/mara/report/publication.py
+    caught_by: tests/test_invocation.py::test_a_new_report_publication_replaces_optional_files_from_the_previous_review
+    old: '                path.unlink(missing_ok=True)'
+    new: '                pass'
+  - name: a changed report still matches its publication
+    file: src/mara/report/publication.py
+    caught_by: tests/test_invocation.py::test_a_new_report_publication_replaces_optional_files_from_the_previous_review
+    old: '                if files[name] != digest:'
+    new: '                if name != "report.json" and files[name] != digest:'
+  - name: the baseline reads a report from a publication staging directory
+    file: scripts/rollout_phase.py
+    caught_by: tests/test_rollout_phase_workspace.py::test_baseline_skips_reports_in_a_publication_staging_directory
+    old: 'if not any(part.startswith(STAGING_PREFIX) for part in p.relative_to(d).parts)'
+    new: 'if True'
+  - name: a repository-budget omission is never considered as an importer
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_budget_omissions_on_both_sides_of_a_changed_import[40]
+    old: '    specs_of.update(ctx.omitted_imports)'
+    new: '    pass'
+  - name: overlapping staged reviews share scanner output
+    file: src/mara/pipeline.py
+    caught_by: tests/test_tool_evidence.py::test_overlapping_staged_reviews_keep_their_tool_output
+    old: 'self.tool_dir = self.out_dir / "tool-runs" / uuid.uuid4().hex if report_dir else self.out_dir'
+    new: 'self.tool_dir = self.out_dir'
+  - name: filing reopens a queue that another publication can replace
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_republication_between_verification_and_filing_uses_verified_queue
+    old: 'queue.write_bytes(published.queue)'
+    new: 'queue.write_bytes((self.root / PILOT_REVIEWS / str(number) / head / queue.name).read_bytes())'
+  - name: an interrupted state write truncates the saved state
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_interrupted_state_write_preserves_previous_state_for_retry
+    old: |2-
+              tmp = path.with_suffix(".json.tmp")  # the poller lock covers this writer
+              try:
+                  tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+                  replace(tmp, path)
+              finally:
+                  tmp.unlink(missing_ok=True)
+    new: '        path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")'
+  - name: incremental review trusts tracked files hidden from git status
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_incremental_review_refuses_changes_outside_the_committed_increment[skip-worktree]
+    old: ' or entry.startswith(b"S ")'
+    new: ''
+  - name: the CLI discards the caller assigned publication ID
+    file: src/mara/cli.py
+    caught_by: tests/test_invocation.py::test_a_new_report_publication_replaces_optional_files_from_the_previous_review
+    old: 'publish(staging, out, publication_id=inv.publication_id)'
+    new: 'publish(staging, out)'

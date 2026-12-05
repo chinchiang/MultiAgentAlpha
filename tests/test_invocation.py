@@ -5,6 +5,7 @@ import dataclasses
 import re
 import shutil
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 import yaml
@@ -113,12 +114,12 @@ def test_the_argv_of_an_invocation_with_every_option_is_read_back_by_mara_review
     inv = ReviewInvocation(target=Path("/w/target"), config=Path("/w/config/mara.mock.yaml"), provider="mock", out=Path("/w/out/runs/r1"),
                            sarif_dir=Path("/w/sarif"), mock_fixtures=Path("/w/fixtures"), fail_on_gate=True, notify_psirt=True,
                            psirt_event=Path("/w/event.json"), psirt_resend=True, base="origin/main", calibration_sample=True,
-                           progress_file=Path("/w/out/runs/r1/progress.json"))
+                           progress_file=Path("/w/out/runs/r1/progress.json"), publication_id="1" * 32)
     assert parsed(inv) == {
         "target": native("/w/target"), "config": native("/w/config/mara.mock.yaml"), "provider": "mock", "out": native("/w/out/runs/r1"),
         "sarif_dir": native("/w/sarif"), "mock_fixtures": native("/w/fixtures"), "fail_on_gate": True, "notify_psirt": True,
         "psirt_event": native("/w/event.json"), "psirt_resend": True, "base": "origin/main", "calibration_sample": True,
-        "progress_file": native("/w/out/runs/r1/progress.json"),
+        "progress_file": native("/w/out/runs/r1/progress.json"), "publication_id": UUID("1" * 32),
     }
 
 
@@ -127,7 +128,7 @@ def test_the_argv_of_an_invocation_with_no_option_set_is_read_back_with_every_de
     assert parsed(inv) == {
         "target": native("/w/target"), "config": None, "provider": "live", "out": native("/w/out"), "sarif_dir": None,
         "mock_fixtures": None, "fail_on_gate": False, "notify_psirt": False, "psirt_event": None, "psirt_resend": False,
-        "base": None, "calibration_sample": False, "progress_file": None,
+        "base": None, "calibration_sample": False, "progress_file": None, "publication_id": None,
     }
 
 
@@ -137,6 +138,8 @@ def test_a_base_ref_that_starts_with_a_dash_stays_the_value_of_base():
 
 
 def test_a_review_with_the_human_queue_and_psirt_writes_exactly_the_review_artifacts(tmp_path):
+    from mara.report.publication import PUBLICATION_FILE
+
     raw = yaml.safe_load((ROOT / "config" / "mara.mock.yaml").read_text(encoding="utf-8"))
     raw["psirt"] = {"enabled": True, "webhook_url": "https://psirt.example.internal/intake", "product": "IPC-7000 web console",
                     "shipped": True}
@@ -149,7 +152,59 @@ def test_a_review_with_the_human_queue_and_psirt_writes_exactly_the_review_artif
                                    "--out", str(out), "--progress-file", str(out / "progress.json")],
                              env={"MARA_HOME": str(ROOT)})
     assert res.exit_code == 0, res.output
-    assert {p.name for p in out.iterdir() if p.is_file()} == set(REVIEW_ARTIFACTS)
+    assert {p.name for p in out.iterdir() if p.is_file()} == {*REVIEW_ARTIFACTS, PUBLICATION_FILE}
+
+
+def test_a_new_report_publication_replaces_optional_files_from_the_previous_review(tmp_path):
+    from mara.report.publication import read_publication
+
+    config = tmp_path / "config.yaml"
+    out = tmp_path / "out"
+    raw = yaml.safe_load((ROOT / "config" / "mara.mock.yaml").read_text(encoding="utf-8"))
+    args = ["review", str(ROOT / "fixtures" / "vuln-sample"), "--provider", "mock", "--config", str(config),
+            "--sarif-dir", str(ROOT / "fixtures" / "vuln-sample-sarif"), "--out", str(out)]
+    config.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    first = CliRunner().invoke(app, [*args, "--publication-id", "1" * 32])
+    assert first.exit_code == 0, first.output
+    before = read_publication(out)
+    assert before is not None and before.id == "1" * 32
+    assert before.queue == (out / "human_queue.json").read_bytes() and (out / "context.json").is_file()
+    (out / "keep.txt").write_text("operator's file", encoding="utf-8")
+    raw["roles"]["context"] = ""
+    raw.setdefault("human_queue", {})["enabled"] = False
+    config.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    second = CliRunner().invoke(app, args)
+    assert second.exit_code == 0, second.output
+    after = read_publication(out)
+    assert after is not None and after.id != before.id and after.queue is None
+    assert sorted(p.name for p in out.iterdir() if p.is_file()) == [
+        "keep.txt", "pipeline.log", "report-publication.json", "report.json", "report.md", "report.sarif"
+    ]
+    (out / "report.json").write_text("{}", encoding="utf-8")
+    assert read_publication(out) is None
+
+
+def test_a_queue_write_failure_leaves_the_previous_report_publication(tmp_path, monkeypatch):
+    from mara.report import human_queue_out
+    from mara.report.publication import read_publication
+
+    out = tmp_path / "out"
+    args = ["review", str(ROOT / "fixtures" / "vuln-sample"), "--provider", "mock",
+            "--sarif-dir", str(ROOT / "fixtures" / "vuln-sample-sarif"), "--out", str(out)]
+    env = {"MARA_HOME": str(ROOT)}
+    first = CliRunner().invoke(app, args, env=env)
+    assert first.exit_code == 0, first.output
+    before = read_publication(out)
+    assert before is not None and before.queue is not None
+
+    def write_partial_queue(report, staging):
+        (staging / "human_queue.md").write_text("half the queue", encoding="utf-8")
+        raise OSError("cannot write the queue")
+
+    monkeypatch.setattr(human_queue_out, "write_human_queue", write_partial_queue)
+    second = CliRunner().invoke(app, args, env=env)
+    assert isinstance(second.exception, OSError)
+    assert read_publication(out) == before
 
 
 def squashed(output: str) -> str:

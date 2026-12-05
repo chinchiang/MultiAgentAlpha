@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +19,7 @@ from .audit import Audit, Count, log_tags
 from .config import MaraConfig
 from .context.repo_map import RepoContext, build_context, restrict_to_increment
 from .decisions import Selection
-from .invocation import ProviderMode, calibration_answer_key, check_base, check_provider_mode
+from .invocation import ProviderMode, calibration_answer_key, check_base, check_increment_head, check_provider_mode
 from .progress import Progress
 from .providers import make_provider
 from .providers.base import Provider
@@ -65,7 +66,7 @@ class Stages:
 class Pipeline:
     def __init__(self, cfg: MaraConfig, *, mock_fixtures: str | None = None, out_dir: Path | None = None,
                  progress: Progress | None = None, run_tools: Callable[..., list[ToolRun]] | None = None,
-                 root: Path | None = None):
+                 root: Path | None = None, report_dir: Path | None = None):
         self.cfg = cfg
         # the MARA workspace MARA's own evidence is read from (mara.workspace), fixed here for the whole review: the
         # ticket backlog, the ML-BOM, the decision files and training register, the signature bundle, the model
@@ -81,6 +82,8 @@ class Pipeline:
         # the live view `mara serve` draws (mara.progress); a no-op unless `mara review --progress-file` is given
         self.progress = progress if progress is not None else Progress()
         self.out_dir = out_dir or self.root / "out"  # below the root, like `mara review --out`
+        self.report_dir = report_dir or self.out_dir  # the CLI stages context.json with the reports
+        self.tool_dir = self.out_dir / "tool-runs" / uuid.uuid4().hex if report_dir else self.out_dir
         self.providers: dict[str, Provider] = {m.name: make_provider(m, mock_fixtures) for m in cfg.models}
         # the exchanges this review may make (GLOSSARY.md: exchange limit); run() puts every provider under it
         self.budget = ExchangeBudget(cfg.limits.max_exchanges)
@@ -170,6 +173,8 @@ class Pipeline:
         self.out_dir.mkdir(parents=True, exist_ok=True)
         ctx = self._bundle(target, base_ref)
         tools, egress = self._tools(target, sarif_dir, provider_mode, answer_key)
+        if base_ref:
+            check_increment_head(target, ctx.commit)
         # The context calls and the reviewer round are counted before any is made: a round asked in part leaves some
         # of the bundle unread by some reviewer, at the cost of every exchange it did make. What the ballot round needs
         # depends on the findings, so it is held by the budget alone, call by call.
@@ -234,12 +239,12 @@ class Pipeline:
             tool_runs = load_prerecorded(sarif_dir)
             self._say(f"L0: ingested {len(tool_runs)} pre-recorded SARIF file(s) from {sarif_dir}")
         else:
-            tool_runs = self._run_tools(target, self.out_dir / "tools")
+            tool_runs = self._run_tools(target, self.tool_dir / "tools")
             for r in tool_runs:
                 self._say(f"L0: {r.tool}: {'ran' if r.ran else 'skipped'} {r.note} ({len(r.results)} results)")
         if provider_mode == "live" and sarif_dir:
             # Pre-recorded SARIF cannot authorize egress from the current working tree.
-            preflight = self._run_tools(target, self.out_dir / "live-secret-preflight", enabled=["gitleaks"])
+            preflight = self._run_tools(target, self.tool_dir / "live-secret-preflight", enabled=["gitleaks"])
             tool_runs = [r for r in tool_runs if r.tool != "gitleaks"] + preflight
         tools = ToolEvidence(runs=tool_runs)
         # Live source egress is blocked before any provider sees data if the trusted local
@@ -266,7 +271,7 @@ class Pipeline:
             context_view = self.run_context(ctx)
             prog.done("context", f"{len(context_view.items) if context_view else 0} verified fact(s)")
         if context_view is not None:
-            (self.out_dir / "context.json").write_text(context_view.model_dump_json(indent=2), encoding="utf-8")
+            (self.report_dir / "context.json").write_text(context_view.model_dump_json(indent=2), encoding="utf-8")
             self.audit.set(Count.CONTEXT_VIEW_ITEMS, len(context_view.items))
         return context_view
 

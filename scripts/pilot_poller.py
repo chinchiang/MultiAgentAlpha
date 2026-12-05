@@ -30,18 +30,15 @@ the decision records below the workspace, writes the Sync record, and commits wh
 directory and the backlog file, nothing else of the workspace, pushing it to the workspace's own remote.
 
 The workspace's files it writes (pilot/): state.json, `{"pulls": {"<n>": {"heads": {"<head>": {"keys": [<queue
-key>...]}}, "filed": "<head>", "closed": "merged" | "unmerged"}}}`, each head reviewed with the keys its queue held, the
+key>...], "publication_id": "<id>"}}, "filed": "<head>", "closed": "merged" | "unmerged"}}}`, each head reviewed with the keys its queue held, the
 head last filed and, once settled, how the pull request closed; sync.json, the Sync record `{"at": <ISO 8601, UTC>,
 "repo": "<owner/repo>", "exit": <int>}`.
 
-These print an ERROR line on stderr, which cron mails, and make the run exit 1: a review that wrote no report.json (its
-head is left unreviewed, so the next run tries it again); one that wrote it and exited other than 0 (a PSIRT hand-off
-that failed exits 3 after the report), or wrote a human_queue.json that cannot be read (the head is kept either way, a
-review not paid for twice, and an unreadable queue fails its filing); a filing that fails (tried again by the next run,
-without a second review); a pull request that fails (a git or gh call, a response or a listed entry not of the shape
-read), which fails alone, the others and the sync going on; a sync that exits 2 (a decision not recorded), recorded
-and committed like any other. A review that wrote no human_queue.json (the human queue is off) leaves nothing to file,
-and is no error.
+These print an ERROR line on stderr, which cron mails, and make the run exit 1: a review that did not publish its
+reports for this attempt (the next run retries it); a published review whose exit code is 2 or 3; an unreadable human
+queue or a filing that fails (the next run retries filing); a pull request that fails (the others and the sync go on);
+or a sync that exits 2 (a decision not recorded), recorded and committed like any other. Filing and withdrawal use
+only the verified report publication. A publication with the human queue disabled has nothing to file.
 
 --dry-run goes through the same steps and prints, for each, what a run would review, file and withdraw, and reviews,
 files, withdraws, syncs, writes and commits nothing; a head not reviewed yet would withdraw its pull request's other
@@ -59,16 +56,20 @@ import fcntl
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from human_queue_issues import DECISION_LABELS, MARKER_RE, queue_settings  # noqa: E402
 
+from mara.file_replace import replace  # noqa: E402
+from mara.invocation import EXIT_GATE, EXIT_PSIRT  # noqa: E402
+from mara.report.publication import STAGING_PREFIX, Publication, read_publication  # noqa: E402
 from mara.workspace import PILOT_REVIEWS, SYNC_RECORD, Workspace, resolve  # noqa: E402
 
 TICKET_SCRIPT = ROOT / "scripts" / "human_queue_issues.py"
@@ -214,15 +215,15 @@ def open_undecided_tickets(gh: str, repo: str, label: str) -> dict[str, int]:
 
 
 def queue_keys(queue: Path) -> list[str]:
-    """The queue keys of a review's human_queue.json; none when the review wrote none (the human queue is off);
-    PollError when it cannot be read as a human queue."""
-    if not queue.is_file():
-        return []
+    """The queue keys of a published human_queue.json. PollError when it cannot be read as a human queue."""
     try:
-        items = json.loads(queue.read_text(encoding="utf-8")).get("items", [])
-        return [item["key"] for item in items]
-    except (ValueError, AttributeError, TypeError, KeyError) as e:
+        doc = json.loads(queue.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
         raise PollError(f"{queue}: not a human queue ({e!r})") from None
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list) or not all(isinstance(item, dict) and isinstance(item.get("key"), str) for item in items):
+        raise PollError(f"{queue}: not a human queue (items must carry queue keys)")
+    return [item["key"] for item in items]
 
 
 def withdrawals(pull: dict, head: str | None) -> set[str]:
@@ -258,11 +259,10 @@ class Poller:
                 continue
             gh_text(self.a.gh, "issue", "close", str(undecided.pop(key)), "--repo", self.a.tickets, "--reason", "not planned")
 
-    def review(self, number: int, head: str, merge_commit: str | None) -> tuple[Path, int] | None:
-        """Review `head` of pull request `number`: its output directory and exit code, or None when it wrote no
-        report.json."""
+    def review(self, number: int, head: str, merge_commit: str | None) -> tuple[Publication, int] | None:
+        """Review a head and return its new report publication and exit code when both attest to completion."""
         out = self.root / PILOT_REVIEWS / str(number) / head
-        shutil.rmtree(out, ignore_errors=True)  # a report found there is this review's
+        expected_id = uuid.uuid4().hex
         clone = self.clones / str(number)
         if not (clone / ".git").is_dir():
             git(self.clones, "clone", "-q", "--no-checkout", self.url, str(clone))
@@ -273,8 +273,11 @@ class Poller:
         if base == head and merge_commit:  # merged with a merge commit: the default branch already holds the head
             base = git(clone, "merge-base", head, f"{merge_commit}^1")
         code = run([sys.executable, "-m", "mara.cli", "review", str(clone), "--base", base, "--config", str(self.a.config),
-                    "--out", str(out)], self.env)
-        return (out, code) if (out / "report.json").is_file() else None
+                    "--out", str(out), "--publication-id", expected_id], self.env)
+        published = read_publication(out)
+        if code not in (0, EXIT_GATE, EXIT_PSIRT) or published is None or published.id != expected_id:
+            return None
+        return published, code
 
     def look_at(self, pull: dict, number: int, head: str, kind: str, merge_commit: str | None = None) -> bool:
         """Review, file and withdraw for one pull request (its state `pull`, updated unless a dry run) of `kind` open,
@@ -288,33 +291,39 @@ class Poller:
             pull.pop("closed")
             pull.pop("filed", None)
         ok, known = True, head in pull["heads"]
+        published = None
+        if known and pull.get("filed") != head:
+            published = read_publication(self.root / PILOT_REVIEWS / str(number) / head)
+            known = published is not None and published.id == pull["heads"][head].get("publication_id")
         if not known and self.dry_run:
             print(f"would review pull request #{number} at {head}")
         elif not known:
             reviewed = self.review(number, head, merge_commit)
             if reviewed is None:
-                print(f"ERROR: the review of pull request #{number} at {head} wrote no report; the next run tries it again",
+                print(f"ERROR: the review of pull request #{number} at {head} published no complete report; the next run tries it again",
                       file=sys.stderr)
                 return False
-            out, code = reviewed
+            published, code = reviewed
             if code != 0:
                 print(f"ERROR: the review of pull request #{number} at {head} completed with exit {code}", file=sys.stderr)
                 ok = False
-            try:
-                keys = queue_keys(out / "human_queue.json")
-            except PollError as e:
-                print(f"ERROR: {e}; the review is kept", file=sys.stderr)
-                keys, ok = [], False
-            pull["heads"][head] = {"keys": keys}
+            pull["heads"].setdefault(head, {"keys": []})["publication_id"] = published.id
         if pull.get("filed") != head and self.dry_run:
             print(f"would file the queue of pull request #{number} at {head}")
         elif pull.get("filed") != head:
-            queue = self.root / PILOT_REVIEWS / str(number) / head / "human_queue.json"
-            if queue.is_file() and run([sys.executable, str(TICKET_SCRIPT), "--queue", str(queue), "--repo", self.a.tickets,
-                                        "--config", str(self.a.config)], self.env) != 0:
-                print(f"ERROR: filing the queue of pull request #{number} at {head} failed; the next run files it",
-                      file=sys.stderr)
-                return False
+            assert published is not None
+            if published.queue is None:
+                pull["heads"][head]["keys"] = []
+            else:
+                with TemporaryDirectory(dir=self.clones) as directory:
+                    queue = Path(directory) / "human_queue.json"
+                    queue.write_bytes(published.queue)
+                    pull["heads"][head]["keys"] = queue_keys(queue)
+                    if run([sys.executable, str(TICKET_SCRIPT), "--queue", str(queue), "--repo", self.a.tickets,
+                            "--config", str(self.a.config)], self.env) != 0:
+                        print(f"ERROR: filing the queue of pull request #{number} at {head} failed; the next run files it",
+                              file=sys.stderr)
+                        return False
             pull["filed"] = head
         self.withdraw(number, withdrawals(pull, head), "" if known else ", unless the new head queues its key too")
         if kind == "merged" and not self.dry_run:
@@ -329,10 +338,11 @@ def load_state(root: Path) -> dict:
 
 def commit(root: Path, paths: list[Path]) -> None:
     """Commit what changed below `paths` of the workspace (and nothing else in it, staged or not) and push it to the
-    workspace's own remote; nothing when nothing changed."""
+    workspace's own remote. Staged report files from a killed review are not published reports and are left out."""
     present = sorted({str(p) for p in paths if (root / p).exists()})
     if not present:
         return
+    present.append(f":(top,exclude,glob){PILOT_REVIEWS.as_posix()}/**/{STAGING_PREFIX}*/**")
     git(root, "add", "-A", "--", *present)
     if subprocess.run(["git", "-C", str(root), "diff", "--cached", "--quiet", "--", *present], check=False).returncode == 0:
         return
@@ -373,7 +383,7 @@ def look_at_each(a: argparse.Namespace, root: Path, clones: Path, state: dict) -
 
 def poll(a: argparse.Namespace, root: Path, clones: Path) -> int:
     """One run, holding the lock: 0 when every pull request and the sync succeeded, 1 otherwise. The state is written
-    whatever happens, so a review that completed is never paid for twice."""
+    in the finally block so a pending filing can reuse its recorded publication while the ID and contents still match."""
     state = load_state(root)
     try:
         poller, status = look_at_each(a, root, clones, state)
@@ -387,7 +397,13 @@ def poll(a: argparse.Namespace, root: Path, clones: Path) -> int:
             status = 1
     finally:
         (root / "pilot").mkdir(parents=True, exist_ok=True)
-        (root / "pilot" / "state.json").write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        path = root / "pilot" / "state.json"
+        tmp = path.with_suffix(".json.tmp")  # the poller lock covers this writer
+        try:
+            tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
     return status
 
 

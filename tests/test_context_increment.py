@@ -71,6 +71,39 @@ def test_a_file_outside_the_increment_does_not_make_it_incomplete(repo):
     assert list(ctx.content) == ["z.py"]
 
 
+def test_deleted_modules_keep_their_unchanged_importers(tmp_path):
+    (tmp_path / "app.py").write_text("from settings import TITLE\n", encoding="utf-8")
+    (tmp_path / "settings.py").write_text("TITLE = 'sample'\n", encoding="utf-8")
+    (tmp_path / "view.js").write_text("import {title} from './labels.js';\n", encoding="utf-8")
+    (tmp_path / "labels.js").write_text("export const title = 'sample';\n", encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    commit(tmp_path, "base")
+    git(tmp_path, "rm", "settings.py", "labels.js")
+    commit(tmp_path, "remove modules")
+
+    ctx = build_context(tmp_path)
+    changed, related = restrict_to_increment(ctx, "HEAD~1")
+    assert (changed, related, ctx.deleted, list(ctx.content)) == (
+        [], ["app.py", "view.js"], ["labels.js", "settings.py"], ["app.py", "view.js"]
+    )
+
+
+@pytest.mark.parametrize("edit", ["unstaged", "staged", "untracked", "assume-unchanged", "skip-worktree"])
+def test_incremental_review_refuses_changes_outside_the_committed_increment(repo, tmp_path, edit):
+    path = repo / ("new.py" if edit == "untracked" else "a.py")
+    if edit in {"assume-unchanged", "skip-worktree"}:
+        git(repo, "update-index", "--" + edit, "a.py")
+    path.write_text("value = 'local edit'\n", encoding="utf-8")
+    if edit == "staged":
+        git(repo, "add", "a.py")
+    out = tmp_path / "out"
+    result = CliRunner().invoke(app, ["review", str(repo), "--provider", "mock", "--base", "HEAD~1",
+                                     "--config", str(ROOT / "config" / "mara.mock.yaml"), "--out", str(out)])
+    assert result.exit_code == 2
+    assert "clean working tree" in result.output
+    assert not out.exists()
+
+
 def test_a_changed_file_past_the_repository_budget_is_read_for_the_increment(repo, monkeypatch):
     monkeypatch.setattr(mod, "MAX_REPOSITORY_CHARS", 30)  # a.py and b.py fill it; z.py is omitted from the full bundle
     ctx = build_context(repo)
@@ -146,3 +179,22 @@ def test_an_incremental_review_counts_its_changed_and_its_related_files_in_the_b
 def test_a_review_of_the_whole_target_counts_no_increment(tmp_path):
     report = _mock_review(_import_repo(tmp_path), tmp_path / "out")
     assert "bundle_files_changed" not in report.bias_audit and "bundle_files_related" not in report.bias_audit
+
+
+@pytest.mark.parametrize("budget", [40, 20])
+def test_budget_omissions_on_both_sides_of_a_changed_import(tmp_path, monkeypatch, budget):
+    for name, text in {"a.py": "x=1\n", "b.py": "#" * (budget - 9), "y.py": "import a\n", "z.py": "x=2\n"}.items():
+        (tmp_path / name).write_text(text)
+    git(tmp_path, "init", "-q")
+    commit(tmp_path, "base")
+    (tmp_path / "a.py").write_text("import z\n")
+    commit(tmp_path, "change")
+    monkeypatch.setattr(mod, "MAX_REPOSITORY_CHARS", budget)
+    ctx = build_context(tmp_path)
+    assert set(ctx.omitted) == {"y.py", "z.py"}
+    restrict_to_increment(ctx, "HEAD~1")
+    if budget == 40:
+        assert ctx.complete and ctx.related == ["y.py", "z.py"]
+    else:
+        assert not ctx.complete and ctx.omitted == {"z.py": "repository_size_limit"}
+    assert not {"y.py", "z.py"} & ctx.excluded.keys()
