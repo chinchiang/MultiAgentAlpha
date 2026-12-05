@@ -1,0 +1,21 @@
+focused: [tests/test_live_providers.py]
+# a named key variable that holds no key: unset and set to "" are refused apart, so each case of the parametrized test
+# is shown to matter
+mutations:
+  - name: an unset key variable builds the provider
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_openai_compatible_a_named_key_variable_without_a_value_is_a_clear_error_before_any_request
+    old: '        if name and not key:'
+    new: '        if name and not key and name in os.environ:'
+    error: Failed
+  - name: an empty key variable builds the provider
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_openai_compatible_a_named_key_variable_without_a_value_is_a_clear_error_before_any_request
+    old: '        if name and not key:'
+    new: '        if name and not key and name not in os.environ:'
+    error: Failed
+  - name: the refusal does not name the variable
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_openai_compatible_a_named_key_variable_without_a_value_is_a_clear_error_before_any_request
+    old: 'api_key_env {name} holds no key'
+    new: 'api_key_env holds no key'

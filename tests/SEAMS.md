@@ -429,13 +429,17 @@ output.
 
 ## The key variable (`src/mara/credentials.py`)
 
-`test_credentials.py` reads `mara.credentials.key_env(provider, api_key_env)` at its interface, as a hand-written table (not
-derived from the module's own defaults), and each place that asks it through that place's own interface: the provider
-adapters by constructing them (`OpenAICompatibleProvider(spec).client.headers`, `GeminiProvider(spec).client.headers`, and
-`AnthropicProvider(spec)` with the Anthropic SDK's client class patched as a module attribute to record its keyword
-arguments), `mara.model_eval.invocations` (the key variables of a garak invocation, as `plan` shows them) and `target_key_env`, and
-`mara.web.env.credential`. A test of a self-hosted endpoint sets the Anthropic key in the environment and asserts it is not
-used. A spec built without validation stands in where the spec's data-residency rules are not what is tested.
+`test_credentials.py` reads `mara.credentials.key_env(provider, api_key_env)` at its interface, as a hand-written table
+(not derived from the module's own defaults), and each place that asks it through that place's own interface: the
+provider adapters by constructing them (`OpenAICompatibleProvider(spec).client.headers`,
+`GeminiProvider(spec).client.headers`, and `AnthropicProvider(spec)` with the Anthropic SDK's client class patched as a
+module attribute to record its keyword arguments), `mara.model_eval.invocations` (the key variables of a garak
+invocation, as `plan` shows them) and `target_key_env`, and `mara.web.env.credential`. A test of a self-hosted endpoint
+sets the Anthropic key in the environment and asserts it is not used. A spec built without validation stands in where
+the spec's data-residency rules are not what is tested. A spec whose key variable holds no key is refused when
+`OpenAICompatibleProvider` is built, so a test that constructs one from a spec naming `api_key_env` sets that variable
+first with monkeypatch, or clears `api_key_env` where the key is not what it tests (`tests/test_pipeline_workspace.py`'s
+self-hosted model).
 
 ## The replace of a record (`src/mara/file_replace.py`)
 

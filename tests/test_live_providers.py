@@ -332,6 +332,20 @@ def test_openai_compatible_requires_base_url_and_reads_key_from_env(monkeypatch)
     assert p.client.headers["authorization"] == "Bearer k-123"
 
 
+@pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
+def test_openai_compatible_a_named_key_variable_without_a_value_is_a_clear_error_before_any_request(monkeypatch, value):
+    """A key variable that holds no key, unset or empty, is a ProviderConfigError naming the model and the variable,
+    raised when the provider is built and so before any request; not a provider built with no key header."""
+    from mara.providers.base import ProviderConfigError
+
+    if value is None:
+        monkeypatch.delenv("DEEPSEEK_LOCAL_KEY", raising=False)
+    else:
+        monkeypatch.setenv("DEEPSEEK_LOCAL_KEY", value)
+    with pytest.raises(ProviderConfigError, match=r"^model deepseek-reviewer: api_key_env DEEPSEEK_LOCAL_KEY holds no key"):
+        OpenAICompatibleProvider(_spec(api_key_env="DEEPSEEK_LOCAL_KEY"))
+
+
 # ------------------------------------------------------------------ Anthropic SDK
 
 def _anthropic(stop_reason, text, usage=(11, 7), served="claude-opus-5-5"):

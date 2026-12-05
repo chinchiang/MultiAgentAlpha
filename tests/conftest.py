@@ -12,11 +12,12 @@ sys.path.insert(0, str(ROOT / "src"))
 # The credential guard (GLOSSARY.md): the variables of the credential sources no test may see. GitHub's tokens; every key
 # variable MARA reads (each api_key_env of the configs below config/, mara.credentials.VENDOR_KEY_ENV and
 # mara.model_eval's); and the AWS chain's (botocore's providers and profile variables). tests/test_credential_guard.py
-# holds the list to them.
+# holds the list to them, and reads config/local/ (ignored by git) too: LMSTUDIO_API_KEY is named only by the owner's
+# config there.
 CREDENTIAL_VARIABLES = (
     "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAICOMPATIBLE_API_KEY",
-    "DEEPSEEK_LOCAL_KEY", "GLM_LOCAL_KEY", "NIM_LOCAL_KEY",
+    "DEEPSEEK_LOCAL_KEY", "GLM_LOCAL_KEY", "NIM_LOCAL_KEY", "LMSTUDIO_API_KEY",
     "AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "AWS_SECURITY_TOKEN", "AWS_CREDENTIAL_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN",
     "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
