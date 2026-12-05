@@ -14,6 +14,14 @@ schemas carry those bounds (the OpenAI-compatible endpoints enforce them), so th
 passed through anthropic.transform_schema, which moves each unsupported keyword into
 the field's description; the answer's strings are clipped to their maxLength afterwards
 (mara.exchange, which classifies every reply) and the agents' pydantic models enforce every other bound.
+
+The key is read from the model's key variable (GLOSSARY.md, mara.credentials.key_env). A variable the model names in
+`api_key_env` that holds no key (unset or empty) is a ProviderConfigError when the provider is built, never a fall back
+to the SDK's own lookup, which would take another account's key. With no `api_key_env` and no ANTHROPIC_API_KEY, the
+SDK's zero-argument client looks for ANTHROPIC_AUTH_TOKEN, an `ant auth login` profile or workload identity federation;
+when it finds none of them, or raises its CredentialsError, that too is a ProviderConfigError. A client given to the
+provider (BedrockProvider, tests) is taken as it is. Not pure: building a provider reads the environment (and, through
+the SDK, its profile files), and complete() calls the API.
 """
 
 from __future__ import annotations
@@ -25,7 +33,7 @@ import anthropic
 
 from ..config import ModelSpec
 from ..credentials import key_env
-from .base import STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL, Provider, RawReply
+from .base import STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL, Provider, ProviderConfigError, RawReply
 
 # Adaptive thinking counts against max_tokens, and a review batch is up to 400k characters of
 # source: 16k leaves too little room after thinking at effort high. Streaming keeps a large cap
@@ -53,8 +61,21 @@ class AnthropicProvider(Provider):
             return
         name = key_env(spec.provider, spec.api_key_env)
         api_key = os.environ.get(name) if name else None
-        # Zero-arg client also resolves ANTHROPIC_API_KEY / `ant auth login` profiles.
-        self.client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+        if api_key:
+            self.client = anthropic.Anthropic(api_key=api_key)
+            return
+        if spec.api_key_env:  # never the zero-argument client: it would take ANTHROPIC_API_KEY or a profile, another key
+            raise ProviderConfigError(f"model {spec.name}: api_key_env {name} holds no key (unset or empty): export it, "
+                                      "or remove api_key_env to use ANTHROPIC_API_KEY or an `ant auth login` profile")
+        # The zero-argument client resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
+        try:
+            self.client = anthropic.Anthropic()
+        except anthropic.CredentialsError as e:  # a credential it cannot set up: no profile where ANTHROPIC_CONFIG_DIR points, say
+            raise ProviderConfigError(f"model {spec.name}: {e}") from None
+        if not (self.client.api_key or self.client.auth_token or self.client.credentials):
+            raise ProviderConfigError(f"model {spec.name}: {name} holds no key (unset or empty), and the SDK found no "
+                                      "ANTHROPIC_AUTH_TOKEN, `ant auth login` profile or workload identity federation: "
+                                      "export it, or log in")
 
     def _request(self, *, system: str, user: str, schema: dict, max_tokens: int) -> dict:
         thinking, effort = thinking_for(self.spec.model)

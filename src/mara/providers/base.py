@@ -17,10 +17,10 @@ STOPS = (STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL)
 
 class ProviderConfigError(ValueError):
     """A provider cannot be built because its configuration is not ready in this environment: a configured CA bundle
-    whose file is absent, or a key variable the model names (`api_key_env`) that holds no key. A ValueError so existing
-    handlers still catch it; raised at provider construction, so a review fails with one clear line instead of a
-    traceback from deep in the TLS stack or a 401 from the first request. mara.cli catches it on the option it is
-    about."""
+    whose file is absent, or a key variable that holds no key (for a direct Anthropic model with no `api_key_env`, when
+    the SDK finds no token, profile or federation either). A ValueError so existing handlers still catch it; raised at provider
+    construction, so a review fails with one clear line instead of a traceback from deep in the TLS stack or the SDK,
+    or a refusal of the first request. mara.cli catches it on the option it is about."""
 
 
 @dataclass

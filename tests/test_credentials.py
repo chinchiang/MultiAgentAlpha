@@ -5,6 +5,8 @@ The table is written out by hand (not derived from the module's own defaults), s
 
 from __future__ import annotations
 
+import os
+import types
 import typing
 
 import pytest
@@ -75,15 +77,91 @@ def test_the_anthropic_adapter_reads_its_default_or_the_named_variable(monkeypat
     from mara.providers.anthropic_provider import AnthropicProvider
 
     seen: list[dict] = []
-    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: seen.append(kw))
-    spec = _spec(family="anthropic", provider="anthropic", model="claude-opus-5-5", base_url=None, data_residency="vendor_api_zdr")
+
+    def client(**kw):  # the zero-argument client stands for one that found an `ant auth login` profile
+        seen.append(kw)
+        return types.SimpleNamespace(api_key=kw.get("api_key"), auth_token=None, credentials=None if kw else "a profile")
+
+    monkeypatch.setattr(anthropic, "Anthropic", client)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "default-key")
     monkeypatch.setenv("TEAM_ANTHROPIC_KEY", "team-key")
-    AnthropicProvider(spec)
-    AnthropicProvider(spec.model_copy(update={"api_key_env": "TEAM_ANTHROPIC_KEY"}))
+    AnthropicProvider(_anthropic_spec())
+    AnthropicProvider(_anthropic_spec(api_key_env="TEAM_ANTHROPIC_KEY"))
     monkeypatch.delenv("ANTHROPIC_API_KEY")
-    AnthropicProvider(spec)  # nothing set: the zero-argument client, which finds an `ant auth login` profile itself
+    AnthropicProvider(_anthropic_spec())  # nothing set: the zero-argument client, which finds the profile itself
     assert seen == [{"api_key": "default-key"}, {"api_key": "team-key"}, {}]
+
+
+# the variables the Anthropic SDK's zero-argument client finds a credential in (anthropic 1.12.1, lib/credentials):
+# a key, a token, a profile, and workload identity federation's (rule, organization, identity token, service account)
+ANTHROPIC_SDK_CREDENTIALS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_FEDERATION_RULE_ID",
+                             "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE",
+                             "ANTHROPIC_SERVICE_ACCOUNT_ID")
+
+
+def _anthropic_spec(**kw) -> ModelSpec:
+    return _spec(name="claude-reviewer", family="anthropic", provider="anthropic", model="claude-opus-5-5", base_url=None,
+                 data_residency="vendor_api_zdr", **kw)
+
+
+def _set_or_unset(monkeypatch, name, value):
+    if value is None:
+        monkeypatch.delenv(name, raising=False)
+    else:
+        monkeypatch.setenv(name, value)
+
+
+@pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
+def test_the_anthropic_adapter_refuses_a_named_key_variable_that_holds_no_key_and_never_falls_back(monkeypatch, value):
+    """A key variable the model names that holds no key is a ProviderConfigError naming the model and the variable,
+    raised when the provider is built: never the zero-argument client, which would take ANTHROPIC_API_KEY or a profile,
+    another account's key."""
+    import anthropic
+
+    from mara.providers.anthropic_provider import AnthropicProvider
+    from mara.providers.base import ProviderConfigError
+
+    seen: list[dict] = []
+
+    def client(**kw):  # as the SDK's zero-argument client would: it takes ANTHROPIC_API_KEY
+        seen.append(kw)
+        return types.SimpleNamespace(api_key=kw.get("api_key", os.environ.get("ANTHROPIC_API_KEY")), auth_token=None, credentials=None)
+
+    monkeypatch.setattr(anthropic, "Anthropic", client)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "default-key")
+    _set_or_unset(monkeypatch, "TEAM_ANTHROPIC_KEY", value)
+    with pytest.raises(ProviderConfigError, match=r"^model claude-reviewer: api_key_env TEAM_ANTHROPIC_KEY holds no key"):
+        AnthropicProvider(_anthropic_spec(api_key_env="TEAM_ANTHROPIC_KEY"))
+    assert seen == []
+
+
+def test_the_anthropic_adapter_refuses_when_the_sdk_finds_no_credential_and_takes_one_it_finds(monkeypatch, tmp_path):
+    """With no api_key_env the zero-argument client looks for a credential itself (ANTHROPIC_API_KEY,
+    ANTHROPIC_AUTH_TOKEN, a profile). One that finds none is a ProviderConfigError naming ANTHROPIC_API_KEY, raised when
+    the provider is built; one that finds ANTHROPIC_AUTH_TOKEN builds."""
+    from mara.providers.anthropic_provider import AnthropicProvider
+    from mara.providers.base import ProviderConfigError
+
+    for name in (*ANTHROPIC_SDK_CREDENTIALS, "ANTHROPIC_CONFIG_DIR", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))  # no profile on disk
+    with pytest.raises(ProviderConfigError, match=r"^model claude-reviewer: ANTHROPIC_API_KEY holds no key"):
+        AnthropicProvider(_anthropic_spec())
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "a-token")
+    assert AnthropicProvider(_anthropic_spec()).client.auth_token == "a-token"
+
+
+def test_the_anthropic_adapter_reports_the_sdks_credentials_error_as_a_provider_config_error(monkeypatch, tmp_path):
+    """An ANTHROPIC_CONFIG_DIR that holds no profile makes the SDK raise its CredentialsError while the client is built:
+    a ProviderConfigError with the SDK's message, so mara review prints one line, not a traceback."""
+    from mara.providers.anthropic_provider import AnthropicProvider
+    from mara.providers.base import ProviderConfigError
+
+    for name in ANTHROPIC_SDK_CREDENTIALS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path))
+    with pytest.raises(ProviderConfigError, match=r"^model claude-reviewer: "):
+        AnthropicProvider(_anthropic_spec())
 
 
 def test_the_gemini_adapter_reads_its_default_or_the_named_variable(monkeypatch):
@@ -96,6 +174,21 @@ def test_the_gemini_adapter_reads_its_default_or_the_named_variable(monkeypatch)
     named = GeminiProvider(ModelSpec.model_construct(name="g", provider="gemini", model="m", api_key_env="GEMINI_TEST_KEY"))
     assert default.client.headers["x-goog-api-key"] == "default-key"
     assert named.client.headers["x-goog-api-key"] == "named-key"
+
+
+@pytest.mark.parametrize("api_key_env, name, shown", [(None, "GEMINI_API_KEY", "GEMINI_API_KEY"),
+                                                      ("GEMINI_TEST_KEY", "GEMINI_TEST_KEY", "api_key_env GEMINI_TEST_KEY")],
+                         ids=["default", "named"])
+@pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
+def test_the_gemini_adapter_refuses_a_key_variable_that_holds_no_key(monkeypatch, api_key_env, name, shown, value):
+    """Its default variable or the one the model names, unset or empty: a ProviderConfigError naming the model and the
+    variable, raised when the provider is built; not a provider built with no x-goog-api-key header."""
+    from mara.providers.base import ProviderConfigError
+    from mara.providers.gemini_provider import GeminiProvider
+
+    _set_or_unset(monkeypatch, name, value)
+    with pytest.raises(ProviderConfigError, match=rf"^model g: {shown} holds no key"):
+        GeminiProvider(ModelSpec.model_construct(name="g", provider="gemini", model="m", api_key_env=api_key_env))
 
 
 # ------------------------------------------------------------------ the evaluation asks it
