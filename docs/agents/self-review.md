@@ -12,16 +12,19 @@ The review of a change has a directory of its own, `scratch/self-review-<issue>/
 
 ```text
 scratch/self-review-<issue>/
-├── spec.md              # the main session writes it before starting the sub-agents; both only read it
-├── standards-report.md  # the main session writes each report, verbatim, as its sub-agent returns
+├── spec.md               # the main session writes it before starting the sub-agents; both only read it
+├── reviewed.patch        # git -C <main checkout> diff origin/main --binary, saved before the sub-agents start
+├── standards-report.md   # the main session writes each report, verbatim, as its sub-agent returns
 ├── spec-report.md
 ├── standards-report-2.md # this and spec-report-2.md, after a second review (below)
-├── spec-report-2.md
-├── standards/           # the standards sub-agent's throwaway repositories and worktrees, and nothing else
-└── spec/                # the spec sub-agent's, and nothing else
+├── spec-report-2.md      # also used for a spec-only look at a post-review fix (below)
+├── standards/            # the standards sub-agent's throwaway repositories and worktrees, and nothing else
+└── spec/                 # the spec sub-agent's, and nothing else
 ```
 
-Before starting them, make the directory, its empty `standards/` and `spec/`, and `spec.md`. `spec.md` holds the spec
+Before starting them, make the directory, its empty `standards/` and `spec/`, and `spec.md`, and save the diff they
+will read (with every new file registered via `git add -N`) as `reviewed.patch` (`git -C <main checkout> diff
+origin/main --binary > scratch/self-review-<issue>/reviewed.patch`). `spec.md` holds the spec
 (the issue, or the decisions the owner agreed) and what to verify: the spec sub-agent reads the spec nowhere else. Each
 prompt begins:
 "Read `docs/agents/self-review.md`, the section "Both sub-agents" and the one for your axis, and follow them." Then it
@@ -50,6 +53,14 @@ When the way the change does its work is replaced after a review (not a fix of a
 again. Add the decisions to `spec.md` and say there what the second review verifies; keep the first review's reports,
 and write the new ones as `standards-report-2.md` and `spec-report-2.md`. Each prompt names its axis's first report, and
 each sub-agent says which of its items still hold.
+
+A fix made after the review that adds or rewrites a sentence about what code does (a docstring, a comment, a document's
+sentence about code, a message, a CHANGELOG row) is read before the first commit by the spec sub-agent alone — not a
+full second review, which replaces the approach and runs both axes. Give the spec sub-agent `reviewed.patch` and the
+first `spec-report.md`, and tell it to read what the working tree changes beyond `reviewed.patch` and check each such
+sentence as "The spec sub-agent" asks. Write its report verbatim as `spec-report-2.md`, or the next free number when a
+second review already took `-2`. A fix that adds or rewrites no such sentence (a wording, a rewrap, a name) is not read
+again, and the pull request body says so (`docs/agents/pr-flow.md` step 4).
 
 ## Both sub-agents
 

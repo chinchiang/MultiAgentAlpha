@@ -101,7 +101,9 @@ answers.
   from you"), look for the document that answers it, and for the code that already does what it asks about (the
   triage skill's redundancy check, applied to that question). When either answers it, the notes quote the rule, or say
   what the code does, with a `read:` marker ("How each statement was established", above), which dates it by its
-  commit, and ask only what it leaves open. #453's asked one that `docs/CHANGELOG.md`, "版本規則", answers; #471's asked
+  commit, and ask only what it leaves open. When the answer depends on what a command gives (a run of the tool, the
+  failing case), run the command on the commit triage reads and give its result with a `run:` marker rather than a
+  `carried:` statement of an earlier run. #453's asked one that `docs/CHANGELOG.md`, "版本規則", answers; #471's asked
   whether to build a family weight penalty that the weights `scripts/calibrate.py` suggests already carry, which #480
   found and closed as already implemented. A question that asks the owner to set a written rule aside says so, and
   names the rule and where it is written.

@@ -3,7 +3,8 @@
 A change that becomes a pull request goes through these steps in order. Each ends on a condition you can check.
 
 1. **Branch from the latest main.** `git fetch`, then `git switch -c <name> origin/main`. Done when
-   `git log origin/main..HEAD` is empty.
+   `git log origin/main..HEAD` is empty and, for a change started from an issue, the issue carries its `## Agent Brief`
+   comment (`docs/agents/issue-tracker.md`, "Agent briefs", for the rule and its lookup).
 2. **Red first.** Write the failing test at a seam the owner has confirmed (`mattpocock-skills:tdd`). Done when it fails
    for the reason you meant: read the failure message, not only the exit code. A change of documents or tests only has
    no red stage: say so in the body, and say which assertions you proved sensitive some other way (a test that fails
@@ -35,8 +36,12 @@ A change that becomes a pull request goes through these steps in order. Each end
    included and those git ignores left out; `pytest-worktree`, which runs `tests/test_mutation_lists.py` (its docstring
    says what it checks) and `tests/test_seams.py` (every pointer of `tests/SEAMS.md` names something that is there); and
    semgrep, which scans the files as they are, untracked
-   ones included. A finding costs an edit now, and a rebuild of the commits at step 4. mypy, the whole suite and
-   gitleaks wait for step 4. Then run each mutation list the change adds or edits once, `scripts/mutate.py <list>
+   ones included. A finding costs an edit now, and a rebuild of the commits at step 4. A change that adds or edits a
+   file under `fixtures/` or `config/mara.mock.yaml` also runs the whole suite (`scripts/check_local.py --only pytest`,
+   with the `HOME` `AGENTS.md` gives it) after `--only worktree` and before the review, as many tests read those files
+   through the seeded review; a failure is fixed before the review. For every other change, the whole suite waits for
+   step 4; mypy and gitleaks always wait for step 4. Then run each mutation list the change adds or edits once,
+   `scripts/mutate.py <list>
    --focused-only`, one after the other and after `--only worktree` has ended (a mutation edits the files the checks
    read), and read each `CAUGHT` line as step 4 says: where it failed, and its mark. The run ends on the line of totals
    `scripts/mutate.py`'s docstring gives, its marks counted there. A `caught_by` that misses its mutant, or a name that
@@ -87,8 +92,9 @@ A change that becomes a pull request goes through these steps in order. Each end
    Resolve them, `git reset -q`, `git add -N` each new file, and read `git diff HEAD` against the patch, new files
    included.
    Done when `scratch/self-review-<issue>/` holds `standards-report.md` and `spec-report.md`, and
-   `standards-report-2.md` and `spec-report-2.md` after a second review (`docs/agents/self-review.md`), or the body says
-   the review was not run; each mutation of the lists the change adds or edits was caught by its `caught_by` at the
+   `standards-report-2.md` and `spec-report-2.md` after a second review, or `spec-report-2.md` (or the next free
+   number) after a post-review fix that triggers a spec-only look (`docs/agents/self-review.md`), or the body says the
+   review was not run; each mutation of the lists the change adds or edits was caught by its `caught_by` at the
    assertion its name gives in the run above; every finding of the review is fixed or answered in the body; and the
    work is committed.
 4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it; then `scripts/mutate.py
