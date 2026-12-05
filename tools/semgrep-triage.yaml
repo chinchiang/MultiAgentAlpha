@@ -14,12 +14,18 @@ accepted:
     paths: ["scripts/*.py", "src/mara/tools/*.py", "tests/*.py"]
     reason: >
       Audit-only rule (LOW confidence) that fires on every subprocess call whose argv is not a literal.
-      Every call in this repository passes an argv list (never shell=True); the executable is a tool
-      installed from tools/versions.lock, git, gh, sys.executable or the node interpreter resolved from
-      PATH, and the arguments are fixed flags plus values the caller validated. csp_eval.py feeds the
-      serialized request to the pinned csp-evaluator driver over stdin and synthesizes CompletedProcess
-      results when the driver or node is missing. Reviewed 2026-09-13 with the scan that introduced this
-      file; csp_eval.py reviewed 2026-10-01 with the scan that introduced it.
+      Every call passes an argv list (never shell=True); the one call that runs a shell line is
+      tests/test_model_eval.py's bash -c, which executes a command line printed by model_eval.py
+      against a stand-in. The executable is a locked tool installed from tools/versions.lock (cosign
+      among them), git, gh (or a test's stand-in via --gh), sys.executable or the mara console script
+      beside it, the node interpreter resolved from PATH, an interpreter the developer names on the
+      command line (mutate.py --python and the tests' stand-in through it; check_local.py --python312
+      and the venv it builds), on Windows the shell a script tool needs (install_tools.py's sh lookup,
+      and runner.py's MARA_WINDOWS_SH — see that file's tainted-env-args entry below), or in tests
+      openssl from PATH and the bash -c call above; arguments are fixed flags plus caller-validated
+      values. csp_eval.py feeds the serialized request to the pinned csp-evaluator driver over stdin
+      and synthesizes CompletedProcess results when the driver or node is missing. Reviewed 2026-12-05
+      with #499 (164 hits on these three globs).
   - rule: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
     paths: [scripts/calibration_run.py, scripts/gitleaks_ci.py, scripts/osv_ci.py, scripts/scorecard_ci.py, scripts/semgrep_ci.py, scripts/trivy_ci.py, scripts/zizmor_ci.py]
     reason: >
