@@ -306,8 +306,10 @@ directory and the test would pass all the same. `tests/mutations/tool-workspace-
 
 ## The local checks (`scripts/check_local.py`)
 
-`test_check_local.py` replaces the table of checks the script runs with fake ones, each a function of the parsed arguments that
-returns the argument vector to run, its extra environment and what to do first; `main` then runs them, and a test reads
+`test_check_local.py` replaces `check_local.CHECKS` (and reads `check_local.CHECKS[name]` directly to compare its
+commands with CI's) with fake checks, each a function of the parsed arguments that returns the argument vector to run,
+its extra environment and what to do first, and replaces `check_local.uncommitted` when testing the warning for
+uncommitted changes; `main` then runs them, and a test reads
 what a check printed from its log, whose first line is the command and whose last is the last line the check printed. Every
 check's process gets its environment from `check_env`, which puts this checkout's src/ first on PYTHONPATH and what was
 there after it (`test_a_check_imports_the_mara_of_the_checkout_it_runs_in`), so a fake check that prints its PYTHONPATH sees
@@ -534,7 +536,9 @@ Python script the test writes into `tmp_path` (`_gh`), `--interval 0`, and `--wo
 files the test writes (none unless given, so the repository's own are never read). The stand-in answers by the shape of
 each call and fails loudly on any other: gh pr view with the next head, gh pr checks with the next poll (or "no checks
 reported" for a poll given as "none"), gh run view --job with that job's log (an expired log for a job given none), gh
-api with the rulesets (each active unless the test names it disabled), and, for the Reference run, gh run list with
+api with `main`'s branch protection required checks (`repos/{owner}/{repo}/branches/main/protection/required_status_checks`,
+or HTTP 404 `Branch not protected` when unprotected) and the rulesets (each active unless the test names it disabled),
+and, for the Reference run, gh run list with
 main's runs only when given the arguments `reference_run` passes (`--workflow mara-review --branch main --event push
 --status completed --limit 10 --json databaseId,headSha`), gh run view <run> --json jobs with two jobs, a mock review
 job first (the run's times 100 plus 2, a job with no log) and the L0 job (the run's times 100 plus 1), so a reader of
@@ -793,3 +797,11 @@ runner that is given, and the mock config with `tool_triage` and `training` repl
 takes the day from the clock, so they date their entries from today. Their target is a git repository with an origin
 (`_review` makes it with real git; `origin=False` leaves the origin out), since only a named target takes a ruling, and
 their runner's results carry no fingerprint: the review stamps them.
+
+## The report and HTML scripts (`scripts/build_html.py`, `scripts/count_words.py`)
+
+`test_security_regressions.py` imports `scripts/build_html.py` and calls `safe_body` and `csp_hash`, reading
+`build_html.JS`, `build_html.CSS` and `build_html.OUT`. `test_report_scripts.py` imports `scripts/count_words.py` and
+calls `count` and `main(parts, threshold)` directly (so CLI argument parsing lives in `_cli`, leaving `main`'s signature
+intact), and runs `scripts/build_html.py` and `scripts/count_words.py` as child processes for `--help` and unknown
+flags.

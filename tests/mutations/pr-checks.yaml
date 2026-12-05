@@ -179,3 +179,18 @@ mutations:
   caught_by: tests/test_pr_checks.py::test_a_step_under_unknown_step_that_is_not_clean_is_named_by_its_command
   old: '            from_command = step == UNKNOWN_STEP and text.startswith(STEP_RUN)'
   new: '            from_command = False'
+- name: branch protection required checks are dropped
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_workflow_that_did_not_run_and_branch_protection_requires_exits_1
+  old: '        out.append(("branch protection (main)", contexts))'
+  new: '        pass'
+- name: unprotected main HTTP 404 is treated as a gh failure
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_unprotected_main_returns_no_required_checks_and_does_not_fail_as_gh_error
+  old: '        if BRANCH_NOT_PROTECTED not in (e.stderr or ""):'
+  new: '        if True:'
+- name: branch protection API errors are silently swallowed
+  file: scripts/pr_checks.py
+  caught_by: tests/test_pr_checks.py::test_a_branch_protection_api_error_exits_2_and_names_the_call
+  old: '        if BRANCH_NOT_PROTECTED not in (e.stderr or ""):'
+  new: '        if False:'

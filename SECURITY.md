@@ -11,7 +11,7 @@ problems in MARA itself.
 ## Scope
 
 In scope: `src/mara/**`, `scripts/**`, `.github/workflows/**`, `tools/versions.lock`,
-`tools/*-requirements.txt` and the configuration under `config/`. That includes the local web
+`tools/*requirements*.txt` and the configuration under `config/`. That includes the local web
 workbench `mara serve` (`src/mara/web/`): its loopback-only listener, the session token, the Host,
 Origin and Sec-Fetch-Site checks, the hash-based Content-Security-Policy and the review and job
 subprocesses it starts (design: [docs/adr/0006-local-web-workbench.md](docs/adr/0006-local-web-workbench.md)).

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -107,3 +108,16 @@ def test_citations_check_the_ledger_and_the_executive_summary(tmp_path, capsys):
 
 def test_the_committed_report_passes_both_checks():
     assert count_words.main() == 0 and check_citations.main() == 0
+
+
+def test_build_html_and_count_words_help_exits_0_and_writes_nothing():
+    import build_html
+
+    before_mtime = build_html.OUT.stat().st_mtime_ns
+    for script, marker in (("build_html.py", "wrote "), ("count_words.py", "合計")):
+        path = str(ROOT / "scripts" / script)
+        ok = subprocess.run([sys.executable, path, "--help"], capture_output=True, text=True, encoding="utf-8")
+        assert ok.returncode == 0 and "usage:" in ok.stdout and marker not in ok.stdout
+        bad = subprocess.run([sys.executable, path, "--bogus"], capture_output=True, text=True, encoding="utf-8")
+        assert bad.returncode == 2 and "unrecognized arguments" in bad.stderr and marker not in bad.stdout
+    assert build_html.OUT.stat().st_mtime_ns == before_mtime

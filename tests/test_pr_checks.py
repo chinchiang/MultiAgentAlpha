@@ -58,6 +58,13 @@ elif args[:2] == ["run", "download"] and args[3:6] == ["-n", "l0-sarif", "-D"] a
     if not artifact.exists():
         sys.exit("no valid artifacts found to download")
     shutil.copytree(artifact, args[6])
+elif args == ["api", "repos/{owner}/{repo}/branches/main/protection/required_status_checks"]:
+    prot = json.loads((here / "protection.json").read_text())
+    if prot == "unprotected":
+        sys.exit("gh: Branch not protected (HTTP 404)")
+    if prot == "error":
+        sys.exit("gh: Internal Server Error (HTTP 500)")
+    print(json.dumps({"contexts": prot, "checks": [{"context": c} for c in prot]}))
 elif args == ["api", "repos/{owner}/{repo}/rulesets"]:
     disabled = json.loads((here / "disabled.json").read_text())
     print(json.dumps([{"id": i, "name": name, "enforcement": "disabled" if name in disabled else "active"}
@@ -78,7 +85,7 @@ def _check(name: str, bucket: str = "pass", seconds: int = 9, job: int | None = 
 
 
 def _gh(tmp_path: Path, *polls: list[dict] | str, heads: list[str] | None = None, logs: dict[int, str] | None = None,
-        rulesets: dict[str, list[str]] | None = None, disabled: tuple[str, ...] = (),
+        protection: list[str] | str | None = None, rulesets: dict[str, list[str]] | None = None, disabled: tuple[str, ...] = (),
         workflows: dict[str, str] | None = None, main_runs: dict[int, str | None] | None = None,
         artifacts: dict[int, list[dict] | None] | None = None) -> Path:
     """A directory holding the stand-in gh and its answers; the path of the gh.
@@ -96,6 +103,7 @@ def _gh(tmp_path: Path, *polls: list[dict] | str, heads: list[str] | None = None
     (d / "workflows").mkdir()
     (d / "head").write_text("\n".join(heads or ["a" * 40]))
     (d / "polls.json").write_text(json.dumps(list(polls)))
+    (d / "protection.json").write_text(json.dumps([] if protection is None else protection))
     (d / "rulesets.json").write_text(json.dumps(rulesets or {"R1": []}))
     (d / "disabled.json").write_text(json.dumps(list(disabled)))
     main_runs = {21: _main_l0(CLEAN["semgrep"])} if main_runs is None else main_runs
@@ -482,27 +490,48 @@ WORKFLOWS = {
     "governance.yml": "name: governance-check\non:\n  schedule: [{cron: '0 3 * * 1'}]\njobs:\n  check:\n    runs-on: ubuntu-latest\n",
     "mara-review.yml": "name: mara-review\non: [pull_request, push]\njobs:\n  l0:\n    name: L0 deterministic tools\n",
 }
-NOT_RUN = "not run  docs-check (report build, word count, citations)  required by "
+NOT_RUN = "not run  docs-check (report build, word count, citations)  "
 
 
 def test_a_workflow_a_pull_request_triggers_that_did_not_run_is_listed_with_no_ruleset_requiring_it(tmp_path, capsys):
-    """docs-check runs only when its paths change, so a change outside them has no such check; no ruleset requires it,
-    so the merge is not held. A workflow no pull request triggers (governance-check) is not expected, and not listed."""
+    """docs-check runs only when its paths change, so a change outside them has no such check; neither branch protection
+    nor any ruleset requires it, so the merge is not held. A workflow no pull request triggers (governance-check) is not
+    expected, and not listed."""
     assert _run(_gh(tmp_path, JOBS, logs=_ci(), workflows=WORKFLOWS)) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "no ruleset"
+    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "not required"
 
 
 def test_a_workflow_that_did_not_run_and_a_ruleset_requires_exits_1(tmp_path, capsys):
     gh = _gh(tmp_path, JOBS, logs=_ci(), workflows=WORKFLOWS, rulesets={"R1": ["report build, word count, citations"]})
     assert _run(gh) == 1
-    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "R1"
+    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "required by R1"
 
 
 def test_a_ruleset_not_enforced_requires_nothing(tmp_path, capsys):
     gh = _gh(tmp_path, JOBS, logs=_ci(), workflows=WORKFLOWS, disabled=("R2",),
              rulesets={"R1": [], "R2": ["report build, word count, citations"]})
     assert _run(gh) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "no ruleset"
+    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "not required"
+
+
+def test_a_workflow_that_did_not_run_and_branch_protection_requires_exits_1(tmp_path, capsys):
+    gh = _gh(tmp_path, JOBS, logs=_ci(), workflows=WORKFLOWS, protection=["report build, word count, citations"])
+    assert _run(gh) == 1
+    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "required by branch protection (main)"
+
+
+def test_unprotected_main_returns_no_required_checks_and_does_not_fail_as_gh_error(tmp_path, capsys):
+    gh = _gh(tmp_path, JOBS, logs=_ci(), workflows=WORKFLOWS, protection="unprotected")
+    assert _run(gh) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == NOT_RUN + "not required"
+
+
+def test_a_branch_protection_api_error_exits_2_and_names_the_call(tmp_path, capsys):
+    gh = _gh(tmp_path, JOBS, logs=_ci(), workflows=WORKFLOWS, protection="error")
+    assert _run(gh) == 2
+    assert capsys.readouterr().err.splitlines() == [
+        "ERROR: gh api repos/{owner}/{repo}/branches/main/protection/required_status_checks failed: gh: Internal Server Error (HTTP 500)"
+    ]
 
 
 # waiting, the head moving, gh failing

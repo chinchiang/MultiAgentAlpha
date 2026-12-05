@@ -1,0 +1,19 @@
+focused:
+- tests/test_report_scripts.py
+- tests/test_check_local.py
+mutations:
+- name: build_html.py --help still builds instead of parsing arguments
+  file: scripts/build_html.py
+  caught_by: tests/test_report_scripts.py::test_build_html_and_count_words_help_exits_0_and_writes_nothing
+  old: '    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args(argv)'
+  new: '    pass'
+- name: count_words.py --help still runs instead of parsing arguments
+  file: scripts/count_words.py
+  caught_by: tests/test_report_scripts.py::test_build_html_and_count_words_help_exits_0_and_writes_nothing
+  old: '    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args(argv)'
+  new: '    pass'
+- name: check_local.py --help still says worktree has four checks
+  file: scripts/check_local.py
+  caught_by: tests/test_check_local.py::test_help_states_the_worktree_check_count_accurately
+  old: 'worktree: the five of the working tree'
+  new: 'worktree: the four of the working tree'

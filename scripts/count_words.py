@@ -6,6 +6,7 @@ delivery message can state the skill's verification items 2 and 3 with actual nu
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -51,5 +52,10 @@ def main(parts: Path = PARTS, threshold: int = THRESHOLD) -> int:
     return 0 if ok else 1
 
 
+def _cli(argv: list[str] | None = None) -> int:
+    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args(argv)
+    return main()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_cli())

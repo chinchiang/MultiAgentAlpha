@@ -17,7 +17,8 @@ A change that becomes a pull request goes through these steps in order. Each end
    reads a name the base's module lacks (`import mod`, then `mod.name`), fails at its own line on a `TypeError`
    (`unexpected keyword argument`) or an `AttributeError` (`module '<m>' has no attribute '<n>'`), which shows nothing
    of what it checks; the script reports it `UNREACHED` (its docstring says when). To see its red, make a worktree of
-   the base in `scratch/` (`git worktree add --detach scratch/<name> origin/main`), give the function there that
+   the base in `scratch/` (`git worktree add --detach scratch/<name> $(git merge-base origin/main HEAD)`), give the
+   function there that
    keyword, unused, or the module that name (a value or a function that does no more than let the test reach its
    assertion), copy the test file in, run it with `PYTHONPATH=scratch/<name>/src` and this checkout's interpreter, and
    remove the worktree (`git worktree remove --force scratch/<name>`). A test of a module or a script the base does not have fails there
@@ -31,8 +32,9 @@ A change that becomes a pull request goes through these steps in order. Each end
    two minutes): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
    `scripts/line_width.py` lists (`lines-worktree`) and the control characters of those it adds to any text file
    (`chars-worktree`), over the merge base with `--base` (origin/main by default), committed or not, untracked files
-   included and those git ignores left out; `pytest-worktree`, which checks that every mutation list loads and every
-   pointer of `tests/SEAMS.md` names something that is there; and semgrep, which scans the files as they are, untracked
+   included and those git ignores left out; `pytest-worktree`, which runs `tests/test_mutation_lists.py` (its docstring
+   says what it checks) and `tests/test_seams.py` (every pointer of `tests/SEAMS.md` names something that is there); and
+   semgrep, which scans the files as they are, untracked
    ones included. A finding costs an edit now, and a rebuild of the commits at step 4. mypy, the whole suite and
    gitleaks wait for step 4. Then run each mutation list the change adds or edits once, `scripts/mutate.py <list>
    --focused-only`, one after the other and after `--only worktree` has ended (a mutation edits the files the checks
@@ -64,8 +66,8 @@ A change that becomes a pull request goes through these steps in order. Each end
    the old branch deleted is not carried: `git rm` it). Check that `git diff <name>-old..HEAD` prints nothing, so the
    rebuilt branch holds what the old one did; then delete the old one (`git branch -D <name>-old`). A branch already
    pushed takes `git push --force-with-lease origin <name>`. To move work you have not committed to a branch cut again
-   from `origin/main` (the branch was cut from a stale base, say), carry it in a patch, as step 2 keeps away from the
-   stash, whose stack every worktree and session shares. With every new file of the change registered with `git add -N`,
+   from `origin/main` (the branch was cut from a stale base, say), carry it in a patch rather than the stash, whose
+   stack every worktree and session shares. With every new file of the change registered with `git add -N`,
    record the change (`git diff HEAD --binary > scratch/move.patch`) and check that the patch holds all of it (`git
    apply -R --check scratch/move.patch` exits 0) before anything is discarded: `git reset --hard -q` discards the work,
    and deletes a file registered with `git add -N` from the disk too, so from there the patch is its only copy. Cut the
@@ -108,7 +110,8 @@ A change that becomes a pull request goes through these steps in order. Each end
    scratch/venv313/bin/python -m pip install --no-deps --no-build-isolation -e .
    ```
 
-   Then give the `--base` run `--python scratch/venv313/bin/python`. A mutation edits `src/`, so never run two of these
+   Then give the `--base` run `--python scratch/venv313/bin/python`. A mutation edits the files its list names (not only
+   `src/`), so never run two of these
    at once. Done when every check `check_local.py` runs is `ok`, its osv scans included when `AGENTS.md` asks for them, and
    every mutation of those lists is caught for the reason its name says. Of every other mutation of those lists, read
    each marked catch and each `LEFT` line the summary gathers: a change of the code or of a test can make a `caught_by`
@@ -150,7 +153,8 @@ A change that becomes a pull request goes through these steps in order. Each end
    - each tool's result line from the job logs (the script's docstring names the tools): `ok`, `NOT` with the step to
      read, or `MISS` when the logs hold fewer of the tool's steps than CI runs;
    - each pytest job's skipped tests, in full where no missing tool explains them;
-   - each workflow a pull request triggers that did not run, and the active rulesets requiring one of its checks.
+   - each workflow a pull request triggers that did not run, and whether `main`'s branch protection or an active ruleset
+     requires one of its checks.
 
    Done when it exits 0. On exit 1, read each line it marks: the step a `NOT` names, the job's log for a `MISS` or a
    `LOG`, a failed check's job, and for a required check that did not run, why it did not. When it stops because the

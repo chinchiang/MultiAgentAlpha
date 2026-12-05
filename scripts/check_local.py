@@ -39,8 +39,8 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
                   files it lists over the merge base with --base, committed or not and its untracked files included,
                   are within 150 columns
   chars-worktree  scripts/control_chars.py --worktree: the same lines hold no control character
-  pytest-worktree tests/test_mutation_lists.py and tests/test_seams.py: every mutation list loads, no two lists make
-                  the same mutant, and every pointer of tests/SEAMS.md names something that is there
+  pytest-worktree tests/test_mutation_lists.py (its docstring says what it checks) and tests/test_seams.py (every pointer
+                  of tests/SEAMS.md names something that is there)
   semgrep         as above, last as it takes longest (some 90 seconds here): it scans the files as they are, untracked ones
                   included, so a finding in a new file shows before the first commit
 Not run here: the whole suite on CPython 3.12 and 3.13, the other repository scanners (trivy, zizmor, csp-evaluator, and
@@ -209,7 +209,7 @@ def _say(*parts: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", action="extend", nargs="+", choices=[*CHECKS, *GROUPS], default=None,
-                    help="the checks to run, the seven by default; osv: its four scans; worktree: the four of the working tree; repeats")
+                    help="the checks to run, the seven by default; osv: its four scans; worktree: the five of the working tree; repeats")
     ap.add_argument("--base", default="origin/main",
                     help="lines, chars, gitleaks: the commits since the merge base with this; lines-worktree, chars-worktree: the working tree")
     ap.add_argument("--python312", default=shutil.which("python3.12") or "python3.12", help="builds .venv-typecheck")
