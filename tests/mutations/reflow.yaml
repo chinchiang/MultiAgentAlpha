@@ -51,13 +51,13 @@ mutations:
 - name: an item's other lines repeat its marker
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_a_list_item_s_paragraph_takes_a_hanging_indent_and_a_nested_item_after_it_is_left
-  old: 'filled = _fill(lines[start][:indent], " " * indent, joined, width)'
-  new: 'filled = _fill(lines[start][:indent], lines[start][:indent], joined, width)'
+  old: '    rest_prefix = pad + " " * indent'
+  new: '    rest_prefix = first_prefix'
 - name: an indented paragraph's other lines lose the indent
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_an_indented_paragraph_keeps_its_indent
-  old: 'filled = _fill(lines[start][:indent], " " * indent, joined, width)'
-  new: 'filled = _fill(lines[start][:indent], "", joined, width)'
+  old: '    rest_prefix = pad + " " * indent'
+  new: '    rest_prefix = pad'
 - name: a line may run one character past the width
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_a_line_holds_the_width_and_no_more
@@ -206,10 +206,10 @@ mutations:
   error: Failed
   old: '    return unicodedata.east_asian_width(char) in ("W", "F")'
   new: '    return False'
-- name: a file that is not Markdown is rewrapped
+- name: a file that is not Markdown or Python is rewrapped
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_the_command_line_refuses_with_exit_2_and_leaves_the_file
-  old: '    if a.file.suffix != ".md":'
+  old: '    if a.file.suffix not in (".md", ".py"):'
   new: '    if False:'
 - name: a file that is not there ends in a traceback
   file: scripts/reflow.py
@@ -222,3 +222,43 @@ mutations:
   caught_by: tests/test_reflow.py::test_the_command_line_rewraps_the_file_in_place_and_says_which_lines
   old: '        a.file.write_text(new, encoding="utf-8")'
   new: '        pass'
+- name: --lines range leaving the paragraph before start is accepted
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_lines_refusals_exit_2_with_exact_message_and_leave_the_file
+  old: '        if lo < start or hi > end:'
+  new: '        if hi > end:'
+- name: --lines range leaving the paragraph after end is accepted
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_lines_refusals_exit_2_with_exact_message_and_leave_the_file
+  old: '        if lo < start or hi > end:'
+  new: '        if lo < start:'
+- name: --lines range missing the phrase line is accepted
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_lines_refusals_exit_2_with_exact_message_and_leave_the_file
+  old: '        if not (lo <= at <= hi):'
+  new: '        if False:'
+- name: --lines reversed range is accepted
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_lines_refusals_exit_2_with_exact_message_and_leave_the_file
+  old: "    if a < 1 or a > b:\n        raise Refused(f\"invalid line range {spec!r}"
+  new: "    if a < 1:\n        raise Refused(f\"invalid line range {spec!r}"
+- name: --lines rewraps the whole paragraph instead of the named slice
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_lines_rewraps_only_the_named_lines_of_a_long_list_item
+  old: '        lo, hi = a - base_line, b - base_line'
+  new: '        lo, hi = start, end'
+- name: docstring closing quotes are not counted in the line width
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_python_docstrings_rewrap_module_class_and_function_and_keep_quotes_and_code
+  old: "    if closing:\n        units[-1] += closing"
+  new: "    if False:\n        units[-1] += closing"
+- name: non-docstring triple-quoted strings are treated as docstrings
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks
+  old: '        if tok.type == tokenize.STRING and (*tok.start, *tok.end) in positions:'
+  new: '        if tok.type == tokenize.STRING:'
+- name: code outside a docstring is rewrapped instead of refused
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks
+  old: "    if span is None:\n        raise Refused(f\"line {at + 1} is not in a docstring\")"
+  new: "    if span is None:\n        return Reflowed(text, at + 1, at + 1)"
