@@ -6,7 +6,8 @@ Defaults to config/mara.test.yaml, the production panel with Claude Haiku 4.5 in
 replaces it when set): a connectivity test never needs Opus 5.5's cost. Each model is called once through
 MARA's own provider (Bedrock tool route or structured output, the gateway's CA bundle, Gemini's header key),
 with the same JSON-schema contract the agents use, and must answer 2 + 3 = 5. Exit 1 when any model fails;
-the line names the sanitised provider code or the outcome (refused, truncated, wrong answer), never a key.
+the line names the sanitised provider code, why its provider cannot be built here (a configured CA bundle that is
+absent, say), or the outcome (refused, truncated, wrong answer), never a key.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from mara.config import load_config  # noqa: E402
 from mara.exchange import classify  # noqa: E402
 from mara.providers import make_provider  # noqa: E402
+from mara.providers.base import ProviderConfigError  # noqa: E402
 from mara.workspace import Workspace  # noqa: E402
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answer", "note"],
@@ -35,7 +37,7 @@ def smoke(spec) -> tuple[bool, str]:
     t = time.monotonic()
     try:
         c = classify(make_provider(spec).complete(system=SYSTEM, user=USER, schema=SCHEMA, role="smoke"), SCHEMA)
-    except RuntimeError as e:  # the providers' sanitised codes
+    except (RuntimeError, ProviderConfigError) as e:  # the providers' sanitised codes, or a provider that cannot be built here
         return False, f"{e} ({time.monotonic() - t:.1f} s)"
     took = f"{c.input_tokens}/{c.output_tokens} tokens, {time.monotonic() - t:.1f} s"
     served = f", served {c.served_model}" if c.served_model and c.served_model != spec.model else ""
