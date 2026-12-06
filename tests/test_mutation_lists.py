@@ -30,14 +30,19 @@ def test_mutation_lists_are_found():
 
 def list_problems(path: Path, root: Path) -> str:
     """What is wrong with a mutation list: what `mutate.load` refuses, then each mutation with no `caught_by`, which
-    `mutate.py` leaves optional and this repository requires; empty when nothing is."""
+    `mutate.py` leaves optional and this repository requires (none read from a file that is not YAML, or holds no
+    mapping); empty when nothing is."""
     try:
         mutate.load(path, root)
         problems = []
     except ValueError as e:
         problems = [str(e)]
-    mutations = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("mutations") or []
-    problems += [f"{m.get('name', m)}: no caught_by" for m in mutations if "caught_by" not in m]
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError):
+        data = None  # what mutate.load refused it for says why
+    mutations = data.get("mutations") if isinstance(data, dict) and isinstance(data.get("mutations"), list) else None
+    problems += [f"{m.get('name', m)}: no caught_by" for m in mutations or [] if isinstance(m, dict) and "caught_by" not in m]
     return "; ".join(problems)
 
 
@@ -98,6 +103,20 @@ def test_a_mutation_without_caught_by_is_named_and_one_with_it_is_not(tmp_path):
     stale = {**named, "old": "LIMIT = 9"}
     path.write_text(json.dumps({"focused": ["tests/test_window.py"], "mutations": [stale, unnamed[0]]}), encoding="utf-8")
     assert list_problems(path, tmp_path) == "a wider window: `old` occurs 0 times in src/window.py; a narrower window: no caught_by"
+
+
+def test_a_list_that_is_not_yaml_or_holds_no_mapping_is_named_with_why_and_no_traceback(tmp_path):
+    """What mutate.load says reaches the failure of test_a_mutation_list_loads: a list that does not parse, or whose top
+    level is no mapping, is looked at for no caught_by."""
+    path = tmp_path / "window.yaml"
+    path.write_text("mutations:\n  - name: a\n- name: b\n", encoding="utf-8")
+    assert list_problems(path, tmp_path).startswith("not YAML: line 3, column 1: ")
+    path.write_text("- name: a\n", encoding="utf-8")
+    assert list_problems(path, tmp_path).startswith("the list's top level is a list")
+    path.write_text("mutations: [a]\n", encoding="utf-8")
+    assert list_problems(path, tmp_path) == "mutations: 'a' is not a mapping"
+    path.write_text("mutations: 5\n", encoding="utf-8")
+    assert list_problems(path, tmp_path) == "mutations: a int, not a list"
 
 
 def test_a_requires_python_that_is_not_a_specifier_does_not_load_and_one_that_is_does(tmp_path):

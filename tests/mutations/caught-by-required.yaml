@@ -6,20 +6,26 @@ mutations:
   - name: a mutation without caught_by is not named
     file: tests/test_mutation_lists.py
     caught_by: tests/test_mutation_lists.py::test_a_mutation_without_caught_by_is_named_and_one_with_it_is_not
-    old: '    problems += [f"{m.get(''name'', m)}: no caught_by" for m in mutations if "caught_by" not in m]'
+    old: '    problems += [f"{m.get(''name'', m)}: no caught_by" for m in mutations or [] if isinstance(m, dict) and "caught_by" not in m]'
     new: '    problems += []'
   - name: only the first mutation is checked for caught_by
     file: tests/test_mutation_lists.py
     caught_by: tests/test_mutation_lists.py::test_a_mutation_without_caught_by_is_named_and_one_with_it_is_not
-    old: 'no caught_by" for m in mutations if'
-    new: 'no caught_by" for m in mutations[:1] if'
+    old: 'no caught_by" for m in mutations or [] if'
+    new: 'no caught_by" for m in (mutations or [])[:1] if'
   - name: a mutation with caught_by is named too
     file: tests/test_mutation_lists.py
     caught_by: tests/test_mutation_lists.py::test_a_mutation_without_caught_by_is_named_and_one_with_it_is_not
-    old: 'for m in mutations if "caught_by" not in m]'
-    new: 'for m in mutations]'
+    old: 'if isinstance(m, dict) and "caught_by" not in m]'
+    new: 'if isinstance(m, dict)]'
   - name: what mutate.load refuses is dropped
     file: tests/test_mutation_lists.py
     caught_by: tests/test_mutation_lists.py::test_a_mutation_without_caught_by_is_named_and_one_with_it_is_not
     old: '        problems = [str(e)]'
     new: '        problems = []'
+  - name: list_problems's second read of a list that is not YAML ends in a traceback
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_that_is_not_yaml_or_holds_no_mapping_is_named_with_why_and_no_traceback
+    error: ParserError
+    old: '        data = None  # what mutate.load refused it for says why'
+    new: '        raise'
