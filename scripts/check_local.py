@@ -180,6 +180,7 @@ def venv_drift(version: tuple[int, int] | None = None, held: dict[str, str] | No
     left out. (None, []) for a Python with none."""
     # packaging is imported here, not at the top: scripts/osv_watch.py imports OSV_SCANS from this module in a job that
     # installs tools/bootstrap-requirements.txt alone (.github/workflows/osv-watch.yml), which holds no packaging
+    # (tests/test_check_local.py::test_check_local_imports_at_its_top_only_what_the_osv_watch_job_installs)
     from packaging.utils import canonicalize_name
 
     lock = DEV_REQUIREMENTS.get(version or sys.version_info[:2])

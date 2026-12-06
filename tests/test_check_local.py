@@ -4,6 +4,8 @@ before the push with every output kept."""
 from __future__ import annotations
 
 import argparse
+import ast
+import importlib.metadata
 import os
 import re
 import subprocess
@@ -11,10 +13,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from packaging.utils import canonicalize_name
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_local  # noqa: E402
+from advisory_facts import read_lock  # noqa: E402
 
 WORKFLOW = (ROOT / ".github" / "workflows" / "mara-review.yml").read_text(encoding="utf-8")
 VENV_DRIFT = check_local.venv_drift  # the real one, which _no_venv_drift replaces for every test
@@ -375,3 +379,74 @@ def test_the_reinstall_is_pips_where_the_environment_holds_pip_and_uvs_where_it_
         f"{sys.executable} -m pip install --require-hashes --only-binary=:all: -r {lock}"
     assert check_local.reinstall("tools/dev-requirements-py312.txt", pip=False) == \
         f"uv pip install --python {sys.executable} --require-hashes --only-binary=:all: -r {lock}"
+
+
+def _bootstrap_modules() -> set[str]:
+    """The top-level modules the distributions tools/bootstrap-requirements.txt pins (read_lock) install, as this
+    environment's metadata maps them (PyYAML installs yaml): the dev requirements hold each of them."""
+    pinned = read_lock(ROOT / "tools" / "bootstrap-requirements.txt")
+    return {module for module, dists in importlib.metadata.packages_distributions().items()
+            if any(canonicalize_name(d) in pinned for d in dists)}
+
+
+def _top_level_imports(tree: ast.Module) -> list[str]:
+    """The first part of each module a module's top level imports: its statements, and those under a module-level
+    `if`, `try` (`except*` too) or `with`, not those in a function or a class. A relative import (`from . import x`) is
+    left out: a script of scripts/ is no package."""
+    found, todo = [], list(tree.body)
+    while todo:
+        node = todo.pop(0)
+        if isinstance(node, ast.Import):
+            found += [alias.name.split(".")[0] for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            found.append(node.module.split(".")[0])
+        elif isinstance(node, (ast.If, ast.Try, ast.TryStar, ast.With)):
+            todo += [*node.body, *getattr(node, "orelse", []), *getattr(node, "finalbody", []),
+                     *(n for handler in getattr(node, "handlers", []) for n in handler.body)]
+    return found
+
+
+def _imports_beyond(path: Path, allowed: set[str], local: Path) -> list[str]:
+    """Each module the module at `path` imports at its top level that is neither in the standard library nor in
+    `allowed`, sorted, and, for one that is a module of the directory `local` (`<local>/<name>.py`), those it and the
+    modules of `local` it imports import at their top level in turn, as `<module> (through <name>)`, `<name>` the first
+    module of `local` on the way."""
+    beyond, seen, todo = set(), {path.stem}, [(path, None)]
+    while todo:
+        module, through = todo.pop(0)
+        for name in _top_level_imports(ast.parse(module.read_text(encoding="utf-8"))):
+            if (local / f"{name}.py").is_file():
+                if name not in seen:
+                    seen.add(name)
+                    todo.append((local / f"{name}.py", through or name))
+            elif name not in sys.stdlib_module_names and name not in allowed:
+                beyond.add(name if through is None else f"{name} (through {through})")
+    return sorted(beyond)
+
+
+def test_check_local_imports_at_its_top_only_what_the_osv_watch_job_installs():
+    """scripts/osv_watch.py imports check_local in .github/workflows/osv-watch.yml's job, which installs
+    tools/bootstrap-requirements.txt alone and runs on a schedule, not on a pull request: a top-level import of
+    anything else (packaging, or a module of scripts/ that imports it) would pass a pull request's CI and fail that job.
+    A function imports it where it is used instead, as venv_drift imports packaging."""
+    assert _imports_beyond(ROOT / "scripts" / "check_local.py", _bootstrap_modules(), ROOT / "scripts") == []
+
+
+def test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_local_modules_and_one_in_a_function_is_not(
+        tmp_path):
+    """A module of the local directory imported at the top is read in turn; an import inside a function or a class is
+    not at the top, and one under a module-level `if`, `try` (`except*` too) or `with` is."""
+    (tmp_path / "a.py").write_text("from __future__ import annotations\nimport os\nimport yaml\nfrom packaging.utils import x\n"
+                                   "import b\nif os.name:\n    import tomlkit\ntry:\n    import regex\nexcept ImportError:\n"
+                                   "    pass\nwith open(os.devnull):\n    import ujson\ntry:\n    import cbor2\nexcept* ImportError:\n"
+                                   "    pass\n\n\ndef f():\n    import requests\n\n\nclass C:\n"
+                                   "    import httpx\n",
+                                   encoding="utf-8")
+    (tmp_path / "b.py").write_text("import json\nimport attrs\nimport a\n", encoding="utf-8")
+    assert _imports_beyond(tmp_path / "a.py", {"yaml"}, tmp_path) == [
+        "attrs (through b)", "cbor2", "packaging", "regex", "tomlkit", "ujson"]
+
+
+def test_the_bootstrap_closure_s_pyyaml_is_read_as_the_module_it_installs():
+    """tools/bootstrap-requirements.txt pins the distribution PyYAML, which installs the module yaml."""
+    assert "yaml" in _bootstrap_modules()
