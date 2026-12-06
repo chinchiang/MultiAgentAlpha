@@ -2,12 +2,14 @@
 
   python3 scripts/live_smoke.py [--config config/mara.test.yaml]
 
-Defaults to config/mara.test.yaml, the production panel with Claude Haiku 4.5 in Claude's seat ($AWS_MODEL
-replaces it when set): a connectivity test never needs Opus 5.5's cost. Each model is called once through
-MARA's own provider (Bedrock tool route or structured output, the gateway's CA bundle, Gemini's header key),
-with the same JSON-schema contract the agents use, and must answer 2 + 3 = 5. Exit 1 when any model fails;
-the line names the sanitised provider code, why its provider cannot be built here (a configured CA bundle that is
-absent, say), or the outcome (refused, truncated, wrong answer), never a key.
+Defaults to config/mara.test.yaml, the production panel with Claude Haiku 4.5 in Claude's seat ($AWS_MODEL replaces it
+when set): a connectivity test never needs Opus 5.5's cost. Each model is called once through MARA's own provider
+(Bedrock tool route or structured output, the gateway's CA bundle, Gemini's header key), with the same JSON-schema
+contract the agents use, and must answer 2 + 3 = 5. Each call's prompt carries a random 48-bit tag, so two calls all but
+never send the same request, and a gateway with an exact-match response cache (LiteLLM's) cannot answer for a model it
+never called. Not pure: it calls every model of the config. Exit 1 when any model fails; the line names the sanitised
+provider code, why its provider cannot be built here (a configured CA bundle that is absent, say), or the outcome
+(refused, truncated, wrong answer), never a key.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +39,9 @@ def smoke(spec) -> tuple[bool, str]:
     """(ok, one-line outcome) for one model."""
     t = time.monotonic()
     try:
-        c = classify(make_provider(spec).complete(system=SYSTEM, user=USER, schema=SCHEMA, role="smoke"), SCHEMA)
+        # the random tag of the module docstring
+        user = f"{USER} (smoke check {uuid.uuid4().hex[:12]}; ignore this tag)"
+        c = classify(make_provider(spec).complete(system=SYSTEM, user=user, schema=SCHEMA, role="smoke"), SCHEMA)
     except (RuntimeError, ProviderConfigError) as e:  # the providers' sanitised codes, or a provider that cannot be built here
         return False, f"{e} ({time.monotonic() - t:.1f} s)"
     took = f"{c.input_tokens}/{c.output_tokens} tokens, {time.monotonic() - t:.1f} s"

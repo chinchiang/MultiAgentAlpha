@@ -14,11 +14,11 @@ sys.path.insert(0, str(ROOT / "src"))
 # mara.model_eval's); the AWS chain's (botocore's providers and profile variables); and the Anthropic SDK's credential
 # chain's (its token, profile and workload identity federation, and its Bedrock client's bearer token).
 # tests/test_credential_guard.py holds the list to them, and reads config/local/ (ignored by git) too: LMSTUDIO_API_KEY
-# is named only by the owner's config there.
+# and GLM_API_KEY are named only by the owner's configs there.
 CREDENTIAL_VARIABLES = (
     "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
     "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAICOMPATIBLE_API_KEY",
-    "DEEPSEEK_LOCAL_KEY", "GLM_LOCAL_KEY", "NIM_LOCAL_KEY", "LMSTUDIO_API_KEY",
+    "DEEPSEEK_LOCAL_KEY", "GLM_LOCAL_KEY", "NIM_LOCAL_KEY", "LMSTUDIO_API_KEY", "GLM_API_KEY",
     "AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "AWS_SECURITY_TOKEN", "AWS_CREDENTIAL_FILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN",
     "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
