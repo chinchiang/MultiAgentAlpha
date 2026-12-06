@@ -6,3 +6,13 @@ mutations:
     old: '    except (RuntimeError, ProviderConfigError) as e:'
     new: '    except RuntimeError as e:'
     error: ProviderConfigError
+  - name: every call sends the one fixed prompt again
+    file: scripts/live_smoke.py
+    caught_by: tests/test_cloud_providers.py::test_live_smoke_never_sends_a_prompt_twice_so_a_caching_gateway_cannot_answer_from_its_cache
+    old: '        user = f"{USER} (smoke check {uuid.uuid4().hex[:12]}; ignore this tag)"'
+    new: '        user = USER'
+  - name: the tag is the same on every call
+    file: scripts/live_smoke.py
+    caught_by: tests/test_cloud_providers.py::test_live_smoke_never_sends_a_prompt_twice_so_a_caching_gateway_cannot_answer_from_its_cache
+    old: '{uuid.uuid4().hex[:12]}'
+    new: "{'0' * 12}"

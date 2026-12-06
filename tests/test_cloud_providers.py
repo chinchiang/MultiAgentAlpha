@@ -391,6 +391,37 @@ def test_live_smoke_reports_a_provider_it_cannot_build_and_goes_on(monkeypatch, 
     assert lines[3].startswith("2/3 models answered")
 
 
+def test_live_smoke_never_sends_a_prompt_twice_so_a_caching_gateway_cannot_answer_from_its_cache(monkeypatch, capsys):
+    """Each call asks the same question with a random tag, so no two calls of these runs send the same prompt: a
+    gateway that answers a repeated request from its response cache (LiteLLM's) would report a model never called."""
+    import sys
+    from pathlib import Path
+
+    from mara.providers.base import STOP_END, RawReply
+
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "scripts"))
+    import live_smoke
+
+    sent = []
+
+    class Fake:
+        def __init__(self, spec):
+            self.name = spec.name
+
+        def complete(self, **kw):
+            sent.append((self.name, kw["user"]))
+            return RawReply(STOP_END, answer_text='{"answer": 5, "note": "ok"}')
+
+    monkeypatch.setattr(live_smoke, "make_provider", Fake)
+    monkeypatch.delenv("AWS_MODEL", raising=False)
+    monkeypatch.setattr(sys, "argv", ["live_smoke.py"])
+    assert live_smoke.main() == 0 and live_smoke.main() == 0
+    assert [name for name, _ in sent] == ["claude-reviewer", "gemini-reviewer", "glm-reviewer"] * 2
+    assert all(user.startswith(live_smoke.USER) for _, user in sent), [user for _, user in sent]
+    assert len({user for _, user in sent}) == 6, [user for _, user in sent]
+
+
 def test_gemini_treats_null_token_counts_as_zero():
     body = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(GOOD)}]}}],
             "usageMetadata": {"promptTokenCount": None, "candidatesTokenCount": None, "thoughtsTokenCount": None}}
