@@ -245,21 +245,43 @@ def _floors(in_file: Path) -> dict:
     return floors
 
 
-def test_each_model_eval_floor_is_at_the_release_its_comment_says_fixes_it():
-    """A floor in tools/model-eval-requirements.in is there for an advisory its comment closes with `fixed in X`: the floor is
-    X or later, so lowering the floor, or naming a later fix without raising it, is caught. A floor whose whole line is
-    removed is not caught."""
+def _floor_problems(in_file: Path) -> dict[str, str]:
+    """Canonical name -> what is wrong with it, for each `>=` floor of `in_file` whose comment gives no release of the form
+    `fixed in X`, gives more than one, or whose floor is below that X."""
     from packaging.version import Version
 
-    floors = _floors(ROOT / "tools/model-eval-requirements.in")
+    problems = {}
+    for name, (floor, comment) in _floors(in_file).items():
+        fixes = re.findall(r"fixed in (\d[\w.]*\d)", comment)
+        if not fixes:
+            problems[name] = "no release of the form `fixed in X` could be read from its comment"
+        elif len(fixes) > 1:
+            problems[name] = f"its comment names {len(fixes)} releases of the form `fixed in X`; name the one fix"
+        elif floor < Version(fixes[0]):
+            problems[name] = f"floor {floor} < fixed in {fixes[0]}"
+    return problems
+
+
+def test_each_model_eval_floor_is_at_the_release_its_comment_says_fixes_it():
+    """A floor in tools/model-eval-requirements.in is there for an advisory its comment names once as `fixed in X`: the
+    floor is X or later, so lowering the floor, naming a later fix without raising it, or naming a second fix beside it,
+    is caught. A floor whose whole line is removed is caught only while that leaves fewer than 11."""
+    in_file = ROOT / "tools/model-eval-requirements.in"
+    floors = _floors(in_file)
     assert len(floors) >= 11, sorted(floors)
-    below = {}
-    for name, (floor, comment) in floors.items():
-        fixed = re.search(r"fixed in (\d[\w.]*\d)", comment)
-        assert fixed, f"{name}: no release of the form `fixed in X` could be read from its comment"
-        if floor < Version(fixed.group(1)):
-            below[name] = f"floor {floor} < fixed in {fixed.group(1)}"
-    assert not below, below
+    assert _floor_problems(in_file) == {}
+
+
+def test_a_floor_comment_that_names_two_fixes_is_refused_so_the_check_reads_the_one_that_counts(tmp_path):
+    """The check reads one `fixed in X` per floor; a comment naming two (an older advisory's fix beside the newer one)
+    would be read for whichever comes first, and a floor below the other would pass. Such a comment is refused, so the
+    one release it compares against is the one the comment means."""
+    in_file = tmp_path / "x.in"
+    in_file.write_text("garak==0.17.1\n"
+                       "filelock>=4.3.0  # GHSA-1, fixed in 4.2.1;\n"
+                       "#   and GHSA-2, fixed in 4.3.0\n"
+                       "pyasn1>=0.6.5  # GHSA-3, fixed in 0.6.5\n", encoding="utf-8")
+    assert _floor_problems(in_file) == {"filelock": "its comment names 2 releases of the form `fixed in X`; name the one fix"}
 
 
 def test_the_model_eval_lockfile_pins_every_floor_or_later():
