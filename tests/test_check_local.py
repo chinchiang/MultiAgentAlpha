@@ -17,6 +17,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_local  # noqa: E402
 
 WORKFLOW = (ROOT / ".github" / "workflows" / "mara-review.yml").read_text(encoding="utf-8")
+VENV_DRIFT = check_local.venv_drift  # the real one, which _no_venv_drift replaces for every test
+
+
+@pytest.fixture(autouse=True)
+def _no_venv_drift(monkeypatch):
+    """main warns when this interpreter's environment differs from its dev requirements (venv_drift); a test of another part of
+    the summary is not to see that warning, whatever environment runs it."""
+    monkeypatch.setattr(check_local, "venv_drift", lambda: (None, []))
 
 
 def test_the_lint_is_the_one_ci_runs():
@@ -308,3 +316,62 @@ def test_help_states_the_worktree_check_count_accurately(capsys):
     out = capsys.readouterr().out
     assert len(check_local.WORKTREE_CHECKS) == 5
     assert "worktree: the five of the working tree" in out and "worktree: the four" not in out
+
+
+def test_a_pin_the_environment_holds_at_another_version_or_not_at_all_is_drift(tmp_path):
+    """What the environment holds beyond the lock (the editable mara, the build tools) is not drift."""
+    lock = tmp_path / "dev.txt"
+    lock.write_text("# a hash-locked closure\n"
+                    f"anthropic==1.11.0 \\\n    --hash=sha256:{'a' * 64}\n"
+                    f"Boto3==1.43.108 \\\n    --hash=sha256:{'b' * 64}\n"
+                    f"pyyaml==6.0.3 \\\n    --hash=sha256:{'c' * 64}\n", encoding="utf-8")
+    held = {"anthropic": "1.10.0", "pyyaml": "6.0.3", "mara": "0.21.14", "setuptools": "80.0.0"}
+    assert check_local.lock_drift(lock, held) == ["anthropic 1.10.0 (lock 1.11.0)", "boto3 not installed (lock 1.43.108)"]
+    assert check_local.lock_drift(lock, {**held, "anthropic": "1.11.0", "boto3": "1.43.108"}) == []
+
+
+def test_the_lock_an_environment_is_held_to_is_the_dev_requirements_of_its_python():
+    """CPython 3.11, 3.12 and 3.13 each have their dev requirements, the file resolved on it (its header says on which);
+    a Python with none is held to nothing."""
+    from packaging.utils import canonicalize_name
+
+    assert sorted(check_local.DEV_REQUIREMENTS.values()) == sorted(p.relative_to(ROOT).as_posix()
+                                                            for p in (ROOT / "tools").glob("dev-requirements*.txt"))
+    for version, lock in check_local.DEV_REQUIREMENTS.items():
+        resolved_on = re.search(r"on CPython (\d+)\.(\d+)\.", (ROOT / lock).read_text(encoding="utf-8"))
+        assert resolved_on and tuple(map(int, resolved_on.groups())) == version, lock
+        pins = {}
+        for line in (ROOT / lock).read_text(encoding="utf-8").splitlines():
+            if "==" in line and not line.startswith("#"):
+                name, _, rest = line.partition("==")
+                pins[canonicalize_name(name)] = rest.split()[0]
+        assert VENV_DRIFT(version, pins) == (lock, []), version
+        older = {**pins, "anthropic": "0.1.0"}
+        assert VENV_DRIFT(version, older) == (lock, [f"anthropic 0.1.0 (lock {pins['anthropic']})"]), version
+    assert VENV_DRIFT((3, 14), {}) == (None, [])
+
+
+def test_an_environment_that_drifted_from_its_lock_is_warned_of_with_how_to_reinstall_it(tmp_path, monkeypatch, capsys):
+    """The suite and the lint run with the environment's packages: one at another version than CI's lock can pass here and
+    fail there. A warning, not a failure."""
+    monkeypatch.setattr(check_local, "CHECKS", {"ruff": lambda a: ([sys.executable, "-c", "print('ok')"], {}, None)})
+    monkeypatch.setattr(check_local, "venv_drift", lambda: ("tools/dev-requirements-py312.txt",
+                                                            ["anthropic 1.10.0 (lock 1.11.0)", "boto3 not installed (lock 1.43.108)"]))
+    assert check_local.main(["--only", "ruff", "--logs", str(tmp_path / "1")]) == 0, "a warning, not a failure"
+    out = capsys.readouterr().out
+    assert (f"WARNING: {sys.prefix} differs from tools/dev-requirements-py312.txt in 2 package(s): anthropic 1.10.0 "
+            "(lock 1.11.0), boto3 not installed (lock 1.43.108). Reinstall them: "
+            f"{check_local.reinstall('tools/dev-requirements-py312.txt')}\n") in out
+    monkeypatch.setattr(check_local, "venv_drift", lambda: ("tools/dev-requirements-py312.txt", []))
+    assert check_local.main(["--only", "ruff", "--logs", str(tmp_path / "2")]) == 0
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_the_reinstall_is_pips_where_the_environment_holds_pip_and_uvs_where_it_does_not():
+    """README.md installs the dev requirements with pip; an environment uv built holds no pip, and uv installs into it.
+    The file is named by its absolute path, so the command runs from any directory."""
+    lock = ROOT / "tools/dev-requirements-py312.txt"
+    assert check_local.reinstall("tools/dev-requirements-py312.txt", pip=True) == \
+        f"{sys.executable} -m pip install --require-hashes --only-binary=:all: -r {lock}"
+    assert check_local.reinstall("tools/dev-requirements-py312.txt", pip=False) == \
+        f"uv pip install --python {sys.executable} --require-hashes --only-binary=:all: -r {lock}"
