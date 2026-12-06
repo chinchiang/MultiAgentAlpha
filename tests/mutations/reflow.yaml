@@ -81,23 +81,23 @@ mutations:
 - name: a fence's mark may start a line
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_a_word_that_would_start_a_block_stays_on_the_line_of_the_word_before_it
-  old: '|[>|<]|```|~~~|[-=*_]+$")'
-  new: '|[>|<]|[-=*_]+$")'
+  old: '|[>|<]|```|~~~|[-=*_]+$|'
+  new: '|[>|<]|[-=*_]+$|'
 - name: a thematic break or a setext underline may start a line
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_a_word_that_would_start_a_block_stays_on_the_line_of_the_word_before_it
-  old: '|[>|<]|```|~~~|[-=*_]+$")'
-  new: '|[>|<]|```|~~~")'
+  old: '|[>|<]|```|~~~|[-=*_]+$|'
+  new: '|[>|<]|```|~~~|'
 - name: a heading's six hashes may start a line
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts_a_block_nor_is_one_of_its_own_and_a_second_run_changes_nothing
-  old: '|#{1,6})$|[>|<]'
-  new: '|#{1,5})$|[>|<]'
+  old: '|#{{1,6}})$|[>|<]'
+  new: '|#{{1,5}})$|[>|<]'
 - name: a list item numbered past 9 may start a line
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts_a_block_nor_is_one_of_its_own_and_a_second_run_changes_nothing
-  old: '(?:[-*+]|\d+[.)]|#{1,6})$|[>|<]'
-  new: '(?:[-*+]|\d[.)]|#{1,6})$|[>|<]'
+  old: '(?:[-*+]|\d+[.)]|#{{1,6}})$|[>|<]'
+  new: '(?:[-*+]|\d[.)]|#{{1,6}})$|[>|<]'
 - name: a word ending in a backslash may end a line
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_a_word_ending_in_a_backslash_keeps_the_next_word_on_its_line_so_a_second_run_changes_nothing
@@ -111,18 +111,18 @@ mutations:
 - name: words first in the paragraph that would start a block may stand alone on its first line
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_words_first_in_the_paragraph_that_would_start_a_block_keep_the_next_word_that_would_not_on_their_line
-  old: '(before_is_first and all(BLOCK_WORD.match(w) for w in before.split()))'
+  old: '(first_words is not None and all(BLOCK_WORD.match(w) for w in first_words))'
   new: 'False'
 - name: the paragraph's first word that would start a block holds every word after it
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_words_first_in_the_paragraph_that_would_start_a_block_keep_the_next_word_that_would_not_on_their_line
-  old: 'all(BLOCK_WORD.match(w) for w in before.split())'
-  new: 'BLOCK_WORD.match(before)'
+  old: 'all(BLOCK_WORD.match(w) for w in first_words)))'
+  new: 'BLOCK_WORD.match(before)))'
 - name: only the paragraph's first word that would start a block holds the next word
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_words_first_in_the_paragraph_that_would_start_a_block_keep_the_next_word_that_would_not_on_their_line
-  old: 'all(BLOCK_WORD.match(w) for w in before.split())'
-  new: '" " not in before and BLOCK_WORD.match(before)'
+  old: 'all(BLOCK_WORD.match(w) for w in first_words)))'
+  new: '" " not in before and BLOCK_WORD.match(before)))'
 - name: a phrase on two lines takes the first
   file: scripts/reflow.py
   caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
@@ -262,3 +262,49 @@ mutations:
   caught_by: tests/test_reflow.py::test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks
   old: "    if span is None:\n        raise Refused(f\"line {at + 1} is not in a docstring\")"
   new: "    if span is None:\n        return Reflowed(text, at + 1, at + 1)"
+- name: a glossary term line goes into the definition after it
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_a_glossary_entry_s_term_line_and_its_field_lines_bound_its_definition
+  old: '                (EQUALS, "a setext underline"), (GLOSSARY_TERM, "a glossary term line"),'
+  new: '                (EQUALS, "a setext underline"),'
+- name: a glossary field line goes into the definition before it
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_a_glossary_entry_s_term_line_and_its_field_lines_bound_its_definition
+  old: '                (GLOSSARY_FIELD, "a glossary field line"))'
+  new: '                )'
+- name: a glossary term's word may start a line
+  file: scripts/reflow.py
+  caught_by: 'tests/test_reflow.py::test_a_word_that_would_start_a_block_stays_on_the_line_of_the_word_before_it[a glossary term]'
+  old: '|{TERM}$|{FIELD}$")'
+  new: '|{FIELD}$")'
+- name: a glossary field's name may start a line
+  file: scripts/reflow.py
+  caught_by: "tests/test_reflow.py::test_a_word_that_would_start_a_block_stays_on_the_line_of_the_word_before_it[a glossary field's name]"
+  old: '|{TERM}$|{FIELD}$")'
+  new: '|{TERM}$")'
+- name: a glossary term of several words is not held as one word
+  file: scripts/reflow.py
+  caught_by: 'tests/test_reflow.py::test_a_word_that_would_start_a_block_stays_on_the_line_of_the_word_before_it[a glossary term of two words]'
+  old: '        if word.startswith("**") and "**" not in word[2:]:'
+  new: '        if False:'
+- name: a paragraph's first unit is read word by word, a term of several words split
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_a_glossary_entry_s_term_line_and_its_field_lines_bound_its_definition
+  old: '            or (first_words is not None and all(BLOCK_WORD.match(w) for w in first_words)))'
+  new: '            or (first_words is not None and all(BLOCK_WORD.match(w) for w in before.split())))'
+- name: every word is held to a paragraph's first line that opens with block words
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_a_glossary_entry_s_term_line_and_its_field_lines_bound_its_definition
+  old: '                first_words.append(word)'
+  new: '                pass'
+- name: a paragraph that joins into a glossary term line alone is rewrapped into one
+  file: scripts/reflow.py
+  caught_by: 'tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused[a term written over lines]'
+  error: Failed
+  old: '    if GLOSSARY_TERM.match(lines[lo][:indent] + joined.strip()):  # the line as NO_PARAGRAPH reads it'
+  new: '    if False:'
+- name: a docstring's paragraph is read with its indent and quotes when it joins into a glossary term
+  file: scripts/reflow.py
+  caught_by: "tests/test_reflow.py::test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks[a docstring's term written over lines]"
+  old: '    if GLOSSARY_TERM.match(lines[lo][:indent] + joined.strip()):  # the line as NO_PARAGRAPH reads it'
+  new: '    if GLOSSARY_TERM.match(first_prefix + joined.strip()):  # the line as NO_PARAGRAPH reads it'

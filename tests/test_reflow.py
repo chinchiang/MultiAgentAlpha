@@ -83,9 +83,13 @@ def test_no_line_starts_with_a_word_markdown_would_read_as_a_block():
     ("one two ```json three\n", 8, "one\ntwo ```json\nthree\n"),
     ("a b c - - - - d\n", 3, "a b\nc - - - -\nd\n"),
     ("start *** a b\n", 9, "start ***\na b\n"),
+    ("aaaa bbbb _Avoid_: c\n", 5, "aaaa\nbbbb _Avoid_:\nc\n"),
+    ("aaaa bbbb **Term**:\n", 5, "aaaa\nbbbb **Term**:\n"),
+    ("aaaa bbbb **Reviewer round**: c\n", 5, "aaaa\nbbbb **Reviewer round**:\nc\n"),
 ], ids=["a chain of words that start a block", "a quote's mark", "a table's mark", "a thematic break",
         "a setext underline", "an HTML start", "a fence of tildes", "a fence of backticks", "a run of markers",
-        "a break that would be left alone on a line"])
+        "a break that would be left alone on a line", "a glossary field's name", "a glossary term",
+        "a glossary term of two words"])
 def test_a_word_that_would_start_a_block_stays_on_the_line_of_the_word_before_it(text, width, expected):
     assert reflow.reflow(text, text.split()[0], width).text == expected
 
@@ -120,6 +124,37 @@ def test_a_continuation_line_of_another_indent_than_its_item_s_text_does_not_joi
     assert reflow.reflow(text, "b c", 30).text == text
 
 
+def test_a_glossary_entry_s_term_line_and_its_field_lines_bound_its_definition():
+    """GLOSSARY.md gives each entry a line of its term (`**Mutant**:`), then its definition, then a line for each field
+    (`_Avoid_:`, `_中文_:`), with no blank line between them; each keeps its own line."""
+    text = ("**Mutant**:\nA file as\none mutation makes it.\n_Avoid_: variant, mutated copy\n_中文_: 突變體\n\n"
+            "**Next**:\nmore\n")
+    assert reflow.reflow(text, "one mutation", 40).text == (
+        "**Mutant**:\nA file as one mutation makes it.\n_Avoid_: variant, mutated copy\n_中文_: 突變體\n\n**Next**:\nmore\n")
+    assert reflow.reflow("**Reviewer round**: one two\n", "one", 4).text == "**Reviewer round**: one\ntwo\n", \
+        "a paragraph that opens with a term keeps a word after it on its first line"
+
+
+def test_each_definition_of_the_glossary_is_rewrapped_alone():
+    """On GLOSSARY.md itself: rewrapping any entry's definition (the lines from the one after its term's up to a blank
+    line, a line of its fields or the next entry's term, named by its first line) at 120 rewraps those lines alone, and
+    leaves every other line, its term's and its fields' included, as it was."""
+    text = (ROOT / "GLOSSARY.md").read_text(encoding="utf-8")
+    lines = text.split("\n")
+    terms = [n for n, line in enumerate(lines) if re.fullmatch(r"\*\*[^*]+\*\*:", line)]
+    assert len(terms) >= 90, len(terms)
+    for term in terms:
+        first = last = term + 1
+        while lines[last + 1] and not re.match(r"_[^_ ]+_:|\*\*[^*]+\*\*:$", lines[last + 1]):
+            last += 1
+        out = reflow.reflow(text, lines[first], 120)
+        assert (out.first, out.last) == (first + 1, last + 1), lines[term]
+        new = out.text.split("\n")
+        after = len(lines) - last - 1
+        assert new[:first] == lines[:first] and new[len(new) - after:] == lines[last + 1:], lines[term]
+        assert " ".join(new[first:len(new) - after]).split() == " ".join(lines[first:last + 1]).split(), lines[term]
+
+
 def test_an_html_line_a_thematic_break_and_a_setext_underline_bound_the_paragraph():
     text = "<!-- a note -->\nThe text\nmore here\n***\n"
     assert reflow.reflow(text, "The text", 30).text == "<!-- a note -->\nThe text more here\n***\n"
@@ -144,13 +179,17 @@ def test_a_paragraph_already_wrapped_greedily_at_the_width_is_unchanged():
 
 # How Markdown reads the start of a line, written apart from reflow's patterns, which hold more words to the one
 # before them (any word of `-`, `=`, `*` and `_` alone): a list item, a heading, a block quote, a table row, an HTML
-# line, a fence, a thematic break (three or more of `-`, `*` or `_`) or a setext underline
+# line, a fence, a thematic break (three or more of `-`, `*` or `_`) or a setext underline; and, as GLOSSARY.md writes
+# an entry, a line of its term alone or of one of its fields
 MARKDOWN_BLOCK = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?: |$)|#{1,6}(?: |$)|[>|<]|```|~~~"
-                            r"|- *- *-[- ]*$|\* *\* *\*[* ]*$|_ *_ *_[_ ]*$|=+ *$|-+ *$")
+                            r"|- *- *-[- ]*$|\* *\* *\*[* ]*$|_ *_ *_[_ ]*$|=+ *$|-+ *$"
+                            r"|\*\*[^*]+\*\*:$|_[^_ ]+_:(?: |$)")
 # words of every kind the module's docstring names: plain, block-starting (`######` and `10.` among them), a fence's
-# marks, `-`, `=`, `*`, `_` alone, a backslash at the end, East Asian, a code span, two words parted by two spaces
+# marks, `-`, `=`, `*`, `_` alone, a backslash at the end, East Asian, a code span, two words parted by two spaces, a
+# glossary term or field's name of one word, and the words that open and close a term of two
 GENERATED_WORDS = ["a", "bb", "ccc", "-", "*", "+", "1.", "10.", "2)", "#", "######", "###x", ">", ">=3", "|", "|a|",
-                   "<b>", "```", "~~~x", "---", "===", "_", "**", "__", "***", "x\\", "中", "文字", "`c`", "q  r"]
+                   "<b>", "```", "~~~x", "---", "===", "_", "**", "__", "***", "x\\", "中", "文字", "`c`", "q  r",
+                   "**T**:", "_Av_:", "**Re", "ro**:"]
 GENERATED_MARKERS = ["", "   ", "- ", "10. ", "  - "]  # the paragraph's first line: plain, indented, a list item's
 
 
@@ -217,10 +256,14 @@ REFUSED = [
     ("Title words\n===\n", "Title", "line 2 may underline the paragraph as a heading"),
     ("*\n foo bar\n", "foo", "line 1 is a list item's marker alone"),
     ("    two\n    three\n", "two", "line 1 is indented 4, as an indented code block may be"),
+    ("**two**:\nthree\n", "two", "line 1 is a glossary term line"),
+    ("one\n_Avoid_: two\n", "two", "line 2 is a glossary field line"),
+    ("see\n\n**Reviewer\nround**:\n", "round", "lines 3-4 would join into a glossary term line"),
 ]
 REFUSED_IDS = ["no line", "two lines", "a fence", "a table row", "a heading", "a block quote", "a hard break",
                "East Asian text", "an HTML line", "a thematic break", "a setext underline", "a line of dashes",
-               "a setext heading", "a marker alone", "an indented code block"]
+               "a setext heading", "a marker alone", "an indented code block", "a glossary term", "a glossary field",
+               "a term written over lines"]
 
 
 @pytest.mark.parametrize("text, phrase, why", REFUSED, ids=REFUSED_IDS)
@@ -362,7 +405,11 @@ def test_python_docstrings_rewrap_module_class_and_function_and_keep_quotes_and_
     ('"""\n```\nfenced line\n```\n"""\n', "fenced", "line 3 is in a code fence"),
     ('"""\n| a | cell |\n"""\n', "cell", "line 2 is a table row"),
     ('"""\n    indented code\n    line two\n"""\n', "indented", "line 2 is indented 4, as an indented code block may be"),
-], ids=["code", "comment", "non-docstring string", "docstring fence", "docstring table", "docstring indented block"])
+    ('def f():\n    """Doc.\n\n    **Reviewer\n    round**:\n    """\n', "round",
+     "lines 4-5 would join into a glossary term line"),
+    ('def f():\n    """**Reviewer\n    round**:\n    """\n', "round", "lines 2-3 would join into a glossary term line"),
+], ids=["code", "comment", "non-docstring string", "docstring fence", "docstring table", "docstring indented block",
+        "a docstring's term written over lines", "a docstring opening with a term written over lines"])
 def test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks(tmp_path, capsys, src, phrase, why):
     path = tmp_path / "mod.py"
     path.write_text(src, encoding="utf-8")
