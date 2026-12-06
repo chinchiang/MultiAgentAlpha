@@ -1,0 +1,50 @@
+focused: [tests/test_check_local.py]
+# pytest-worktree-311 runs pytest-worktree's two files under CPython 3.11 (.venv-py311, built from the 3.11 interpreter
+# found), or is a skip line that fails nothing: each mutation breaks one part of that.
+mutations:
+  - name: the worktree group leaves pytest-worktree-311 out
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_six_checks_of_the_working_tree
+    old: '"pytest-worktree", "pytest-worktree-311", "semgrep")'
+    new: '"pytest-worktree", "semgrep")'
+  - name: pytest-worktree-311 runs this interpreter
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_worktree_tests_run_again_under_cpython_3_11_in_its_own_environment
+    old: '    return [str(py311_python(python311)), "-m", "pytest", "-q", *WORKTREE_TEST_FILES], {}, _clear_bytecode'
+    new: '    return [sys.executable, "-m", "pytest", "-q", *WORKTREE_TEST_FILES], {}, _clear_bytecode'
+  - name: a skipped check fails the run
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_check_whose_interpreter_is_not_here_is_skipped_with_why_and_fails_nothing
+    old: '        if status == "FAIL":'
+    new: '        if status != "ok  ":'
+  - name: a skipped check is a FAIL line
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_check_whose_interpreter_is_not_here_is_skipped_with_why_and_fails_nothing
+    old: '        _say(f"{status} {name:{width}} {_last_line(log)}")'
+    new: '        _say(f"{''FAIL'' if status == ''skip'' else status} {name:{width}} {_last_line(log)}")'
+  - name: a check that cannot run here is left to a traceback
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_check_whose_interpreter_is_not_here_is_skipped_with_why_and_fails_nothing
+    error: Skipped
+    old: '        except Skipped as e:'
+    new: '        except LookupError as e:'
+  - name: python3.11 on PATH is not looked for
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_cpython_3_11_is_the_one_on_path_or_else_the_one_uv_finds
+    old: '    if found := shutil.which("python3.11"):'
+    new: '    if found := None:'
+  - name: uv is asked with the empty HOME the checks run with
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_cpython_3_11_is_the_one_on_path_or_else_the_one_uv_finds
+    old: '        env["HOME"] = pwd.getpwuid(os.getuid()).pw_dir'
+    new: '        pass'
+  - name: the 3.11 environment is kept when the closure changes
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_3_11_environment_is_built_from_the_dev_closure_and_again_only_when_it_changes
+    old: '    digest = hashlib.sha256(b"".join((ROOT / r).read_bytes() for r in requirements)).hexdigest()'
+    new: '    digest = ""'
+  - name: the 3.11 environment is installed without the hashes
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_3_11_environment_is_built_from_the_dev_closure_and_again_only_when_it_changes
+    old: 'lambda python: _pip(python, "--require-hashes", "--only-binary=:all:", "-r", str(ROOT / PY311_REQUIREMENTS))'
+    new: 'lambda python: _pip(python, "--only-binary=:all:", "-r", str(ROOT / PY311_REQUIREMENTS))'

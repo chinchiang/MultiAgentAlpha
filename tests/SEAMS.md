@@ -328,6 +328,14 @@ every test's branch may change a script; the test of that warning replaces it ag
 itself calls the function the module held before, on a git repository it builds in `tmp_path`, and relies on it
 reading the change as `changed_paths` of `scripts/mutate.py` does and raising ValueError when git fails.
 
+The tests of pytest-worktree-311 replace `check_local.py311_python` (it takes the 3.11 interpreter found and returns the
+interpreter of `.venv-py311`) and `check_local.find_python311` (no argument; the interpreter or None) to read the check's
+argument vector and its skip. The test of `find_python311` replaces the shutil.which and the subprocess.run that
+check_local's module reaches, and reads the env keyword run is called with; the test of `py311_python` replaces
+`check_local.PY311_VENV`, `check_local.PY311_REQUIREMENTS` (a path relative to the root, or an absolute one), the
+module's subprocess.run and `check_local._pip` (the interpreter, then pip's arguments), and relies on the venv's
+interpreter being at bin/python under it.
+
 `test_check_local_imports_at_its_top_only_what_the_osv_watch_job_installs` reads `scripts/check_local.py` as source
 (`ast`), not as the module: it takes the module's top-level imports (under a module-level `if`, `try` or `with` too,
 not in a function or a class, and no relative one) and, for each that names a file of `scripts/`, that file's in turn.

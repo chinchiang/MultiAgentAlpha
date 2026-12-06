@@ -8,6 +8,7 @@ build/
 dist/
 .venv/
 .venv-typecheck/
+.venv-py311/
 calib/corpora/
 calib-out/
 .mara-tools/

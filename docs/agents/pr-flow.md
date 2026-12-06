@@ -30,13 +30,14 @@ A change that becomes a pull request goes through these steps in order. Each end
    `tests/mutations/<name>.yaml` and `tests/SEAMS.md`; the version, its CHANGELOG row and the demo page wait for the
    version commit below, which makes all three. Rewrap a paragraph of Markdown or a Python docstring an edit left
    ragged with `scripts/reflow.py` (its docstring says how). Run `scripts/check_local.py --only worktree` beside the
-   tests (about
-   two minutes): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
+   tests (about two minutes, more when it builds `.venv-py311` (the first time, and after tools/dev-requirements.txt
+   changes)): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
    `scripts/line_width.py` lists (`lines-worktree`) and the control characters of those it adds to any text file
    (`chars-worktree`), over the merge base with `--base` (origin/main by default), committed or not, untracked files
    included and those git ignores left out; `pytest-worktree`, which runs `tests/test_mutation_lists.py` (its docstring
-   says what it checks) and `tests/test_seams.py` (every pointer of `tests/SEAMS.md` names something that is there); and
-   semgrep, which scans the files as they are, untracked
+   says what it checks) and `tests/test_seams.py` (every pointer of `tests/SEAMS.md` names something that is there);
+   `pytest-worktree-311`, the same two files under CPython 3.11, as CI's 3.11 job runs them, or a `skip` line when no
+   3.11 is found (the script's docstring says where it looks); and semgrep, which scans the files as they are, untracked
    ones included. A finding costs an edit now, and a rebuild of the commits at step 4. A change that adds or edits a
    file under `fixtures/` or `config/mara.mock.yaml` also runs the whole suite (`scripts/check_local.py --only pytest`,
    with the `HOME` `AGENTS.md` gives it) after `--only worktree` and before the review, as many tests read those files
