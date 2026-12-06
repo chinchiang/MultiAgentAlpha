@@ -59,8 +59,9 @@ sentence about code, a message, a CHANGELOG row) is read before the first commit
 full second review, which replaces the approach and runs both axes. Give the spec sub-agent `reviewed.patch` and the
 first `spec-report.md`, and tell it to read what the working tree changes beyond `reviewed.patch` and check each such
 sentence as "The spec sub-agent" asks. Write its report verbatim as `spec-report-2.md`, or the next free number when a
-second review already took `-2`. A fix that adds or rewrites no such sentence (a wording, a rewrap, a name) is not read
-again, and the pull request body says so (`docs/agents/pr-flow.md` step 4).
+second review already took `-2`. A fix that adds or rewrites no such sentence (a wording, a rewrap, a name), or whose
+every such sentence is one a spec report of this review gave in place of a false one, taken word for word, the code it
+describes unchanged since, is not read again, and the pull request body says so (`docs/agents/pr-flow.md` step 5).
 
 ## Both sub-agents
 
@@ -133,7 +134,8 @@ Besides what the prompt names, always check:
   that worktree runs without, a real tool then acting with the developer's login (`tests/SEAMS.md`, "The credential
   guard"): its mutations show it sensitive instead (`pr-flow.md` step 2);
 - every sentence the change writes about what other code does (a docstring, a standard, a CHANGELOG row, a message) is
-  true: read that code, not only its docstring, and report a claim that says more than the code does;
+  true: read that code, not only its docstring, and report a claim that says more than the code does, with a sentence
+  in its place that you checked true against that code;
 - when the change adds or edits a mutation list (`git -C <main checkout> diff origin/main -- tests/mutations/`), each
   mutation it adds or edits has an `old` that occurs once in its file and a `new` that makes the fault its name says:
   read the code, and do not run `scripts/mutate.py`. Where the test that caught it failed is in the run step 3 of
