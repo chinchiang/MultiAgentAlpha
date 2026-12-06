@@ -46,7 +46,10 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
 Not run here: the whole suite on CPython 3.12 and 3.13, the other repository scanners (trivy, zizmor, csp-evaluator, and
 osv-scanner on the seeded fixture), the two mock reviews and the ML-BOM check of mara-review.yml, and docs-check.yml.
 When a check that reads the branch's commits (lines, chars, gitleaks) ran and the working tree has changes git status lists,
-the summary warns that it did not see them. Exit 0 when every check passed, 1 otherwise; the warning changes neither.
+the summary warns that it did not see them. When the environment of the interpreter running it differs from the dev
+requirements of its Python (DEV_REQUIREMENTS: tools/dev-requirements.txt for 3.11, -py312 and -py313 for 3.12 and 3.13), a
+pin at another version or not installed, the summary warns of each such pin and gives the command that reinstalls them:
+ruff and the suite run with its packages, and CI's with the pinned ones. Exit 0 when every check passed, 1 otherwise; the warnings change neither.
 Each line of the summary is flushed as it is printed: a check's result line when the check ends, the rest when the run
 ends. So a run redirected to a file can be followed while it goes on.
 """
@@ -62,6 +65,8 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from importlib.metadata import distributions
+from importlib.util import find_spec
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -152,6 +157,50 @@ def uncommitted(root: Path) -> list[str]:
     return cp.stdout.splitlines() if cp.returncode == 0 else [f"git status failed: {cp.stderr.strip()}"]
 
 
+DEV_REQUIREMENTS = {(3, 11): "tools/dev-requirements.txt", (3, 12): "tools/dev-requirements-py312.txt",
+                    (3, 13): "tools/dev-requirements-py313.txt"}  # the hash-locked dev requirements of each Python
+
+
+def lock_drift(lock: Path, held: dict[str, str]) -> list[str]:
+    """Each pin of the hash-locked `lock` that `held` ({canonical name: version} of an environment) does not hold at its
+    version, as `<name> <version> (lock <pinned>)` or `<name> not installed (lock <pinned>)`, in the lock's order; what
+    `held` holds beyond the pins (the editable mara, the build tools) is none."""
+    from advisory_facts import read_lock  # imports packaging, as venv_drift does: see there
+
+    drift = []
+    for name, (pinned, _) in read_lock(lock).items():
+        if held.get(name) != pinned:
+            drift.append(f"{name} {held[name] if name in held else 'not installed'} (lock {pinned})")
+    return drift
+
+
+def venv_drift(version: tuple[int, int] | None = None, held: dict[str, str] | None = None) -> tuple[str | None, list[str]]:
+    """(the dev requirements of DEV_REQUIREMENTS a Python of `version` is held to, their lock_drift against `held`): by
+    default this interpreter's version and the distributions it finds on its path (importlib.metadata), one with no name
+    left out. (None, []) for a Python with none."""
+    # packaging is imported here, not at the top: scripts/osv_watch.py imports OSV_SCANS from this module in a job that
+    # installs tools/bootstrap-requirements.txt alone (.github/workflows/osv-watch.yml), which holds no packaging
+    from packaging.utils import canonicalize_name
+
+    lock = DEV_REQUIREMENTS.get(version or sys.version_info[:2])
+    if lock is None:
+        return None, []
+    if held is None:
+        held = {canonicalize_name(d.metadata["Name"]): d.version for d in distributions() if d.metadata["Name"]}
+    return lock, lock_drift(ROOT / lock, held)
+
+
+def reinstall(lock: str, pip: bool | None = None) -> str:
+    """The command that installs the pins of `lock` (a path relative to ROOT, given absolute, so it runs from any
+    directory) into this interpreter's environment: pip's, as README.md gives it, when the environment holds pip (`pip`
+    None: whether it does), else uv's, for an environment uv built without pip."""
+    if pip is None:
+        pip = find_spec("pip") is not None
+    if pip:
+        return f"{sys.executable} -m pip install --require-hashes --only-binary=:all: -r {ROOT / lock}"
+    return f"uv pip install --python {sys.executable} --require-hashes --only-binary=:all: -r {ROOT / lock}"
+
+
 def check_env(extra: dict[str, str]) -> dict[str, str]:
     """The environment of a check's process: ours and `extra`, with this checkout's src/ first on PYTHONPATH and any PYTHONPATH
     of ours or `extra`'s after it. The dev environment's `mara` is an editable install of one checkout; run from another (a git
@@ -239,6 +288,10 @@ def main(argv: list[str] | None = None) -> int:
         reads = "it reads" if len(blind) == 1 else "they read"
         _say(f"WARNING: {len(changes)} uncommitted change(s), which {', '.join(blind)} did not see: {reads} the branch's "
              f"commits. Commit them and run --only {' '.join(blind)} to check them.")
+    lock, drift = venv_drift()
+    if drift:
+        _say(f"WARNING: {sys.prefix} differs from {lock} in {len(drift)} package(s): {', '.join(drift)}. Reinstall them: "
+             f"{reinstall(lock)}")
     _say(f"logs: {a.logs}")
     return 1 if failed else 0
 

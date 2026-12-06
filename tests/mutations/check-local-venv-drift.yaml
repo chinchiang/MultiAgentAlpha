@@ -1,0 +1,39 @@
+focused: [tests/test_check_local.py]
+# check_local warns when the environment running it differs from the dev requirements of its Python (venv_drift, lock_drift),
+# and says how to reinstall the pins (reinstall). Each mutation breaks one part of that.
+mutations:
+  - name: a pin at another version is not drift
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_pin_the_environment_holds_at_another_version_or_not_at_all_is_drift
+    old: '        if held.get(name) != pinned:'
+    new: '        if name not in held:'
+  - name: a pin not installed is not drift
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_pin_the_environment_holds_at_another_version_or_not_at_all_is_drift
+    old: '        if held.get(name) != pinned:'
+    new: '        if name in held and held[name] != pinned:'
+  - name: 3.12 is held to the 3.11 dev requirements
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_lock_an_environment_is_held_to_is_the_dev_requirements_of_its_python
+    old: '(3, 12): "tools/dev-requirements-py312.txt"'
+    new: '(3, 12): "tools/dev-requirements.txt"'
+  - name: a Python with no dev requirements is held to the 3.12 ones
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_lock_an_environment_is_held_to_is_the_dev_requirements_of_its_python
+    old: '    lock = DEV_REQUIREMENTS.get(version or sys.version_info[:2])'
+    new: '    lock = DEV_REQUIREMENTS.get(version or sys.version_info[:2], "tools/dev-requirements-py312.txt")'
+  - name: the drift is not warned of
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_an_environment_that_drifted_from_its_lock_is_warned_of_with_how_to_reinstall_it
+    old: '    if drift:'
+    new: '    if False:'
+  - name: drift fails the run
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_an_environment_that_drifted_from_its_lock_is_warned_of_with_how_to_reinstall_it
+    old: '    return 1 if failed else 0'
+    new: '    return 1 if failed or drift else 0'
+  - name: the reinstall is pip's in an environment with no pip
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_reinstall_is_pips_where_the_environment_holds_pip_and_uvs_where_it_does_not
+    old: '    if pip:'
+    new: '    if True:'

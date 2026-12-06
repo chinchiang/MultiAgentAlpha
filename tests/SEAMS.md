@@ -309,13 +309,20 @@ directory and the test would pass all the same. `tests/mutations/tool-workspace-
 `test_check_local.py` replaces `check_local.CHECKS` (and reads `check_local.CHECKS[name]` directly to compare its
 commands with CI's) with fake checks, each a function of the parsed arguments that returns the argument vector to run,
 its extra environment and what to do first, and replaces `check_local.uncommitted` when testing the warning for
-uncommitted changes; `main` then runs them, and a test reads
+uncommitted changes; `main` then runs the fake checks, and a test reads
 what a check printed from its log, whose first line is the command and whose last is the last line the check printed. Every
 check's process gets its environment from `check_env`, which puts this checkout's src/ first on PYTHONPATH and what was
 there after it (`test_a_check_imports_the_mara_of_the_checkout_it_runs_in`), so a fake check that prints its PYTHONPATH sees
 it. The same rule for the demo script is
 `test_workbench_demo.py::test_the_script_assembles_the_page_from_the_mara_of_its_own_checkout`: it runs the script with --check
 in a child whose PYTHONPATH holds a package named mara that refuses to be imported.
+
+An autouse fixture of `test_check_local.py` replaces `check_local.venv_drift`, which `main` calls with no argument and
+which returns the dev requirements file of this Python and the pins its environment does not hold as that file does,
+with one that returns (None, []), so no test sees a warning for the environment that runs it. The test of that warning
+replaces it again; the test of `venv_drift` itself calls the function the module held before the fixture, with a
+version and the pins it is to compare, and reads `check_local.DEV_REQUIREMENTS` directly to compare it with the
+`tools/dev-requirements*.txt` files and the CPython each says it was resolved on.
 
 What `main` prints is flushed as it is printed (`_say`), since stdout redirected to a file is block-buffered and a run followed from
 outside would show nothing until it ended. A test sees that by replacing stdout with an object that remembers what was written and
