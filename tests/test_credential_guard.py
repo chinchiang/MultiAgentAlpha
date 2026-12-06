@@ -65,13 +65,13 @@ def test_what_a_test_sees(monkeypatch):
 '''
 
 
-def _what_a_test_sees(tmp_path: Path, names: set[str]) -> dict:
+def _what_a_test_sees(tmp_path: Path, names: set[str], cwd: Path | None = None) -> dict:
     """Run INNER as a test of its own, under the suite's conftest, as a caller holding every credential would: each of
     `names` set, gh's config directory, the AWS chain's files, the boto config and the Anthropic SDK's config directory
     all pointing at files of a home that hold a login, keys or a profile, the instance metadata lookup on, and a gh of
     the caller's own first on PATH, one that succeeds and says whose it is (so no real gh runs, guard or no guard); what
     the test saw. The Anthropic profile is checked to be one the SDK takes, so the test's CredentialsError means the
-    guard."""
+    guard. The child starts in `cwd`, `tmp_path` when not given."""
     home = tmp_path / "home"
     (home / ".aws").mkdir(parents=True)
     keys = "aws_access_key_id = AKIAEXAMPLEEXAMPLE\naws_secret_access_key = example-secret\n"
@@ -110,7 +110,7 @@ def _what_a_test_sees(tmp_path: Path, names: set[str]) -> dict:
            "GUARD_TEST_NAMES": json.dumps(sorted(names)), "GUARD_TEST_OUT": str(out)}
     cp = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "tests.conftest",
                          "--rootdir", str(tmp_path), str(tmp_path / "test_inner.py")],
-                        cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                        cwd=cwd or tmp_path, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert cp.returncode == 0, cp.stdout[-2000:] + cp.stderr[-2000:]
     return json.loads(out.read_text(encoding="utf-8"))
 
@@ -142,16 +142,22 @@ def test_a_script_run_with_no_gh_of_its_own_meets_the_guards_gh(tmp_path, monkey
     assert "a test reached the real gh: gh label create governance-check" in capsys.readouterr().err
 
 
-def test_the_guard_removes_every_variable_of_the_credential_sources():
+def _named_key_variables(config_dir: Path) -> set[str]:
+    """Each api_key_env the configs below `config_dir` name, its local/ left out (ignored by git, the guard reads it)."""
     import yaml
 
+    return {m["api_key_env"] for p in sorted((*config_dir.rglob("*.yaml"), *config_dir.rglob("*.yml")))
+            if (config_dir / "local") not in p.parents
+            for m in (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("models") or []
+            if isinstance(m, dict) and m.get("api_key_env")}
+
+
+def test_the_guard_removes_every_variable_of_the_credential_sources():
     from mara import model_eval
     from mara.credentials import VENDOR_KEY_ENV
     from tests import conftest
 
-    named = {m["api_key_env"] for p in sorted((ROOT / "config").rglob("*.yaml"))
-             for m in (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("models") or []
-             if isinstance(m, dict) and m.get("api_key_env")}
+    named = _named_key_variables(ROOT / "config")
     key_variables = {*named, *VENDOR_KEY_ENV.values(), model_eval.GARAK_KEY_ENV, model_eval.ANTHROPIC_KEY_ENV}
     assert named, "no config below config/ names an api_key_env: the scan reads nothing"
     assert key_variables - set(conftest.CREDENTIAL_VARIABLES) == set(), "a key variable MARA reads is left to the tests"
@@ -159,3 +165,60 @@ def test_the_guard_removes_every_variable_of_the_credential_sources():
         "a variable of gh or of the AWS chain is left to the tests"
     assert set(ANTHROPIC_SDK_VARIABLES) - set(conftest.CREDENTIAL_VARIABLES) == set(), \
         "a variable of the Anthropic SDK's credential chain is left to the tests"
+
+
+@POSIX_ONLY
+def test_a_key_variable_only_a_local_config_names_is_removed_too(tmp_path):
+    """A config of the pytest root's config/local/ (ignored by git, the owner's own) names a key variable no config
+    outside config/local/ names: the guard reads it there and removes that variable as well, with no list to extend."""
+    local = tmp_path / "config" / "local"
+    local.mkdir(parents=True)
+    (local / "mara.owner.yaml").write_text("models:\n  - name: owner-reviewer\n    api_key_env: OWNER_ONLY_GATEWAY_KEY\n",
+                                           encoding="utf-8")
+    seen = _what_a_test_sees(tmp_path, {"OWNER_ONLY_GATEWAY_KEY"})
+    assert seen["variables"] == [], "a key variable a local config names reached the test"
+
+
+@POSIX_ONLY
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute gitdir", "relative gitdir"])
+def test_in_a_worktree_the_main_checkouts_local_configs_are_read(tmp_path, relative):
+    """The pytest root is a git worktree (scripts/mutate.py and scripts/red_on_base.py run there), which has no
+    config/local/ of its own: the guard follows its .git file to the main checkout and reads that one's."""
+    main = tmp_path / "main-checkout"
+    (main / "config" / "local").mkdir(parents=True)
+    (main / "config" / "local" / "mara.owner.yaml").write_text(
+        "models:\n  - name: owner-reviewer\n    api_key_env: OWNER_ONLY_GATEWAY_KEY\n", encoding="utf-8")
+    gitdir = main / ".git" / "worktrees" / "wt"
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n", encoding="utf-8")
+    # tmp_path, the child's --rootdir, is the worktree; git writes the gitdir relative with worktree.useRelativePaths
+    (tmp_path / ".git").write_text(f"gitdir: {gitdir.relative_to(tmp_path) if relative else gitdir}\n", encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"  # started away from the root, a relative gitdir read from the cwd would miss
+    elsewhere.mkdir()
+    seen = _what_a_test_sees(tmp_path, {"OWNER_ONLY_GATEWAY_KEY"}, cwd=elsewhere)
+    assert seen["variables"] == [], "a key variable the main checkout's local config names reached a test in a worktree"
+
+
+@pytest.mark.parametrize("data, said", [(b"models: [unclosed\n", "cannot read"), (b"- just\n- a list\n", "is not a mapping"),
+                                        (b"models: 5\n", "models is not a list"), (b"models: [\xff]\n", "cannot read")],
+                         ids=["unparseable", "a list", "models not a list", "not UTF-8"])
+def test_a_local_config_the_guard_cannot_read_stops_pytest_with_a_line_naming_it(tmp_path, data, said):
+    """A local config the guard cannot read for its key variables is a pytest.UsageError naming the file: skipped, it
+    could leave its key to the tests."""
+    from tests import conftest
+
+    (tmp_path / "config" / "local").mkdir(parents=True)
+    (tmp_path / "config" / "local" / "broken.yml").write_bytes(data)
+    with pytest.raises(pytest.UsageError, match=r"^credential guard: ") as raised:
+        conftest.local_key_variables(tmp_path)
+    assert "broken.yml" in str(raised.value) and said in str(raised.value), str(raised.value)
+
+
+def test_the_list_is_held_to_the_configs_below_config_and_not_to_a_local_one(tmp_path):
+    """The list is held to the key variables the configs below config/ but its local/ name; local/ (ignored by git) is
+    the guard's own read at run time, so a variable only a local config names does not have to join the list."""
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "a.yaml").write_text("models:\n  - {name: a, api_key_env: TRACKED_KEY}\n", encoding="utf-8")
+    (tmp_path / "local").mkdir()
+    (tmp_path / "local" / "b.yaml").write_text("models:\n  - {name: b, api_key_env: OWNER_ONLY_KEY}\n", encoding="utf-8")
+    assert _named_key_variables(tmp_path) == {"TRACKED_KEY"}

@@ -600,18 +600,24 @@ there breaks the poller's import.
 
 The credential guard (GLOSSARY.md) is `pytest_configure`, which runs before any test module is imported, in every pytest
 process, whoever starts it (a developer, `scripts/check_local.py`, `scripts/mutate.py`, CI). It removes
-CREDENTIAL_VARIABLES from the environment, points GH_CONFIG_DIR at an empty directory (no gh login), points the AWS
-chain's config, credentials and boto config files (AWS_CONFIG_FILE, AWS_SHARED_CREDENTIALS_FILE, BOTO_CONFIG) at files
-that do not exist and sets `AWS_EC2_METADATA_DISABLED=true`, points ANTHROPIC_CONFIG_DIR at a directory that does not
-exist (no `ant auth login` profile: an Anthropic SDK client built with no key raises the SDK's CredentialsError), and,
-on POSIX, puts first on PATH the guard's gh, which exits 97 with `a test reached the real gh: gh <args>`;
-`pytest_unconfigure` removes the guard's directory. Every test can rely on that environment. A test that sets a variable
-with `monkeypatch`, puts a stand-in gh first on PATH or names one with `--gh` still gets its own. The SDK reads an
-ANTHROPIC_CONFIG_DIR before workload identity federation and before finding no credential at all, so a test of either
-with the real SDK client also removes ANTHROPIC_CONFIG_DIR with monkeypatch (`tests/test_credentials.py` does). On
-Windows there is no guard's gh: a gh reached there finds no login and no token, but does not say a test reached it.
+CREDENTIAL_VARIABLES from the environment and the key variables of the local configs (below), points GH_CONFIG_DIR at an
+empty directory (no gh login), points the AWS chain's config, credentials and boto config files (AWS_CONFIG_FILE,
+AWS_SHARED_CREDENTIALS_FILE, BOTO_CONFIG) at files that do not exist and sets `AWS_EC2_METADATA_DISABLED=true`, points
+ANTHROPIC_CONFIG_DIR at a directory that does not exist (no `ant auth login` profile: an Anthropic SDK client built with
+no key raises the SDK's CredentialsError), and, on POSIX, puts first on PATH the guard's gh, which exits 97 with `a test
+reached the real gh: gh <args>`; `pytest_unconfigure` removes the guard's directory. The local configs are the `*.yaml`
+and `*.yml` of the pytest root's `config/local/` (`local_key_variables`, given pytest's rootpath: the owner's configs,
+ignored by git) and, when that root is a git worktree, of the main checkout's, found from the worktree's `.git` file,
+its `gitdir:` absolute or relative (a worktree, where `scripts/mutate.py` and `scripts/red_on_base.py` run, has no
+`config/local/` of its own; a `.git` file with no commondir, a submodule's, adds nothing). A local config that cannot be
+read or parsed, whose top level is not a mapping, or whose `models` is not a list stops pytest with pytest's UsageError
+naming it. Every test can rely on that environment. A test that sets a variable with `monkeypatch`, puts a stand-in gh
+first on PATH or names one with `--gh` still gets its own. The SDK reads an ANTHROPIC_CONFIG_DIR before workload
+identity federation and before finding no credential at all, so a test of either with the real SDK client also removes
+ANTHROPIC_CONFIG_DIR with monkeypatch (`tests/test_credentials.py` does). On Windows there is no guard's gh: a gh
+reached there finds no login and no token, but does not say a test reached it.
 
-`test_credential_guard.py` checks it with three tests. The first runs a child pytest that loads the conftest as a plugin
+`test_credential_guard.py` checks it with seven tests. The first runs a child pytest that loads the conftest as a plugin
 (`-p tests.conftest`) over a test of its own in `tmp_path`, in an environment built as a caller holding every credential
 would: each of CREDENTIAL_VARIABLES and of the test's own lists of gh's, the AWS chain's and the Anthropic SDK's
 credential variables set, GH_CONFIG_DIR, the three AWS files, AWS_CREDENTIAL_FILE and ANTHROPIC_CONFIG_DIR pointing at a
@@ -619,10 +625,18 @@ home holding a login, keys and an Anthropic profile (one a run of the SDK with n
 metadata lookup on, and a gh of the caller's own first on PATH that succeeds; the inner test writes what it saw to a
 JSON file the outer test reads item by item. The inner test runs `gh --version`: with the guard broken it meets the
 caller's gh, never the real one. The second runs `scripts/governance_weekly.py`'s `main` with no `--gh`. The third holds
-CREDENTIAL_VARIABLES to the key variables the configs below `config/`, `mara.credentials.VENDOR_KEY_ENV` and
-`mara.model_eval` name, and to the test's lists of gh's, the AWS chain's and the Anthropic SDK's credential variables,
-written from gh's, botocore's and the Anthropic SDK's own: a variable MARA starts to read for a model's key, or a source
-of credentials a chain gains, goes in both.
+CREDENTIAL_VARIABLES to the key variables the configs below `config/` name, its scan leaving `config/local/` out,
+`mara.credentials.VENDOR_KEY_ENV` and `mara.model_eval` name, and to the test's lists of gh's, the AWS chain's and the
+Anthropic SDK's credential variables, written from gh's, botocore's and the Anthropic SDK's own: a variable MARA starts
+to read for a model's key, or a source of credentials a chain gains, goes in both. The fourth runs the first's child
+pytest with a config of its own in `tmp_path/config/local/` (the child's `--rootdir` is `tmp_path`, so pytest's rootpath
+points there) naming a key variable no list holds, and asserts the inner test does not see it. The fifth does the same
+with `tmp_path` made a worktree: its `.git` file names, absolute and then relative, a gitdir whose `commondir` leads to
+a main checkout below `tmp_path`, which holds the config, the child started in another directory. The sixth calls
+`local_key_variables` on a `config/local/` holding a file that does not parse, one whose top level is a list, one whose
+`models` is a number and one that is not UTF-8, and asserts pytest's UsageError names the file each time. The seventh
+gives the third's scan a directory with a config and a `local/` one and asserts only the first one's variable is
+counted.
 
 No mutation of the guard both puts the guard's gh off PATH and gives gh a login, so no mutant runs a real gh logged in.
 The second test is never run where `tests/conftest.py` has no guard, such as a worktree of `origin/main` before the
