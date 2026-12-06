@@ -21,14 +21,17 @@ import check_local  # noqa: E402
 from advisory_facts import read_lock  # noqa: E402
 
 WORKFLOW = (ROOT / ".github" / "workflows" / "mara-review.yml").read_text(encoding="utf-8")
-VENV_DRIFT = check_local.venv_drift  # the real one, which _no_venv_drift replaces for every test
+VENV_DRIFT = check_local.venv_drift  # the real one, which _no_environment_or_branch_warnings replaces for every test
+UNVERSIONED = check_local.unversioned  # the real one, which _no_environment_or_branch_warnings replaces for every test
 
 
 @pytest.fixture(autouse=True)
-def _no_venv_drift(monkeypatch):
-    """main warns when this interpreter's environment differs from its dev requirements (venv_drift); a test of another part of
-    the summary is not to see that warning, whatever environment runs it."""
+def _no_environment_or_branch_warnings(monkeypatch):
+    """main warns when this interpreter's environment differs from its dev requirements (venv_drift), and when the change
+    since --base changes a script or product code with no CHANGELOG row (unversioned); a test of another part of the
+    summary is not to see those warnings, whatever environment or branch runs it."""
     monkeypatch.setattr(check_local, "venv_drift", lambda: (None, []))
+    monkeypatch.setattr(check_local, "unversioned", lambda base, root: [])
 
 
 def test_the_lint_is_the_one_ci_runs():
@@ -450,3 +453,62 @@ def test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_
 def test_the_bootstrap_closure_s_pyyaml_is_read_as_the_module_it_installs():
     """tools/bootstrap-requirements.txt pins the distribution PyYAML, which installs the module yaml."""
     assert "yaml" in _bootstrap_modules()
+
+
+def test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned(tmp_path):
+    """A script is a .py file directly under scripts/, product code anything under src/; the change is what
+    mutate.changed_paths reads (commits since the merge base, the working tree and untracked files). A row of
+    docs/CHANGELOG.md (`| <date> | <version> | ...`) of a version the merge base's has not versions it; a row whose text
+    the change rewrites, its version left as it was, does not."""
+    repo = tmp_path / "repo"
+    for d in ("scripts/sub", "src/m", "tests", "docs"):
+        (repo / d).mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "config", "user.name", "t")
+    changelog = "| 日期 | 版本 |\n|---|---|\n| 2026-12-05 | v0.1.0 |\n"
+    (repo / "docs" / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    for f in ("scripts/a.py", "scripts/sub/z.py", "src/m/x.py", "tests/test_t.py", "README.md"):
+        (repo / f).write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "switch", "-q", "-c", "work")
+    for f in ("tests/test_t.py", "README.md", "scripts/sub/z.py"):
+        (repo / f).write_text("x = 2\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "tests and docs")
+    assert UNVERSIONED("main", repo) == [], "a test, a document, a file below scripts/ deeper than one level"
+    (repo / "scripts" / "a.py").write_text("x = 2\n", encoding="utf-8")
+    (repo / "src" / "m" / "y.py").write_text("y = 1\n", encoding="utf-8")
+    assert UNVERSIONED("main", repo) == ["scripts/a.py", "src/m/y.py"], "uncommitted, and untracked"
+    (repo / "docs" / "CHANGELOG.md").write_text(changelog.replace("版本", "版號"), encoding="utf-8")
+    assert UNVERSIONED("main", repo) == ["scripts/a.py", "src/m/y.py"], "a line of the CHANGELOG that is no row"
+    (repo / "docs" / "CHANGELOG.md").write_text(changelog.replace("2026-12-05 | v0.1.0 |", "2026-12-04 | v0.1.0 |"),
+                                               encoding="utf-8")
+    assert UNVERSIONED("main", repo) == ["scripts/a.py", "src/m/y.py"], "an old row rewritten keeps its version"
+    (repo / "docs" / "CHANGELOG.md").write_text(changelog.replace("|---|---|\n", "|---|---|\n| 2026-12-06 | v0.1.1 |\n"),
+                                               encoding="utf-8")
+    assert UNVERSIONED("main", repo) == []
+    with pytest.raises(ValueError, match="merge-base"):
+        UNVERSIONED("no-such-branch", repo)
+
+
+def test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too(tmp_path, monkeypatch, capsys):
+    """Whether such a change takes a version is docs/CHANGELOG.md's 版本規則 (a pure refactor takes none), which check_local
+    does not apply: it warns, and the exit code does not change."""
+    monkeypatch.setattr(check_local, "CHECKS", {"ruff": lambda a: ([sys.executable, "-c", "print('ok')"], {}, None)})
+    monkeypatch.setattr(check_local, "unversioned", lambda base, root: ["scripts/a.py", "src/m/y.py"])
+    assert check_local.main(["--only", "ruff", "--base", "main", "--logs", str(tmp_path / "1")]) == 0, "a warning, not a failure"
+    out = capsys.readouterr().out
+    assert ("WARNING: the change since main changes scripts/a.py, src/m/y.py and adds no row to docs/CHANGELOG.md: it "
+            "may take a version (docs/CHANGELOG.md, 版本規則)") in out
+
+    def fails(base, root):
+        raise ValueError("git merge-base main HEAD: fatal: Not a valid object name main")
+
+    monkeypatch.setattr(check_local, "unversioned", fails)
+    assert check_local.main(["--only", "ruff", "--base", "main", "--logs", str(tmp_path / "2")]) == 0
+    assert ("WARNING: whether the change since main takes a version is not known: git merge-base main HEAD: fatal: Not a "
+            "valid object name main") in capsys.readouterr().out
+    monkeypatch.setattr(check_local, "unversioned", lambda base, root: [])
+    assert check_local.main(["--only", "ruff", "--logs", str(tmp_path / "3")]) == 0
+    assert "WARNING" not in capsys.readouterr().out

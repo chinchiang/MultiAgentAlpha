@@ -1,0 +1,55 @@
+focused: [tests/test_check_local.py]
+# check_local warns when the change since --base changes a script or product code and adds no CHANGELOG row
+# (unversioned): each mutation breaks one part of that, what a script or product code is, what a row is, or the warning.
+mutations:
+  - name: a test counts as a script
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+")'
+    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|tests/.+")'
+  - name: a file deeper below scripts/ counts as a script
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+")'
+    new: 'VERSIONED = re.compile(r"scripts/.+\.py|src/.+")'
+  - name: product code takes no version
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+")'
+    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py")'
+  - name: any line of the CHANGELOG counts as a row
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned
+    old: 'CHANGELOG_VERSION = re.compile(r"^\| \d{4}-\d{2}-\d{2} \| (\S+) \|", re.MULTILINE)'
+    new: 'CHANGELOG_VERSION = re.compile(r"^(.+)$", re.MULTILINE)'
+  - name: an old row whose text the change rewrites counts as a new row
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned
+    old: 'CHANGELOG_VERSION = re.compile(r"^\| \d{4}-\d{2}-\d{2} \| (\S+) \|", re.MULTILINE)'
+    new: 'CHANGELOG_VERSION = re.compile(r"^(\| \d{4}-\d{2}-\d{2} \| \S+) \|", re.MULTILINE)'
+  - name: a row the merge base already holds versions the change
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned
+    old: '    added = set(CHANGELOG_VERSION.findall(now)) - set(CHANGELOG_VERSION.findall(then))'
+    new: '    added = set(CHANGELOG_VERSION.findall(now))'
+  - name: a new CHANGELOG row does not version the change
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned
+    old: '    return [] if added else paths'
+    new: '    return paths'
+  - name: the unversioned change is not warned of
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too
+    old: '        if bare:'
+    new: '        if False:'
+  - name: an unversioned change fails the run
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too
+    old: '    return 1 if failed else 0'
+    new: '    return 1 if failed or bare else 0'
+  - name: git failing ends the run with a traceback
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too
+    error: ValueError
+    old: '    except ValueError as e:'
+    new: '    except OSError as e:'

@@ -322,7 +322,11 @@ which returns the dev requirements file of this Python and the pins its environm
 with one that returns (None, []), so no test sees a warning for the environment that runs it. The test of that warning
 replaces it again; the test of `venv_drift` itself calls the function the module held before the fixture, with a
 version and the pins it is to compare, and reads `check_local.DEV_REQUIREMENTS` directly to compare it with the
-`tools/dev-requirements*.txt` files and the CPython each says it was resolved on.
+`tools/dev-requirements*.txt` files and the CPython each says it was resolved on. The same fixture replaces
+`check_local.unversioned` (`main` calls it with --base and the repository's root) with one that returns no path, as
+every test's branch may change a script; the test of that warning replaces it again, and the test of `unversioned`
+itself calls the function the module held before, on a git repository it builds in `tmp_path`, and relies on it
+reading the change as `changed_paths` of `scripts/mutate.py` does and raising ValueError when git fails.
 
 `test_check_local_imports_at_its_top_only_what_the_osv_watch_job_installs` reads `scripts/check_local.py` as source
 (`ast`), not as the module: it takes the module's top-level imports (under a module-level `if`, `try` or `with` too,
