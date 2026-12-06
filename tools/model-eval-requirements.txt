@@ -4,6 +4,27 @@
 # Install: python3 -m pip install --require-hashes --no-build-isolation -r <this file>
 # Preinstall the hash-pinned tools/build-requirements.txt closure before resolving or installing sdists.
 # Source distributions (no wheel published; built at install time, see scripts/relock_requirements.py): ecoji==0.1.1, langdetect==1.0.9
+# Hand-applied, the one exception to the rule above (a full relock could not run: the CUDA wheels download too slowly
+# from the authoring host; the .in file's floors keep it, and the next relock drops this note). It takes the index's
+# SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
+# - 2026-12-06: filelock 4.2.6 -> 4.3.0 (GHSA-22wc-j8c9-7gxg / CVE-2026-144395, GHSA-386w-3w6q-9c53 / CVE-2026-144405,
+#   GHSA-57mc-wxv7-332q / CVE-2026-144339, GHSA-5qxg-3g64-7g62 / CVE-2026-144338,
+#   GHSA-69rv-9gxw-r2jh / CVE-2026-144351, GHSA-6hxh-7x44-pwfg / CVE-2026-144389,
+#   GHSA-6w8w-m5rc-xhvp / CVE-2026-144403, GHSA-7mx6-8qvh-pvc4 / CVE-2026-144382,
+#   GHSA-8f2v-28m2-26xx / CVE-2026-144388, GHSA-8gxc-gmm5-cjc4 / CVE-2026-144383,
+#   GHSA-c7vg-7rqj-fjhq / CVE-2026-144340, GHSA-cx2x-xp53-fq3w / CVE-2026-144335,
+#   GHSA-f37p-fqrx-f498 / CVE-2026-144392, GHSA-f65c-c2qh-wf3m / CVE-2026-144333,
+#   GHSA-fff3-xpx8-wvvv / CVE-2026-144394, GHSA-fmp2-7mgr-gp5h / CVE-2026-144334,
+#   GHSA-gqj6-5294-r46r / CVE-2026-144381, GHSA-gvhc-qmqx-22pq / CVE-2026-144350,
+#   GHSA-h4mc-mqxc-5vrm / CVE-2026-144384, GHSA-hjx8-83j4-9x3q / CVE-2026-144353,
+#   GHSA-j77v-qg7h-37qr / CVE-2026-144387, GHSA-jcf5-mpj4-xfg8 / CVE-2026-144349,
+#   GHSA-jcqr-c9r9-vgjh / CVE-2026-144342, GHSA-jw9g-h6rh-jp8v / CVE-2026-144393,
+#   GHSA-q5j8-xrw5-8mhf / CVE-2026-144391, GHSA-qg3h-xpfc-449f / CVE-2026-144336,
+#   GHSA-qhq2-c99f-cqjv / CVE-2026-144404, GHSA-v72p-9mx4-gh3c / CVE-2026-144352,
+#   GHSA-vggp-mrgc-7g8j / CVE-2026-144385, GHSA-x3f4-g3q6-f985 / CVE-2026-144386; GHSA-386w-3w6q-9c53 alone is fixed
+#   in 4.2.12), the SHA-256 of its one wheel, filelock-4.3.0-py3-none-any.whl; its requirements are 4.2.6's, and its
+#   dependents outside extras the closure does not install, datasets 5.1.0 (filelock), huggingface-hub 2.4.0
+#   (filelock>=3.10.0) and torch 2.15.0 (filelock), accept it.
 accelerate==1.15.0 \
     --hash=sha256:97eacca0b73e45cb867dbf8c5d5d4dc32219544300e0c8992c7334dc2ef33cec
 aiohappyeyeballs==2.7.1 \
@@ -80,8 +101,8 @@ fastavro==1.13.1 \
     --hash=sha256:950f2e260f65c7e6135288c142b078d06d2f1c90fc52f91a14c08e5f8811bf06
 fastuuid==0.14.0 \
     --hash=sha256:bbb0c4b15d66b435d2538f3827f05e44e2baafcc003dd7d8472dc67807ab8fd8
-filelock==4.2.6 \
-    --hash=sha256:fd7d4fca497bf3e3d0945a13261f8e684f2aef12ce7cf76aef26e13bf7388b88
+filelock==4.3.0 \
+    --hash=sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979
 frozenlist==1.8.0 \
     --hash=sha256:2552f44204b744fba866e573be4c1f9048d6a324dfe14475103fd51613eb1d1f
 fsspec==2026.7.0 \

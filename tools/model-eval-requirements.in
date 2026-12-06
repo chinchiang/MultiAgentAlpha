@@ -20,9 +20,11 @@ opentelemetry-api>=1.45.1  # GHSA-xcq7-p3pf-p88h / CVE-2026-114603 (unbounded tr
 setuptools==84.1.0  # GHSA-xmj3-9gf7-h52w (path escape through namespace_packages.txt when installing a legacy wheel on
 #   Windows), fixed in 84.1.0; exactly tools/build-requirements.txt's pin, installed first: a later install of another
 #   version would replace it (tests/test_relock_requirements.py)
-filelock>=4.2.1  # GHSA-567q-5qvw-pf92 / CVE-2026-112907, GHSA-9vhv-jxww-xfm5 / CVE-2026-112913,
-#   GHSA-v4x8-3wr5-3wq8 / CVE-2026-112940 (Windows oplock, ReadWriteLock's SQLite side file, symlinks), fixed in 4.2.1;
-#   no 3.x release fixes them
+filelock>=4.3.0  # GHSA-567q-5qvw-pf92 / CVE-2026-112907, GHSA-9vhv-jxww-xfm5 / CVE-2026-112913,
+#   GHSA-v4x8-3wr5-3wq8 / CVE-2026-112940 (Windows oplock, ReadWriteLock's SQLite side file, symlinks; 4.2.1 fixes them,
+#   no 3.x release does) and the 30 advisories of 2026-12-05, GHSA-22wc-j8c9-7gxg / CVE-2026-144395 and 29 more (two
+#   holders of one lock, lock trees and files of another user overwritten or removed, timeouts overrun; the lockfile's
+#   header lists them until the next relock, docs/tools-provenance.md's garak row names the round), fixed in 4.3.0
 langgraph>=1.2.14  # GHSA-3fx2-cqw9-xr3c / CVE-2026-118667 (unencoded identifiers in the SDK's v3 streaming redirect
 #   authenticated GET requests), fixed in 1.2.14
 langgraph-sdk>=0.4.6  # the same advisory, fixed in 0.4.6
