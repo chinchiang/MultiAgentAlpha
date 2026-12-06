@@ -790,6 +790,10 @@ one list; it relies on `load` returning `(focused, mutations, requires_python)` 
 that does not load.
 `self_focused` reads each list as YAML (its `mutations`' `file` and its `focused` entries) and names one that mutates
 `tests/test_mutation_lists.py` and focuses on all of it.
+`unparsable_mutants` parses the `mutant(root, m)` of each mutation of a `.py` file, as the oldest Python its list runs
+on (the higher of the `>=` releases of the list's requires-python, as `load` returns it, and of pyproject.toml's); it
+leaves out a list for which the `needs_python` of `scripts/mutate.py` returns a reason, relying on its empty string for
+one this interpreter runs.
 
 ## The red on the base (`scripts/red_on_base.py`)
 

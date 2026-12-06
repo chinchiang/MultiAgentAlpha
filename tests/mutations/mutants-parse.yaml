@@ -1,0 +1,28 @@
+focused: [tests/test_mutation_lists.py::test_a_mutant_that_does_not_parse_on_the_oldest_python_is_named_and_one_that_does_is_not]
+# A mutant of a Python file parses on the oldest Python its list runs on (unparsable_mutants): there, one that does not
+# fails where it is imported or run, before a test can check the fault its name says, and scripts/mutate.py reads that
+# failure as an ERROR or as a catch. unparsable_mutants is in tests/test_mutation_lists.py itself, so this list focuses
+# on the node of its one test. On 3.11, whose own grammar is 3.11's, parsing without feature_version changes nothing a
+# test can see: run this list on 3.12 or later.
+requires-python: ">=3.12"
+mutations:
+  - name: a mutant is parsed as this interpreter's Python
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_mutant_that_does_not_parse_on_the_oldest_python_is_named_and_one_that_does_is_not
+    old: 'ast.parse(text, filename=file, feature_version=oldest)'
+    new: 'ast.parse(text, filename=file)'
+  - name: a list's own requires-python is not read
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_mutant_that_does_not_parse_on_the_oldest_python_is_named_and_one_that_does_is_not
+    old: '            oldest = max(oldest, oldest_python(requires_python))'
+    new: '            pass'
+  - name: a file that is not Python is parsed
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_mutant_that_does_not_parse_on_the_oldest_python_is_named_and_one_that_does_is_not
+    old: '            if not m["file"].endswith(".py"):'
+    new: '            if False:'
+  - name: a list this interpreter cannot run is parsed
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_mutant_that_does_not_parse_on_the_oldest_python_is_named_and_one_that_does_is_not
+    old: '        if mutate.needs_python(requires_python):'
+    new: '        if False:'
