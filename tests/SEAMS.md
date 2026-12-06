@@ -324,6 +324,12 @@ replaces it again; the test of `venv_drift` itself calls the function the module
 version and the pins it is to compare, and reads `check_local.DEV_REQUIREMENTS` directly to compare it with the
 `tools/dev-requirements*.txt` files and the CPython each says it was resolved on.
 
+`test_check_local_imports_at_its_top_only_what_the_osv_watch_job_installs` reads `scripts/check_local.py` as source
+(`ast`), not as the module: it takes the module's top-level imports (under a module-level `if`, `try` or `with` too,
+not in a function or a class, and no relative one) and, for each that names a file of `scripts/`, that file's in turn.
+It reads tools/bootstrap-requirements.txt with the `read_lock` of `scripts/advisory_facts.py`, and relies on the
+environment's metadata mapping each pinned distribution to the modules it installs.
+
 What `main` prints is flushed as it is printed (`_say`), since stdout redirected to a file is block-buffered and a run followed from
 outside would show nothing until it ended. A test sees that by replacing stdout with an object that remembers what was written and
 not yet flushed (`test_a_result_line_is_flushed_before_the_next_check_starts`, which reads it from inside the next check's set-up

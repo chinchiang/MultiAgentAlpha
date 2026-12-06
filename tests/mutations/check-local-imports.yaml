@@ -1,0 +1,51 @@
+focused: [tests/test_check_local.py]
+# scripts/check_local.py imports at its top only the standard library and what tools/bootstrap-requirements.txt pins
+# (the osv-watch job imports it with no more installed): the first two mutations put such an import there, directly or
+# through a module of scripts/; the others break the helpers the test reads them with: _top_level_imports,
+# _imports_beyond and _bootstrap_modules.
+mutations:
+  - name: check_local imports packaging at its top
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_check_local_imports_at_its_top_only_what_the_osv_watch_job_installs
+    old: 'from importlib.util import find_spec'
+    new: "from importlib.util import find_spec\nfrom packaging.utils import canonicalize_name"
+  - name: check_local imports at its top a module of scripts/ that imports packaging
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_check_local_imports_at_its_top_only_what_the_osv_watch_job_installs
+    old: 'from importlib.util import find_spec'
+    new: "from importlib.util import find_spec\nfrom advisory_facts import read_lock"
+  - name: a module of the local directory is not read in turn
+    file: tests/test_check_local.py
+    caught_by: tests/test_check_local.py::test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_local_modules_and_one_in_a_function_is_not
+    old: '                    todo.append((local / f"{name}.py", through or name))'
+    new: '                    pass'
+  - name: an import under a module-level if, try or with is not read
+    file: tests/test_check_local.py
+    caught_by: tests/test_check_local.py::test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_local_modules_and_one_in_a_function_is_not
+    old: '        elif isinstance(node, (ast.If, ast.Try, ast.TryStar, ast.With)):'
+    new: '        elif False:'
+  - name: an import under a module-level with is not read
+    file: tests/test_check_local.py
+    caught_by: tests/test_check_local.py::test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_local_modules_and_one_in_a_function_is_not
+    old: 'ast.TryStar, ast.With)):'
+    new: 'ast.TryStar)):'
+  - name: an import under a module-level try with except* is not read
+    file: tests/test_check_local.py
+    caught_by: tests/test_check_local.py::test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_local_modules_and_one_in_a_function_is_not
+    old: '(ast.If, ast.Try, ast.TryStar,'
+    new: '(ast.If, ast.Try,'
+  - name: an import in a function or a class is read as one at the top
+    file: tests/test_check_local.py
+    caught_by: tests/test_check_local.py::test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_local_modules_and_one_in_a_function_is_not
+    old: '    found, todo = [], list(tree.body)'
+    new: '    found, todo = [], list(ast.walk(tree))[1:]'
+  - name: the standard library is named too
+    file: tests/test_check_local.py
+    caught_by: tests/test_check_local.py::test_an_import_beyond_the_standard_library_and_the_allowed_is_named_through_local_modules_and_one_in_a_function_is_not
+    old: '            elif name not in sys.stdlib_module_names and name not in allowed:'
+    new: '            elif name not in allowed:'
+  - name: a pinned distribution is read as a module of its name
+    file: tests/test_check_local.py
+    caught_by: tests/test_check_local.py::test_the_bootstrap_closure_s_pyyaml_is_read_as_the_module_it_installs
+    old: '            if any(canonicalize_name(d) in pinned for d in dists)}'
+    new: '            if module in pinned}'
