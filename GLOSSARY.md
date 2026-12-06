@@ -406,9 +406,9 @@ _Avoid_: hook, mock point (a seam is the place, a mock is only one thing a test 
 
 **Credential guard**:
 What `tests/conftest.py` does before any test module is imported, whoever starts pytest: no test sees a credential (a
-GitHub token or gh login, a key variable, a credential of the AWS chain), and on POSIX a gh a test reaches without
-naming its own is the guard's, which refuses every call (on Windows there is no guard's gh). What it removes and sets,
-and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
+GitHub token or gh login, a key variable, a credential of the AWS chain or of the Anthropic SDK's credential chain), and
+on POSIX a gh a test reaches without naming its own is the guard's, which refuses every call (on Windows there is no
+guard's gh). What it removes and sets, and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
 _Avoid_: sandbox, environment scrub, isolation (the tool directory's isolation is another fixture)
 
 **Mutation list**:

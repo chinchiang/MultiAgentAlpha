@@ -13,6 +13,7 @@ import pytest
 
 from mara.config import ModelSpec
 from mara.credentials import key_env
+from tests.test_credential_guard import ANTHROPIC_SDK_VARIABLES  # the SDK's credential variables, from its source
 
 PROVIDERS = typing.get_args(ModelSpec.model_fields["provider"].annotation)
 
@@ -92,11 +93,6 @@ def test_the_anthropic_adapter_reads_its_default_or_the_named_variable(monkeypat
     assert seen == [{"api_key": "default-key"}, {"api_key": "team-key"}, {}]
 
 
-# the variables the Anthropic SDK's zero-argument client finds a credential in (anthropic 1.12.1, lib/credentials):
-# a key, a token, a profile, and workload identity federation's (rule, organization, identity token, service account)
-ANTHROPIC_SDK_CREDENTIALS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_FEDERATION_RULE_ID",
-                             "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE",
-                             "ANTHROPIC_SERVICE_ACCOUNT_ID")
 
 
 def _anthropic_spec(**kw) -> ModelSpec:
@@ -142,7 +138,7 @@ def test_the_anthropic_adapter_refuses_when_the_sdk_finds_no_credential_and_take
     from mara.providers.anthropic_provider import AnthropicProvider
     from mara.providers.base import ProviderConfigError
 
-    for name in (*ANTHROPIC_SDK_CREDENTIALS, "ANTHROPIC_CONFIG_DIR", "XDG_CONFIG_HOME"):
+    for name in (*ANTHROPIC_SDK_VARIABLES, "ANTHROPIC_CONFIG_DIR", "XDG_CONFIG_HOME"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))  # no profile on disk
     with pytest.raises(ProviderConfigError, match=r"^model claude-reviewer: ANTHROPIC_API_KEY holds no key"):
@@ -157,7 +153,7 @@ def test_the_anthropic_adapter_reports_the_sdks_credentials_error_as_a_provider_
     from mara.providers.anthropic_provider import AnthropicProvider
     from mara.providers.base import ProviderConfigError
 
-    for name in ANTHROPIC_SDK_CREDENTIALS:
+    for name in ANTHROPIC_SDK_VARIABLES:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path))
     with pytest.raises(ProviderConfigError, match=r"^model claude-reviewer: "):
