@@ -41,6 +41,11 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
   chars-worktree  scripts/control_chars.py --worktree: the same lines hold no control character
   pytest-worktree tests/test_mutation_lists.py (its docstring says what it checks) and tests/test_seams.py (every pointer
                   of tests/SEAMS.md names something that is there)
+  pytest-worktree-311  the same two files under CPython 3.11, as CI's 3.11 job runs them (3.11's tokenizer refuses what
+                  3.12 accepts: an f-string reusing its quotes), with the interpreter of .venv-py311, built from the 3.11
+                  one found (--python311, else python3.11 on PATH, else the one `uv python find 3.11` prints) with
+                  tools/dev-requirements.txt, and again whenever that file changes; a `skip` line naming how to give one
+                  when none is found, which fails nothing
   semgrep         as above, last as it takes longest (some 90 seconds here): it scans the files as they are, untracked ones
                   included, so a finding in a new file shows before the first commit
 Not run here: the whole suite on CPython 3.12 and 3.13, the other repository scanners (trivy, zizmor, csp-evaluator, and
@@ -53,7 +58,7 @@ ruff and the suite run with its packages, and CI's with the pinned ones. When th
 (committed or not, untracked files included) changes a script (a .py file directly under scripts/) or product code (a
 file under src/) and adds no row to docs/CHANGELOG.md (a row of a version the merge base's has not), the summary warns of
 each such file: whether it takes a version is docs/CHANGELOG.md's 版本規則, which a person reads. Exit 0 when every check
-passed, 1 otherwise; the warnings change neither.
+passed or was skipped, 1 otherwise; the warnings change neither.
 Each line of the summary is flushed as it is printed: a check's result line when the check ends, the rest when the run
 ends. So a run redirected to a file can be followed while it goes on.
 """
@@ -84,22 +89,76 @@ def _pip(python: Path, *args: str) -> None:
     subprocess.run([str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check", *args], cwd=ROOT, check=True)
 
 
-def typecheck_python(python312: str) -> Path:
-    """The interpreter of .venv-typecheck, built (or rebuilt, when a requirement file changed) from `python312`."""
-    stamp = TYPECHECK_VENV / "requirements.sha256"
-    digest = hashlib.sha256(b"".join((ROOT / r).read_bytes() for r in TYPECHECK_REQUIREMENTS)).hexdigest()
-    python = TYPECHECK_VENV / "bin" / "python"
+def _pinned_venv(venv: Path, requirements: tuple[str, ...], base: str, install: Callable[[Path], None]) -> Path:
+    """The interpreter of `venv`, built from the interpreter `base` and `install`ed (given the venv's interpreter), or
+    rebuilt so when a file of `requirements` (paths relative to ROOT, or absolute) changed: a stamp of their hash."""
+    stamp = venv / "requirements.sha256"
+    digest = hashlib.sha256(b"".join((ROOT / r).read_bytes() for r in requirements)).hexdigest()
+    python = venv / "bin" / "python"
     if python.exists() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest:
         return python
-    shutil.rmtree(TYPECHECK_VENV, ignore_errors=True)
-    subprocess.run([python312, "-m", "venv", str(TYPECHECK_VENV)], check=True)
-    pinned = ("--require-hashes", "--only-binary=:all:")
-    _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[0])
-    _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[1])
-    _pip(python, "--no-deps", "--no-build-isolation", "-e", ".")
-    _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[2])
+    shutil.rmtree(venv, ignore_errors=True)
+    subprocess.run([base, "-m", "venv", str(venv)], check=True)
+    install(python)
     stamp.write_text(digest + "\n", encoding="utf-8")
     return python
+
+
+def typecheck_python(python312: str) -> Path:
+    """The interpreter of .venv-typecheck, built (or rebuilt, when a requirement file changed) from `python312`."""
+    def install(python: Path) -> None:
+        pinned = ("--require-hashes", "--only-binary=:all:")
+        _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[0])
+        _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[1])
+        _pip(python, "--no-deps", "--no-build-isolation", "-e", ".")
+        _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[2])
+
+    return _pinned_venv(TYPECHECK_VENV, TYPECHECK_REQUIREMENTS, python312, install)
+
+
+PY311_VENV = ROOT / ".venv-py311"
+PY311_REQUIREMENTS = "tools/dev-requirements.txt"  # the dev closure CI's CPython 3.11 job installs
+
+
+class Skipped(Exception):
+    """Why a check cannot run here and is left out, not failed: an interpreter it needs is not on this machine."""
+
+
+
+
+def find_python311() -> str | None:
+    """A CPython 3.11 interpreter of this machine: python3.11 on PATH, else the one `uv python find 3.11` prints, uv run
+    with HOME the account's home directory (the checks run with HOME empty, AGENTS.md, and uv finds the Pythons it
+    manages under the real one); None when there is neither."""
+    if found := shutil.which("python3.11"):
+        return found
+    uv = shutil.which("uv")
+    if uv is None:
+        return None
+    env = dict(os.environ)
+    if sys.platform != "win32":
+        import pwd
+
+        env["HOME"] = pwd.getpwuid(os.getuid()).pw_dir
+    cp = subprocess.run([uv, "python", "find", "3.11"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                        env=env)
+    return cp.stdout.strip() or None if cp.returncode == 0 else None
+
+
+def py311_python(python311: str) -> Path:
+    """The interpreter of .venv-py311, built (or rebuilt, when PY311_REQUIREMENTS changed) from `python311` with that
+    hash-pinned closure."""
+    return _pinned_venv(PY311_VENV, (PY311_REQUIREMENTS,), python311,
+                        lambda python: _pip(python, "--require-hashes", "--only-binary=:all:", "-r", str(ROOT / PY311_REQUIREMENTS)))
+
+
+def _worktree_tests_311(a: argparse.Namespace) -> tuple[list[str], dict[str, str], Callable[[], None] | None]:
+    """pytest-worktree's two test files under .venv-py311's interpreter; Skipped when no CPython 3.11 is found."""
+    python311 = a.python311 or find_python311()
+    if python311 is None:
+        raise Skipped("no CPython 3.11: give --python311, or put python3.11 on PATH (`uv python find 3.11` prints one uv "
+                      "manages)")
+    return [str(py311_python(python311)), "-m", "pytest", "-q", *WORKTREE_TEST_FILES], {}, _clear_bytecode
 
 
 def _clear_bytecode() -> None:
@@ -127,6 +186,7 @@ def _osv(name: str) -> Check:
                       {}, None)
 
 
+WORKTREE_TEST_FILES = ("tests/test_mutation_lists.py", "tests/test_seams.py")  # pytest-worktree's, under both interpreters
 SEMGREP_TIMEOUT = 30  # seconds the semgrep check below gives semgrep on a rule for one file (the docstring says why)
 CHECKS: dict[str, Check] = {
     "ruff": lambda a: ([sys.executable, "-m", "ruff", "check", *RUFF_PATHS], {}, None),
@@ -140,15 +200,16 @@ CHECKS: dict[str, Check] = {
                            "--timeout", str(SEMGREP_TIMEOUT)], {}, None),
     "lines-worktree": lambda a: ([sys.executable, str(ROOT / "scripts" / "line_width.py"), "--base", a.base, "--worktree"], {}, None),
     "chars-worktree": lambda a: ([sys.executable, str(ROOT / "scripts" / "control_chars.py"), "--base", a.base, "--worktree"], {}, None),
-    "pytest-worktree": lambda a: ([sys.executable, "-m", "pytest", "-q", "tests/test_mutation_lists.py", "tests/test_seams.py"], {},
-                                  _clear_bytecode),
+    "pytest-worktree": lambda a: ([sys.executable, "-m", "pytest", "-q", *WORKTREE_TEST_FILES], {}, _clear_bytecode),
+    "pytest-worktree-311": _worktree_tests_311,
     "gitleaks": lambda a: ([sys.executable, str(ROOT / "scripts" / "gitleaks_ci.py"), "--base", a.base, "--head", "HEAD",
                             "--event", "pull_request", "--report", str(a.logs / "gitleaks.sarif")], {}, None),
     **{name: _osv(name) for name in OSV_SCANS},
 }
 DEFAULT_CHECKS = ("ruff", "lines", "chars", "mypy", "semgrep", "pytest", "gitleaks")  # the osv scans need the network: by name
 OSV_CHECKS = tuple(OSV_SCANS)
-WORKTREE_CHECKS = ("ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "semgrep")  # the working tree, before a commit: by name
+# the working tree, before a commit: by name
+WORKTREE_CHECKS = ("ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")
 GROUPS = {"osv": OSV_CHECKS, "worktree": WORKTREE_CHECKS}
 
 
@@ -244,14 +305,18 @@ def check_env(extra: dict[str, str]) -> dict[str, str]:
     return env
 
 
-def run_check(name: str, check: Check, a: argparse.Namespace) -> int:
-    """Run one check with its whole output (stdout and stderr) in <logs>/<name>.log; its exit code."""
+def run_check(name: str, check: Check, a: argparse.Namespace) -> int | None:
+    """Run one check with its whole output (stdout and stderr) in <logs>/<name>.log; its exit code, or None when the
+    check raised Skipped (the why is the log's line)."""
     log = a.logs / f"{name}.log"
     with log.open("w", encoding="utf-8") as out:
         try:
             argv, env, first = check(a)
             if first is not None:
                 first()
+        except Skipped as e:
+            out.write(f"{e}\n")
+            return None
         except (OSError, subprocess.CalledProcessError) as e:
             out.write(f"could not set up {name}: {e}\n")
             return 1
@@ -291,11 +356,13 @@ def _say(*parts: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", action="extend", nargs="+", choices=[*CHECKS, *GROUPS], default=None,
-                    help="the checks to run, the seven by default; osv: its four scans; worktree: the five of the working tree; repeats")
+                    help="the checks to run, the seven by default; osv: its four scans; worktree: the six of the working tree; repeats")
     ap.add_argument("--base", default="origin/main",
                     help="lines, chars, gitleaks: the commits since the merge base with this; lines-worktree, chars-worktree: the working tree; "
                          "the version warning: the change since the merge base with this")
     ap.add_argument("--python312", default=shutil.which("python3.12") or "python3.12", help="builds .venv-typecheck")
+    ap.add_argument("--python311", default=None,
+                    help="builds .venv-py311 for pytest-worktree-311 (default: python3.11 on PATH, else `uv python find 3.11`)")
     ap.add_argument("--logs", type=Path, default=None, help="default: out/check-local/<UTC time>")
     a = ap.parse_args(argv)
     a.only = list(dict.fromkeys(name for given in a.only or DEFAULT_CHECKS for name in GROUPS.get(given, (given,))))
@@ -306,13 +373,14 @@ def main(argv: list[str] | None = None) -> int:
     for name in a.only:
         code = run_check(name, CHECKS[name], a)
         log = a.logs / f"{name}.log"
-        _say(f"{'ok  ' if code == 0 else 'FAIL'} {name:{width}} {_last_line(log)}")
-        if name == "pytest" and code != 0:
+        status = "skip" if code is None else "ok  " if code == 0 else "FAIL"
+        _say(f"{status} {name:{width}} {_last_line(log)}")
+        if name == "pytest" and status == "FAIL":
             tests, errors = failed_tests(log.read_text(encoding="utf-8", errors="replace"))
             named = ([f"failed tests: {', '.join(tests)}"] if tests else []) + ([f"errors: {', '.join(errors)}"] if errors else [])
             if named:
                 _say("  " + "; ".join(named))
-        if code != 0:
+        if status == "FAIL":
             failed.append(log)
     for log in failed:
         _say(f"failed: {log}")

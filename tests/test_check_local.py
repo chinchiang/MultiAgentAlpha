@@ -23,6 +23,7 @@ from advisory_facts import read_lock  # noqa: E402
 WORKFLOW = (ROOT / ".github" / "workflows" / "mara-review.yml").read_text(encoding="utf-8")
 VENV_DRIFT = check_local.venv_drift  # the real one, which _no_environment_or_branch_warnings replaces for every test
 UNVERSIONED = check_local.unversioned  # the real one, which _no_environment_or_branch_warnings replaces for every test
+POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="the account's home comes from pwd; CI runs no Windows job")
 
 
 @pytest.fixture(autouse=True)
@@ -182,7 +183,7 @@ def test_a_repeated_only_runs_every_check_it_names_once(tmp_path, monkeypatch):
 
 
 ALL_CHECKS = ["ruff", "lines", "chars", "mypy", "semgrep", "pytest", "gitleaks", "osv-runtime", "osv-model-eval", "osv-cyberseceval",
-              "osv-semgrep", "lines-worktree", "chars-worktree", "pytest-worktree"]
+              "osv-semgrep", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311"]
 
 
 def test_only_osv_runs_the_four_osv_scans(tmp_path, monkeypatch):
@@ -195,15 +196,16 @@ def test_only_osv_runs_the_four_osv_scans(tmp_path, monkeypatch):
     assert ran == ["osv-runtime", "osv-model-eval", "osv-cyberseceval", "osv-semgrep", "ruff"]
 
 
-def test_only_worktree_runs_the_five_checks_of_the_working_tree(tmp_path, monkeypatch, capsys):
+def test_only_worktree_runs_the_six_checks_of_the_working_tree(tmp_path, monkeypatch, capsys):
     """Before the first commit, in about two minutes: ruff, the width, control characters, mutation lists and SEAMS pointers
-    of the working tree, then semgrep, which scans the files as they are, untracked ones included, and takes longest. The
-    summary pads every name to the longest it runs, so the last lines of the logs start in one column."""
+    of the working tree, the last two again under CPython 3.11, then semgrep, which scans the files as they are, untracked
+    ones included, and takes longest. The summary pads every name to the longest it runs, so the last lines of the logs
+    start in one column."""
     ran = _recording(monkeypatch, ALL_CHECKS)
     assert check_local.main(["--only", "worktree", "--logs", str(tmp_path)]) == 0
-    assert ran == ["ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "semgrep"]
+    assert ran == ["ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep"]
     summary = [line for line in capsys.readouterr().out.splitlines() if line.startswith("ok")]
-    assert [line[:21] for line in summary] == [f"ok   {name:15} " for name in ran]
+    assert [line[:25] for line in summary] == [f"ok   {name:19} " for name in ran]
 
 
 def test_without_only_the_seven_checks_run_in_their_order_and_no_osv_scan(tmp_path, monkeypatch):
@@ -321,8 +323,8 @@ def test_help_states_the_worktree_check_count_accurately(capsys):
         check_local.main(["--help"])
     assert exc.value.code == 0
     out = capsys.readouterr().out
-    assert len(check_local.WORKTREE_CHECKS) == 5
-    assert "worktree: the five of the working tree" in out and "worktree: the four" not in out
+    assert len(check_local.WORKTREE_CHECKS) == 6
+    assert "worktree: the six of the working tree" in out and "worktree: the five" not in out
 
 
 def test_a_pin_the_environment_holds_at_another_version_or_not_at_all_is_drift(tmp_path):
@@ -512,3 +514,74 @@ def test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too
     monkeypatch.setattr(check_local, "unversioned", lambda base, root: [])
     assert check_local.main(["--only", "ruff", "--logs", str(tmp_path / "3")]) == 0
     assert "WARNING" not in capsys.readouterr().out
+
+
+def test_the_worktree_tests_run_again_under_cpython_3_11_in_its_own_environment(tmp_path, monkeypatch):
+    """CI's 3.11 job parses as 3.11 does (an f-string reusing its quotes, which 3.12 takes): pytest-worktree-311 runs
+    the two test files of pytest-worktree with the interpreter of .venv-py311, built from the 3.11 interpreter found."""
+    monkeypatch.setattr(check_local, "py311_python", lambda python311: Path("/v/bin/python") if python311 == "/py311" else None)
+    a = argparse.Namespace(python311="/py311", logs=tmp_path)
+    argv, env, first = check_local.CHECKS["pytest-worktree-311"](a)
+    assert argv == ["/v/bin/python", "-m", "pytest", "-q", "tests/test_mutation_lists.py", "tests/test_seams.py"]
+    assert (env, first) == ({}, check_local._clear_bytecode)
+
+
+def test_a_check_whose_interpreter_is_not_here_is_skipped_with_why_and_fails_nothing(tmp_path, monkeypatch, capsys):
+    """No CPython 3.11 found: pytest-worktree-311 is a `skip` line naming how to give one, and the run exits 0."""
+    monkeypatch.setattr(check_local, "find_python311", lambda: None)
+    monkeypatch.setattr(check_local, "CHECKS", {"pytest-worktree-311": check_local.CHECKS["pytest-worktree-311"]})
+    assert check_local.main(["--only", "pytest-worktree-311", "--logs", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert ("skip pytest-worktree-311 no CPython 3.11: give --python311, or put python3.11 on PATH (`uv python find 3.11` "
+            "prints one uv manages)") in out
+    assert "failed:" not in out
+
+
+@POSIX_ONLY
+def test_cpython_3_11_is_the_one_on_path_or_else_the_one_uv_finds(monkeypatch):
+    """uv is asked with HOME the account's home directory, as check_local runs with HOME empty and uv keeps the Pythons it
+    manages under the real one."""
+    import pwd
+
+    calls, homes = [], []
+    monkeypatch.setenv("HOME", "/empty-home")
+
+    def run(argv, **kw):
+        calls.append(argv)
+        homes.append(kw["env"]["HOME"])
+        return subprocess.CompletedProcess(argv, 0, stdout="/uv/python3.11\n", stderr="")
+
+    monkeypatch.setattr(check_local.subprocess, "run", run)
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: {"python3.11": "/usr/bin/python3.11", "uv": "/bin/uv"}.get(name))
+    assert check_local.find_python311() == "/usr/bin/python3.11" and calls == []
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: {"uv": "/bin/uv"}.get(name))
+    assert check_local.find_python311() == "/uv/python3.11" and calls == [["/bin/uv", "python", "find", "3.11"]]
+    assert homes == [pwd.getpwuid(os.getuid()).pw_dir]
+    monkeypatch.setattr(check_local.shutil, "which", lambda name: None)
+    assert check_local.find_python311() is None, "neither on PATH nor uv"
+
+
+def test_the_3_11_environment_is_built_from_the_dev_closure_and_again_only_when_it_changes(tmp_path, monkeypatch):
+    """Like .venv-typecheck: a venv of the interpreter given, the hash-pinned dev closure installed, a stamp of its
+    hash; the stamp matching, the interpreter is reused."""
+    reqs = tmp_path / "dev.txt"
+    reqs.write_text("pyyaml==6.0.3\n", encoding="utf-8")
+    venv = tmp_path / "v"
+    made, installed = [], []
+
+    def run(argv, **kw):
+        made.append(argv)
+        (venv / "bin").mkdir(parents=True)
+        (venv / "bin" / "python").write_text("", encoding="utf-8")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(check_local, "PY311_VENV", venv)
+    monkeypatch.setattr(check_local, "PY311_REQUIREMENTS", str(reqs))
+    monkeypatch.setattr(check_local.subprocess, "run", run)
+    monkeypatch.setattr(check_local, "_pip", lambda python, *args: installed.append(args))
+    assert check_local.py311_python("/py311") == venv / "bin" / "python"
+    assert made == [["/py311", "-m", "venv", str(venv)]]
+    assert installed == [("--require-hashes", "--only-binary=:all:", "-r", str(reqs))]
+    assert check_local.py311_python("/py311") == venv / "bin" / "python" and len(made) == 1, "the stamp matches: reused"
+    reqs.write_text("pyyaml==6.0.4\n", encoding="utf-8")
+    assert check_local.py311_python("/py311") == venv / "bin" / "python" and len(made) == 2, "the closure changed: rebuilt"

@@ -12,8 +12,8 @@ mutations:
   caught_by: tests/test_report_scripts.py::test_build_html_and_count_words_help_exits_0_and_writes_nothing
   old: '    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args(argv)'
   new: '    pass'
-- name: check_local.py --help still says worktree has four checks
+- name: check_local.py --help still says worktree has five checks
   file: scripts/check_local.py
   caught_by: tests/test_check_local.py::test_help_states_the_worktree_check_count_accurately
-  old: 'worktree: the five of the working tree'
-  new: 'worktree: the four of the working tree'
+  old: 'worktree: the six of the working tree'
+  new: 'worktree: the five of the working tree'
