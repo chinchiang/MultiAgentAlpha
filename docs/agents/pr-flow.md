@@ -156,9 +156,14 @@ A change that becomes a pull request goes through these steps in order. Each end
    no Windows job.
 6. **Push, open the pull request, watch it.** `git fetch` first: if `origin/main` moved, rebase; if the version was
    taken, run `scripts/renumber.py`. `main` is `strict`: a branch that lacks the latest `origin/main` cannot merge, and
-   `--admin` does not get round that. Then `.venv/bin/python scripts/pr_checks.py <n>` in the background. It waits until
-   at least one check is reported and none is pending, printing nothing on stdout until then, so what it prints is
-   final:
+   `--admin` does not get round that. When the owner runs the push and `gh pr create` (each a command sent with a
+   leading `!`), each is echoed into the conversation as a `<bash-input>` block. An owner's "done" with no such block is
+   not taken as done: look at GitHub before going on, `git ls-remote origin refs/heads/<branch>` giving the SHA `git
+   rev-parse HEAD` gives (it prints nothing, and exits 0, for a branch that is not there), and `gh pr list --repo
+   chinchiang/MultiAgentAlpha --head <branch> --state all` the pull request. When GitHub does not show it, the command
+   did not run: ask the owner to send it again, and look once per message. Then
+   `.venv/bin/python scripts/pr_checks.py <n>` in the background. It waits until at least one check is reported and
+   none is pending, printing nothing on stdout until then, so what it prints is final:
    - each check's state, and a `LOG` line for a job whose log cannot be read;
    - each tool's result line from the job logs (the script's docstring names the tools): `ok`, `NOT` with the step to
      read, or `MISS` when the logs hold fewer of the tool's steps than CI runs;
@@ -178,16 +183,18 @@ A change that becomes a pull request goes through these steps in order. Each end
    of either: a rule that timed out on a file drops that rule's hits there.
 7. **Give the owner the merge command**, with the full 40-character head SHA, and do not run it. `git fetch` once more
    and check that `origin/main` has not moved since step 6; if it has, rebase and push again, because the branch
-   would no longer be up to date and CI runs again. The ruleset R1 `update` rule keeps the state `BLOCKED` even when the
-   checks pass, which is why the command has `--admin`:
+   would no longer be up to date and CI runs again. When the owner runs that push and says so with no `<bash-input>`
+   block, look at GitHub as in step 6, here by the pull request's head (`gh pr view <n> --repo
+   chinchiang/MultiAgentAlpha --json headRefOid`) giving the SHA `git rev-parse HEAD` gives. The ruleset R1 `update`
+   rule keeps the state `BLOCKED` even when the checks pass, which is why the command has `--admin`:
    `! gh pr merge <n> --repo chinchiang/MultiAgentAlpha --merge --admin --delete-branch --match-head-commit <sha>`.
    A `HTTP 404: Reference does not exist` from `--delete-branch` only means the remote branch was already deleted; it
    is not a failure.
-8. **After the owner says it is merged, look at GitHub before anything else.** `gh pr view <n> --json state,mergeCommit`
-   says `MERGED`, and `origin/main` carries the new version. When it does not, find the cause: a command the owner sends
-   with a leading `!` is echoed into the conversation as a `<bash-input>` block, so no block means it did not run; ask
-   the owner to send it again, and look once per message. When it does, switch to main, fast-forward, delete the
-   branch once `git merge-base --is-ancestor` says it is in main, and update the handoff.
+8. **After the owner says it is merged, look at GitHub before anything else.** `gh pr view <n> --repo
+   chinchiang/MultiAgentAlpha --json state,mergeCommit` says `MERGED`, and `origin/main` carries the new version. When
+   it does not, find the cause: when no `<bash-input>` block shows either, the command did not run (step 6). When GitHub
+   shows it merged, switch to main, fast-forward, delete the branch once `git merge-base --is-ancestor` says it is in
+   main, and update the handoff.
 
 Versions are fixed at merge time, not when the branch is cut. Whether a change takes a version, and which, is in
 `docs/CHANGELOG.md`, "版本規則". A change that takes one bumps `mara.__version__`, adds its row and rebuilds the demo page
