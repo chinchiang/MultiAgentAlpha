@@ -1,12 +1,15 @@
 """tests/mutations/: every mutation list loads and names, for each mutation, the test meant to catch it (`caught_by`), no
-two lists make the same mutant (shared_mutants), and a list that mutates this file focuses on a node of it
-(self_focused), so a change that makes an `old` stale, adds a mutation without its test, copies a mutant another list
-holds, or writes a list its own load test would catch first, goes red in the commit that makes it."""
+two lists make the same mutant (shared_mutants), a list that mutates this file focuses on a node of it (self_focused),
+and each mutant of a Python file parses on the oldest Python its list runs on (unparsable_mutants), so a change that
+makes an `old` stale, adds a mutation without its test, copies a mutant another list holds, writes a list its own load
+test would catch first, or writes a `new` in a newer Python's syntax, goes red in the commit that makes it."""
 
 from __future__ import annotations
 
+import ast
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -18,6 +21,7 @@ import mutate  # noqa: E402
 
 LISTS = sorted((ROOT / "tests" / "mutations").glob("*.yaml"))
 THIS = "tests/test_mutation_lists.py"
+PROJECT_PYTHON = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
 
 
 def test_mutation_lists_are_found():
@@ -181,3 +185,82 @@ def test_a_list_that_mutates_this_file_and_focuses_on_all_of_it_is_named(tmp_pat
     other = write("other.yaml", "src/window.py", THIS)
     assert self_focused([whole, node, other], tmp_path) == "whole.yaml"
     assert self_focused([node, other], tmp_path) == ""
+
+
+def oldest_python(requires_python: str) -> tuple[int, int]:
+    """The (major, minor) of the highest `>=` release of `requires_python`, a specifier as pyproject.toml's (`>=3.11`);
+    (3, 0) when it has none."""
+    from packaging.specifiers import SpecifierSet
+    from packaging.version import Version
+
+    floors = [(Version(s.version).release + (0,))[:2] for s in SpecifierSet(requires_python) if s.operator == ">="]
+    return max(floors, default=(3, 0))
+
+
+def unparsable_mutants(paths: list[Path], root: Path, project_python: str) -> str:
+    """Each mutation of `paths` whose `file` is Python (`.py`) and whose mutant (mutate.mutant) does not parse as the
+    oldest Python its list runs on: the higher of the `>=` releases of `project_python` and of the list's
+    requires-python (oldest_python). Empty when every one parses. A list that does not load is left to
+    test_a_mutation_list_loads, and one this interpreter cannot run (mutate.needs_python) is left out.
+
+    ast.parse's feature_version refuses grammar newer than that release (a type statement), but on Python 3.12 or later
+    it takes an f-string that reuses its quotes, which only 3.11's tokenizer refuses: CI's 3.11 job catches that one."""
+    found = []
+    for path in paths:
+        try:
+            _, mutations, requires_python = mutate.load(path, root)
+        except ValueError:
+            continue
+        if mutate.needs_python(requires_python):
+            continue
+        oldest = oldest_python(project_python)
+        if requires_python:
+            oldest = max(oldest, oldest_python(requires_python))
+        for m in mutations:
+            if not m["file"].endswith(".py"):
+                continue
+            file, text = mutate.mutant(root, m)
+            try:
+                ast.parse(text, filename=file, feature_version=oldest)
+            except SyntaxError as e:
+                found.append(f"{path.relative_to(root).as_posix()}: {m['name']}: {file} does not parse on Python "
+                             f"{oldest[0]}.{oldest[1]} (line {e.lineno}: {e.msg})")
+    return "; ".join(found)
+
+
+def test_each_python_mutant_parses_on_the_oldest_python_its_list_runs_on():
+    found = unparsable_mutants(LISTS, ROOT, PROJECT_PYTHON)
+    if found:
+        pytest.fail(f"{found}. Write each `new` in the syntax of that Python: there, a mutant that does not parse fails "
+                    f"where it is imported or run, before a test can check the fault its name says, and "
+                    f"scripts/mutate.py reads that failure as an ERROR or as a catch", pytrace=False)
+
+
+def test_a_mutant_that_does_not_parse_on_the_oldest_python_is_named_and_one_that_does_is_not(tmp_path):
+    """A type statement is Python 3.12's: a mutant holding one is named for a project of >=3.11, and not for a list that
+    needs >=3.12. A file that is not Python is not parsed, nor is a list no interpreter runs (>=3.99), whatever its
+    mutant. What follows the line is SyntaxError's message, which differs between interpreters (3.11 says `invalid
+    syntax`)."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "src" / "window.py").write_text("LIMIT = 3\n", encoding="utf-8")
+    (tmp_path / "docs" / "window.md").write_text("LIMIT = 3\n", encoding="utf-8")
+    (tmp_path / "tests" / "test_window.py").write_text("def test_limit():\n    pass\n", encoding="utf-8")
+
+    def write(name: str, *mutations: dict, needs: str | None = None) -> Path:
+        path = tmp_path / name
+        made = [{"caught_by": "tests/test_window.py::test_limit", "old": "LIMIT = 3", **m} for m in mutations]
+        data = {"focused": ["tests/test_window.py"], "mutations": made}
+        path.write_text(json.dumps(data if needs is None else {**data, "requires-python": needs}), encoding="utf-8")
+        return path
+
+    alias = write("alias.yaml", {"name": "a type alias", "file": "src/window.py", "new": "type LIMIT = int"},
+                  {"name": "a wider window", "file": "src/window.py", "new": "LIMIT = 4"})
+    doc = write("doc.yaml", {"name": "a type alias in a doc", "file": "docs/window.md", "new": "type LIMIT = int"})
+    later = write("later.yaml", {"name": "a type alias on 3.12", "file": "src/window.py", "new": "type LIMIT = int"},
+                  needs=">=3.12")
+    future = write("future.yaml", {"name": "an open bracket", "file": "src/window.py", "new": "LIMIT = ("}, needs=">=3.99")
+    found = unparsable_mutants([alias, doc, later, future], tmp_path, ">=3.11").split("; ")
+    assert [f.partition(" (line 1: ")[0] for f in found] == ["alias.yaml: a type alias: src/window.py does not parse on Python 3.11"]
+    assert unparsable_mutants([doc, later, future], tmp_path, ">=3.11") == ""
