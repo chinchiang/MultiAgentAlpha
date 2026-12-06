@@ -340,7 +340,10 @@ and stderr with `capsys`, word for word. The tests of generated paragraphs, `--l
 them from the standard library's random with fixed seeds, over words the tests list, broken into lines only where reflow
 neither refuses nor ends the paragraph, and check them with a pattern of their own for how Markdown reads a line's
 start, not reflow's; they rely on reflow refusing none of them, and on its output being the whole text, so a second run
-on it finds the phrase on one line again.
+on it finds the phrase on one line again. `test_each_definition_of_the_glossary_is_rewrapped_alone` reads the
+repository's GLOSSARY.md and rewraps each entry's definition, named by its first line: it relies on the file holding at
+least 90 entries, each a line of its term alone, then its definition up to a blank line or a line of one of its fields,
+and on each definition's first line being on no other line of the file.
 
 ## The two change checks (`scripts/line_width.py`, `scripts/control_chars.py`)
 

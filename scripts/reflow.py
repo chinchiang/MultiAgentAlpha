@@ -8,14 +8,16 @@ For a paragraph an edit left ragged (docs/agents/pr-flow.md, step 3): the reposi
 The phrase must be on one line of the file, and that line not in a code fence, nor a table row (`|`), a heading (`#` to
 `######` then a space or the line's end), a block quote (`>`), an HTML line (`<`), a thematic break (three or more of
 `-`, `*` or `_`, spaces between them allowed) or a setext underline (a line of `=` or of `-`; one of `-` alone may be
-either). Refused too: a paragraph indented 4 or more whose first line is no list item, as it may be an indented code
-block; one whose first line is a list item's marker alone; and one the line after it may underline as a setext heading's
-text. The paragraph is the run of lines around that line that share its text's indent, bounded by a blank line, a code
-fence, one of those lines, a line that starts a list item (`-`, `*`, `+`, `<n>.` or `<n>)`, then spaces or the line's
-end, after its indent) or a line of another indent. A list item's first line opens a paragraph whose other lines take
-the item's text indent, where its marker and the spaces after it end (a hanging indent, as pr-flow's steps have it); a
-nested list item bounds the paragraph and is left as it is. A list item with no blank line in it is one paragraph,
-however its lines were broken: without `--lines`, the whole of it is rewrapped.
+either), nor, as GLOSSARY.md writes an entry, a line of its term alone (`**Mutant**:`, `**Reviewer round**:`) or one of
+its fields (`_Avoid_:`, `_中文_:`, one word between underscores then a colon). Refused too: a paragraph indented 4 or more
+whose first line is no list item, as it may be an indented code block; one whose first line is a list item's marker
+alone; and one the line after it may underline as a setext heading's text. The paragraph is the run of lines around that
+line that share its text's indent, bounded by a blank line, a code fence, one of those lines, a line that starts a list
+item (`-`, `*`, `+`, `<n>.` or `<n>)`, then spaces or the line's end, after its indent) or a line of another indent. A
+list item's first line opens a paragraph whose other lines take the item's text indent, where its marker and the spaces
+after it end (a hanging indent, as pr-flow's steps have it); a nested list item bounds the paragraph and is left as it
+is. A list item with no blank line in it is one paragraph, however its lines were broken: without `--lines`, the whole
+of it is rewrapped.
 
 With `--lines <a>-<b>` (file lines counted from 1, `a <= b`), only lines `a` to `b` of that paragraph are rewrapped; the
 lines before `a` and after `b` stay byte for byte as they were. Line `a` keeps its own prefix (the item's marker when
@@ -37,13 +39,15 @@ scripts/line_width.py counts them, a unit wider than the width staying whole on 
 spaces go. A unit holds two words where a line break between them would change more than the lines: words parted by more
 than one space (the spaces kept); a word that, first on a line, Markdown would read as the start of a block (a list
 item's marker, `#` to `######`, a word starting `>`, `|`, `<`, a fence's three backticks or tildes, or a word of `-`,
-`=`, `*` and `_` alone) and the word before it, so no line but the first starts a block; a word ending in a backslash and
-the word after it, which would be a hard line break; two East Asian wide characters a space parts; and, first in the
-paragraph, the words that would start a block and the first word after them that would not, so the first line starts no
-block of its own. A line holding such a unit may run past the width. A paragraph, range or docstring this has rewrapped,
-rewrapped again at the same width, is unchanged. It refuses a paragraph (or range) whose wrapping would change more than
-its line breaks and spaces: one with a hard line break (a line, not its last, ending in two spaces or a backslash), and
-one where a line ends and the next begins with an East Asian wide character, which a space would part.
+`=`, `*` and `_` alone, or a glossary term or field's name, a term of several words, from the one opening `**` to the
+one closing it with `**:`, held as one) and the word before it, so no line but the first starts a block; a word ending
+in a backslash and the word after it, which would be a hard line break; two East Asian wide characters a space parts;
+and, first in the paragraph, the words that would start a block and the first word after them that would not, so the
+first line starts no block of its own. A line holding such a unit may run past the width. A paragraph, range or
+docstring this has rewrapped, rewrapped again at the same width, is unchanged. It refuses a paragraph (or range) whose
+wrapping would change more than its line breaks and spaces: one with a hard line break (a line, not its last, ending in
+two spaces or a backslash), one where a line ends and the next begins with an East Asian wide character, which a space
+would part, and one whose words, joined on its first line, would make that line a glossary term's line alone.
 
 It writes the file in place and prints `<file>: lines <a>-<b> rewrapped`, the lines before they were rewrapped (the
 paragraph's, or the `--lines` range's), or `already wrapped` when nothing changed (`line <a>` for one line). Exit 0
@@ -75,10 +79,16 @@ HTML = re.compile(r"^ *<")
 THEMATIC_BREAK = re.compile(r"^ *(?:(?:-[ -]*){3,}|(?:\*[ *]*){3,}|(?:_[ _]*){3,})$")
 DASHES = re.compile(r"^ *-+ *$")  # a thematic break, three or more, or a setext underline
 EQUALS = re.compile(r"^ *=+ *$")  # a setext underline
+TERM = r"\*\*[^*]+\*\*:"  # GLOSSARY.md: an entry's term, `**Mutant**:`, `**Reviewer round**:`
+FIELD = r"_[^_\s]+_:"  # and the name of one of its fields, one word: `_Avoid_:`, `_中文_:`
+GLOSSARY_TERM = re.compile(rf"^{TERM}$")  # an entry's line of its term
+GLOSSARY_FIELD = re.compile(rf"^{FIELD}( |$)")  # a line of one of its fields, `_Avoid_: ...`
 NO_PARAGRAPH = ((HEADING, "a heading"), (TABLE_ROW, "a table row"), (QUOTE, "a block quote"), (HTML, "an HTML line"),
                 (DASHES, "a thematic break or a setext underline"), (THEMATIC_BREAK, "a thematic break"),
-                (EQUALS, "a setext underline"))  # lines in no paragraph; why the phrase's line is refused
-BLOCK_WORD = re.compile(r"(?:[-*+]|\d+[.)]|#{1,6})$|[>|<]|```|~~~|[-=*_]+$")  # a word that, first on a line, starts a block
+                (EQUALS, "a setext underline"), (GLOSSARY_TERM, "a glossary term line"),
+                (GLOSSARY_FIELD, "a glossary field line"))  # lines in no paragraph; why the phrase's line is refused
+# a word that, first on a line, starts a block, or that is a glossary term or a field's name (_glossary_words)
+BLOCK_WORD = re.compile(rf"(?:[-*+]|\d+[.)]|#{{1,6}})$|[>|<]|```|~~~|[-=*_]+$|{TERM}$|{FIELD}$")
 HARD_BREAK = re.compile(r"(  |\\)$")
 SPACES = re.compile(r"( +)")
 CODE_INDENT = 4  # the indent of an indented code block
@@ -145,20 +155,44 @@ def _wide(char: str) -> bool:
     return unicodedata.east_asian_width(char) in ("W", "F")
 
 
-def _held(before: str, word: str, *, before_is_first: bool) -> bool:
-    """Whether no line break may part `word` from the unit `before` it, `before_is_first` when that unit is the
-    paragraph's first (the module's docstring)."""
+def _held(before: str, word: str, *, first_words: list[str] | None) -> bool:
+    """Whether no line break may part `word` from the unit `before` it, `first_words` the words of that unit when it is
+    the paragraph's first (the module's docstring)."""
     return (bool(BLOCK_WORD.match(word)) or before.endswith("\\") or (_wide(before[-1]) and _wide(word[0]))
-            or (before_is_first and all(BLOCK_WORD.match(w) for w in before.split())))
+            or (first_words is not None and all(BLOCK_WORD.match(w) for w in first_words)))
+
+
+def _glossary_words(tokens: list[str]) -> list[str]:
+    """`tokens` (word, spaces, word, ...) with each glossary term written over several words (`**Reviewer round**:`:
+    a word opening `**`, the words up to the first holding `**`, which closes it with `**:`) joined into one word, the
+    spaces between kept, so no line break parts it and BLOCK_WORD reads it."""
+    out = [tokens[0]]
+    i = 2
+    while i < len(tokens) + 2:
+        word = out[-1]
+        if word.startswith("**") and "**" not in word[2:]:
+            closes = next((j for j in range(i, len(tokens), 2) if "**" in tokens[j]), None)
+            if closes is not None and re.fullmatch(TERM, "".join([word, *tokens[i - 1:closes + 1]])):
+                out[-1] = "".join([word, *tokens[i - 1:closes + 1]])
+                i = closes + 2
+                continue
+        if i >= len(tokens):
+            break
+        out += tokens[i - 1:i + 1]
+        i += 2
+    return out
 
 
 def _units(text: str) -> list[str]:
-    """The units of `text`: its words, those no line break may part kept as one, with the spaces between them."""
-    tokens = SPACES.split(text.strip())  # word, spaces, word, ...
-    units = [tokens[0]]
+    """The units of `text`: its words (a glossary term of several words being one, _glossary_words),
+    those no line break may part kept as one, with the spaces between them."""
+    tokens = _glossary_words(SPACES.split(text.strip()))  # word, spaces, word, ...
+    units, first_words = [tokens[0]], [tokens[0]]
     for gap, word in zip(tokens[1::2], tokens[2::2], strict=True):
-        if len(gap) > 1 or _held(units[-1], word, before_is_first=len(units) == 1):
+        if len(gap) > 1 or _held(units[-1], word, first_words=first_words if len(units) == 1 else None):
             units[-1] += gap + word
+            if len(units) == 1:
+                first_words.append(word)
         else:
             units.append(word)
     return units
@@ -234,6 +268,8 @@ def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, 
     pad = " " * doc_indent
     first_prefix = (open_prefix if lo == 0 and open_prefix else pad) + lines[lo][:indent]
     rest_prefix = pad + " " * indent
+    if GLOSSARY_TERM.match(lines[lo][:indent] + joined.strip()):  # the line as NO_PARAGRAPH reads it
+        raise Refused(f"lines {lo + base_line}-{hi + base_line} would join into a glossary term line")
     closing = close_suffix if hi == len(lines) - 1 else ""
     filled = _fill(first_prefix, rest_prefix, joined, width, closing)
     return filled, lo, hi
