@@ -5,6 +5,16 @@ mutations:
     caught_by: tests/test_relock_requirements.py::test_each_model_eval_floor_is_at_the_release_its_comment_says_fixes_it
     old: 'filelock>=4.3.0  # GHSA-567q-5qvw-pf92'
     new: 'filelock>=4.2.12  # GHSA-567q-5qvw-pf92'
+  - name: a floor comment that names two fixes passes
+    file: tests/test_relock_requirements.py
+    caught_by: tests/test_relock_requirements.py::test_a_floor_comment_that_names_two_fixes_is_refused_so_the_check_reads_the_one_that_counts
+    old: '        elif len(fixes) > 1:'
+    new: '        elif len(fixes) > 2:'
+  - name: the filelock floor's comment names its older fix too
+    file: tools/model-eval-requirements.in
+    caught_by: tests/test_relock_requirements.py::test_each_model_eval_floor_is_at_the_release_its_comment_says_fixes_it
+    old: 'symlinks; 4.2.1 fixes them,'
+    new: 'symlinks, fixed in 4.2.1; 4.2.1 fixes them,'
   - name: a model-eval floor above the version the lockfile pins
     file: tools/model-eval-requirements.in
     caught_by: tests/test_relock_requirements.py::test_the_model_eval_lockfile_pins_every_floor_or_later
