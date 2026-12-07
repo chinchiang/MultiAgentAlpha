@@ -1,6 +1,6 @@
 """semgrep scan with the CLI and rules pinned in tools/versions.lock, for CI (L0 job) and local use.
 
-  python3 scripts/semgrep_ci.py --target . --report semgrep.sarif --triage tools/semgrep-triage.yaml
+  python3 scripts/semgrep_ci.py --target . --report semgrep.sarif --triage tools/semgrep-triage.yaml --timeout 30
       scan the repository (minus the triage file's `exclude` directories: the seeded fixtures); every
       finding must be covered by a triage entry (rule + path glob + reason), otherwise exit 2. Covered
       findings stay in the SARIF with a `suppressions` entry carrying the reason. A clean scan ends on
@@ -16,7 +16,7 @@ MARA_TOOLS_DIR/semgrep-rules (checkout commit must equal the lock's `semgrep-rul
 to the `paths` the lock names. --metrics=off, --disable-version-check, never --config auto: nothing is
 sent to semgrep.dev. Rule ids are normalised to the registry form (mara.tools.semgrep_rules).
 --timeout <seconds>, in either use, gives semgrep that time limit on a rule for one file (semgrep's own --timeout);
-without it semgrep keeps its default. scripts/check_local.py's docstring says which scan gives one.
+without it semgrep keeps its default. scripts/check_local.py's docstring says which scans give one.
 Exit 0 clean, 2 untriaged findings or drift (job fails), 1 semgrep crashed (job fails).
 """
 

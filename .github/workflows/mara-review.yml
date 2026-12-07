@@ -131,7 +131,7 @@ jobs:
       - name: semgrep (locked CLI + pinned rules) must trip on the seeded fixture exactly as pre-recorded
         run: python3 scripts/semgrep_ci.py --target fixtures/vuln-sample --report fixture-semgrep.sarif --expect fixtures/vuln-sample-sarif/semgrep.sarif
       - name: semgrep on this repository; any finding not triaged in tools/semgrep-triage.yaml fails the job
-        run: python3 scripts/semgrep_ci.py --target . --report semgrep.sarif --triage tools/semgrep-triage.yaml
+        run: python3 scripts/semgrep_ci.py --target . --report semgrep.sarif --triage tools/semgrep-triage.yaml --timeout 30
       - name: csp-evaluator (locked npm package) must trip on the seeded fixture exactly as pre-recorded
         run: python3 scripts/csp_ci.py --target fixtures/vuln-sample --report fixture-csp.sarif --expect fixtures/vuln-sample-sarif/csp-evaluator.sarif
       - name: csp-evaluator on this repository; any finding not triaged in tools/csp-triage.yaml fails the job
