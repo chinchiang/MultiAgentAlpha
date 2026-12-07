@@ -14,7 +14,7 @@ The review of a change has a directory of its own, `scratch/self-review-<issue>/
 scratch/self-review-<issue>/
 ├── spec.md               # the main session writes it before starting the sub-agents; both only read it
 ├── reviewed.patch        # git -C <main checkout> diff origin/main --binary, saved before the sub-agents start
-├── standards-report.md   # the main session writes each report, verbatim, as its sub-agent returns
+├── standards-report.md   # each sub-agent writes its own (below, "Both sub-agents")
 ├── spec-report.md
 ├── standards-report-2.md # this and spec-report-2.md, after a second review (below)
 ├── spec-report-2.md      # also used for a spec-only look at a post-review fix (below)
@@ -22,27 +22,28 @@ scratch/self-review-<issue>/
 └── spec/                 # the spec sub-agent's, and nothing else
 ```
 
-Before starting them, make the directory, its empty `standards/` and `spec/`, and `spec.md`, and save the diff they
-will read (with every new file registered via `git add -N`) as `reviewed.patch` (`git -C <main checkout> diff
-origin/main --binary > scratch/self-review-<issue>/reviewed.patch`). `spec.md` holds the spec
-(the issue, or the decisions the owner agreed) and what to verify: the spec sub-agent reads the spec nowhere else. Each
-prompt begins:
-"Read `docs/agents/self-review.md`, the section "Both sub-agents" and the one for your axis, and follow them." Then it
-names the sub-agent's own directory by its absolute path, and what belongs to this change: for the standards
-sub-agent, which sources below apply and what to look at first; for the spec sub-agent, the absolute path of `spec.md`,
-and the output of step 3's run of each mutation list the change adds or edits.
-Start both together, in the foreground.
+Before starting them, make the directory, its empty `standards/` and `spec/`, and `spec.md`, and save the diff they will
+read (with every new file registered via `git add -N`) as `reviewed.patch` (`git -C <main checkout> diff origin/main
+--binary > scratch/self-review-<issue>/reviewed.patch`). `spec.md` holds the spec (the issue, or the decisions the owner
+agreed) and what to verify: the spec sub-agent reads the spec nowhere else. Each prompt begins: "Read
+`docs/agents/self-review.md`, the section "Both sub-agents" and the one for your axis, and follow them." Then it names
+the sub-agent's own directory and its report file by their absolute paths, and what belongs to this change: for the
+standards sub-agent, which sources below apply and what to look at first; for the spec sub-agent, the absolute path of
+`spec.md`, and the output of step 3's run of each mutation list the change adds or edits. Start both together, in the
+foreground.
 
-As each returns, write its report verbatim to `standards-report.md` or `spec-report.md`, and report the two results
-apart. Once both are back, empty `standards/` and `spec/` of what a sub-agent could not remove: a worktree with
-`git -C <main checkout> worktree remove --force <worktree>` (removing its directory alone leaves git's record of it),
-then the rest. The two directories stay, empty, and so do the reports and `spec.md` after the merge: the handoff or a
-retrospective points at them, and a later session reads them to know where step 3 stands.
+As each returns, check that its report file is there and holds the report it handed back; when it is missing or differs,
+write the handed-back report to it and say so in the pull request's body, and report the two results apart. Once both
+are back, empty `standards/` and `spec/` of what a sub-agent could not remove: a worktree with `git -C <main checkout>
+worktree remove --force <worktree>` (removing its directory alone leaves git's record of it), then the rest. The two
+directories stay, empty, and so do the reports and `spec.md` after the merge: the handoff or a retrospective points at
+them, and a later session reads them to know where step 3 stands.
 
-When a sub-agent ends on an error and gives no report (the API of the model it runs on refuses an expired login, say),
-check and empty its directory as for one that reports, before it starts again. Once the cause is gone (the owner logs in
-again), start it again with the same prompt: the report written to `standards-report.md` or `spec-report.md` is the new
-start's, and the pull request's body says the first start failed and why.
+When a sub-agent ends on an error and gives no report, and so writes no report file (the API of the model it runs on
+refuses an expired login, say), check and empty its directory as for one that reports, before it starts again. Once the
+cause is gone (the owner logs in again), start it again with the same prompt: the report it writes to
+`standards-report.md` or `spec-report.md` is the new start's, and the pull request's body says the first start failed
+and why.
 
 A sub-agent may still be at work while its axis has no report of the review under way: one a session started keeps
 running after that session's conversation is cleared, and the session after it lists it among its running sub-agents (a
@@ -51,25 +52,26 @@ sub-agents runs, leave `standards/` and `spec/` as they are, files and all; empt
 
 When the way the change does its work is replaced after a review (not a fix of a finding, another approach), review it
 again. Add the decisions to `spec.md` and say there what the second review verifies; keep the first review's reports,
-and write the new ones as `standards-report-2.md` and `spec-report-2.md`. Each prompt names its axis's first report, and
-each sub-agent says which of its items still hold.
+and name `standards-report-2.md` and `spec-report-2.md` as the new prompts' report files. Each prompt names its axis's
+first report, and each sub-agent says which of its items still hold.
 
 A fix made after the review that adds or rewrites a sentence about what code does (a docstring, a comment, a document's
 sentence about code, a message, a CHANGELOG row) is read before the first commit by the spec sub-agent alone — not a
 full second review, which replaces the approach and runs both axes. Give the spec sub-agent `reviewed.patch` and the
 first `spec-report.md`, and tell it to read what the working tree changes beyond `reviewed.patch` and check each such
-sentence as "The spec sub-agent" asks. Write its report verbatim as `spec-report-2.md`, or the next free number when a
-second review already took `-2`. A fix that adds or rewrites no such sentence (a wording, a rewrap, a name), or whose
-every such sentence is one a spec report of this review gave in place of a false one, taken word for word, the code it
-describes unchanged since, is not read again, and the pull request body says so (`docs/agents/pr-flow.md` step 5).
+sentence as "The spec sub-agent" asks. Its prompt names its report file, `spec-report-2.md`, or the next free number
+when a second review already took `-2`. A fix that adds or rewrites no such sentence (a wording, a rewrap, a name), or
+whose every such sentence is one a spec report of this review gave in place of a false one, taken word for word, the
+code it describes unchanged since, is not read again, and the pull request body says so (`docs/agents/pr-flow.md` step
+5).
 
 ## Both sub-agents
 
 - Work in your own directory, the one your prompt names: build any throwaway repository or worktree there, and change
-  nothing outside it, not the other sub-agent's directory, not `spec.md`, not the main checkout's working tree. In the
-  main checkout, make no commit and no branch, and neither reset nor switch it. Two commands write under its `.git` and
-  are allowed: `git add -N` (it registers a new file, so the diff shows it) and `git worktree add` of a detached
-  `origin/main` (below), never with `-b`.
+  nothing outside it except your report file: not the other sub-agent's directory, not `spec.md`, not the main
+  checkout's working tree. In the main checkout, make no commit and no branch, and neither reset nor switch it. Two
+  commands write under its `.git` and are allowed: `git add -N` (it registers a new file, so the diff shows it) and `git
+  worktree add` of a detached `origin/main` (below), never with `-b`.
 - Name the repository of every git command: `git -C <absolute path> …`, the main checkout's included. Read the change
   with `git -C <main checkout> diff origin/main` (two dots, so the working tree counts). No command relies on a `cd`
   before it: when a `cd` fails, the commands after it run wherever the shell was.
@@ -83,10 +85,11 @@ describes unchanged since, is not read again, and the pull request body says so 
 - When you are done, remove what you built in your directory, its throwaway repositories and worktrees
   (`git -C <main checkout> worktree remove <worktree>`), and leave the directory itself in place, empty. Say in your
   report what you could not remove.
-- Report in Traditional Chinese with Taiwan usage (the owner reads it): at most 10 items in all, following the groups of
-  your section, the hard findings first and then the judgement calls; each item in at most three lines (where, what,
-  why), a quotation of the spec or of the hunk being one line; what does not fit goes in one sentence. Code, paths and
-  quoted output go in backticks.
+- As your last step, write your report to the file your prompt names (one write, the whole report), then hand back the
+  same text. Report in Traditional Chinese with Taiwan usage (the owner reads it): at most 10 items in all, following
+  the groups of your section, the hard findings first and then the judgement calls; each item in at most three lines
+  (where, what, why), a quotation of the spec or of the hunk being one line; what does not fit goes in one sentence.
+  Code, paths and quoted output go in backticks.
 
 ## The standards sub-agent
 
