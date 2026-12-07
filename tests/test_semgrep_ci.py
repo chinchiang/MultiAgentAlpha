@@ -314,7 +314,7 @@ def test_a_clean_scan_says_which_rules_timed_out_on_which_files(tmp_path, notes,
                          ids=["none", "thirty", "fractional"])
 def test_a_timeout_given_is_passed_to_semgrep_and_none_otherwise(tmp_path, given, passed):
     """--timeout reaches semgrep as it is given, and no time limit does when none is given (scripts/check_local.py's
-    docstring says which scan gives one)."""
+    docstring says which scans give one)."""
     tools = _tool_dir_with_a_fake_semgrep(tmp_path, 0, _complete())
     target = tmp_path / "t"
     target.mkdir()

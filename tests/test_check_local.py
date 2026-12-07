@@ -55,18 +55,18 @@ def test_the_osv_scans_are_the_four_closure_scans_ci_runs_and_report_into_the_lo
     assert len(ci) == 4 and here == ci
 
 
-def test_the_semgrep_check_is_l0s_repository_scan_reporting_into_the_logs(tmp_path):
-    """The step that failed #196's first CI run: semgrep on the repository against tools/semgrep-triage.yaml. Its one
-    other difference from CI's is --timeout SEMGREP_TIMEOUT (the module's docstring)."""
+def test_the_semgrep_check_is_l0s_repository_scan_with_its_time_limit_reporting_into_the_logs(tmp_path):
+    """The step that failed #196's first CI run: semgrep on the repository against tools/semgrep-triage.yaml, with the
+    same --timeout as CI's step, SEMGREP_TIMEOUT, so neither scan gives semgrep less time on a rule for one file than
+    the other. Only the report's path differs."""
     [ci] = re.findall(r"run: python3 scripts/semgrep_ci\.py (--target \. .*)\n", WORKFLOW)
     ci_args = ci.split()
     i = ci_args.index("--report")
     argv, env, first = check_local.CHECKS["semgrep"](argparse.Namespace(logs=tmp_path))
     here = argv[argv.index(str(ROOT / "scripts" / "semgrep_ci.py")) + 1:]
-    assert here.count("--timeout") == 1 and "--timeout" not in ci_args, "SEMGREP_TIMEOUT here, none in CI"
-    j, t = here.index("--report"), here.index("--timeout")
-    assert [x for n, x in enumerate(here) if n not in {j, j + 1, t, t + 1}] == ci_args[:i] + ci_args[i + 2:]
-    assert here[t + 1] == "30"
+    j = here.index("--report")
+    assert here[:j] + here[j + 2:] == ci_args[:i] + ci_args[i + 2:]
+    assert here[here.index("--timeout") + 1] == str(check_local.SEMGREP_TIMEOUT) == "30"
     assert here[j + 1] == str(tmp_path / "semgrep.sarif") and env == {} and first is None
 
 

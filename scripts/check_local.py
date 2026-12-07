@@ -25,8 +25,8 @@ was there follows), so from a git worktree it imports this checkout's mara, not 
             built on first use and again whenever one of those requirement files changes
   semgrep   scripts/semgrep_ci.py --target . --triage tools/semgrep-triage.yaml: L0's scan of the repository with the
             locked semgrep and rules, every finding triaged or the check fails (offline: metrics off, local rules),
-            with --timeout SEMGREP_TIMEOUT, a time limit of 30 s on a rule for one file, where CI keeps semgrep's
-            5 s: at 5 s semgrep gives up on a rule for some files here, and drops that rule's findings in them
+            with --timeout SEMGREP_TIMEOUT, a time limit of 30 s on a rule for one file, as CI's step gives it: at
+            semgrep's own 5 s it gives up on a rule for some files, and drops that rule's findings in them
   pytest    GITHUB_ACTIONS=true pytest -q -rs (CI colours CLI output), after clearing src/ and tests/ of compiled
             bytecode, which can keep a same-size edit made within a second from taking effect
   gitleaks  scripts/gitleaks_ci.py --event pull_request over the commits since the merge base with --base
