@@ -257,6 +257,7 @@ def check_config(
     invalid or any policy fails."""
     from rich.markup import escape
 
+    from .credentials import credential_rows
     from .policy import check_config_file
     from .workspace import Workspace
 
@@ -282,6 +283,21 @@ def check_config(
             t.add_column(col)
         for r in results:
             t.add_row(f"{r.id} {r.name}", "[green]PASS[/green]" if r.passed else "[red]FAIL[/red]", r.reason)
+        console.print(t)
+    # each model's credential by the variable's name and whether it is set, never its value: after the policies and
+    # before the summary, which scripts/calibration_run.py reads as stdout's last line; with --json, on stderr
+    rows = credential_rows(cfg.models, os.environ)
+    if as_json:
+        for row in rows:
+            typer.echo(f"credential: {row.model} {row.variable} {row.status}", err=True)
+    else:
+        t = Table(title="Credentials (names only, never values)",
+                  caption="not set: the variable is unset or empty; an anthropic model with no api_key_env may still find an "
+                          "ant auth login profile, a bedrock model an AWS profile or role")
+        for col in ("Model", "Variable", "Status"):
+            t.add_column(col)
+        for row in rows:  # a model's name, and its variable when it is the config's api_key_env, come from the config: never read as markup
+            t.add_row(escape(row.model), escape(row.variable), f"[yellow]{row.status}[/yellow]" if row.status == "not set" else row.status)
         console.print(t)
     failed = [r for r in results if not r.passed]
     summary = f"{len(results) - len(failed)}/{len(results)} policies pass; families {sorted({m.family.value for m in cfg.models})}"

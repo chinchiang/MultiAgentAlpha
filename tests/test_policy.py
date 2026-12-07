@@ -821,3 +821,70 @@ def test_the_policies_come_in_the_order_of_their_numbers():
     cfg = load_config(ROOT / "config" / "mara.mock.yaml", Workspace(ROOT))
     assert [r.id for r in evaluate_policies(cfg, Workspace(ROOT))] == [f"P{i}" for i in range(1, 10)]
 
+
+
+SENTINEL = "sentinel-value-0f3a"  # a key value check-config must never print
+
+
+def _credentials_env(monkeypatch):
+    """GEMINI_API_KEY and AWS_PROFILE hold the sentinel; GLM_LOCAL_KEY and the AWS key are unset."""
+    for name in ("GLM_LOCAL_KEY", "AWS_ACCESS_KEY_ID"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", SENTINEL)
+    monkeypatch.setenv("AWS_PROFILE", SENTINEL)
+
+
+def test_check_config_says_which_key_variables_are_set_by_name_never_by_value(monkeypatch, root):
+    """Between the policy table and the summary, one row per model: its name, the variable its credential is read
+    from, and set or not set. The summary stays stdout's last line before any warning (scripts/calibration_run.py)."""
+    from rich.console import Console
+
+    from mara import cli
+
+    _credentials_env(monkeypatch)
+    monkeypatch.setattr(cli, "console", Console(width=200))
+    res = CliRunner().invoke(app, ["check-config", str(root / "config" / "mara.yaml")])
+    assert res.exit_code == 0, res.output
+    out = _plain(res.stdout)
+    assert SENTINEL not in res.output
+    rows = {m: line for line in out.splitlines() for m in ("claude-reviewer", "gemini-reviewer", "glm-reviewer")
+            if f" {m} " in line and "│" in line and "PASS" not in line}
+    assert set(rows) == {"claude-reviewer", "gemini-reviewer", "glm-reviewer"}, out
+    assert re.search(r"AWS_PROFILE or AWS_ACCESS_KEY_ID\s*│\s*set\b", rows["claude-reviewer"]), out
+    assert re.search(r"GEMINI_API_KEY\s*│\s*set\b", rows["gemini-reviewer"]), out
+    assert re.search(r"GLM_LOCAL_KEY\s*│\s*not set\b", rows["glm-reviewer"]), out
+    lines = out.splitlines()
+    summary = next(i for i, line in enumerate(lines) if "9/9 policies pass" in line)
+    assert lines.index(next(line for line in lines if "Credentials" in line)) < summary
+    assert all(lines.index(row) < summary for row in rows.values())
+
+
+def test_check_config_says_a_mock_model_needs_no_key_and_a_keyless_endpoint_names_none(monkeypatch, root, tmp_path):
+    from rich.console import Console
+
+    from mara import cli
+
+    monkeypatch.setattr(cli, "console", Console(width=200))
+    out = _plain(CliRunner().invoke(app, ["check-config", str(root / "config" / "mara.mock.yaml")]).stdout)
+    mock_rows = [line for line in out.splitlines() if "none needed" in line]
+    assert mock_rows and all("set" not in line for line in mock_rows), out
+    cfg = yaml.safe_load((root / "config" / "mara.yaml").read_text(encoding="utf-8"))
+    glm = next(m for m in cfg["models"] if m["name"] == "glm-reviewer")
+    del glm["api_key_env"]
+    p = tmp_path / "keyless.yaml"
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    out = _plain(CliRunner().invoke(app, ["check-config", str(p)]).stdout)
+    row = next(line for line in out.splitlines() if " glm-reviewer " in line and "PASS" not in line and "FAIL" not in line)
+    assert re.search(r"│\s*none named\s*│", row), out
+
+
+def test_check_config_json_keeps_stdout_the_policy_list_and_says_the_key_variables_on_stderr(monkeypatch, root):
+    _credentials_env(monkeypatch)
+    res = CliRunner().invoke(app, ["check-config", str(root / "config" / "mara.yaml"), "--json"])
+    assert res.exit_code == 0, res.output
+    assert len(json.loads(res.stdout)) == 9
+    assert SENTINEL not in res.stdout and SENTINEL not in res.stderr
+    said = [line for line in res.stderr.splitlines() if line.startswith("credential: ")]
+    assert said == ["credential: claude-reviewer AWS_PROFILE or AWS_ACCESS_KEY_ID set",
+                    "credential: gemini-reviewer GEMINI_API_KEY set",
+                    "credential: glm-reviewer GLM_LOCAL_KEY not set"], res.stderr

@@ -1,0 +1,41 @@
+focused: [tests/test_credentials.py, tests/test_policy.py]
+# mara check-config says each model's credential by the variable's name and whether the environment holds it, never
+# its value: mara.credentials.credential reads only the mapping it is given, credential_rows words it, and the command
+# prints it between the policy table and the summary, or on stderr with --json. Each mutation breaks one part of that.
+mutations:
+  - name: the process environment is read in place of the mapping
+    file: src/mara/credentials.py
+    caught_by: tests/test_credentials.py::test_whether_a_models_credential_is_present_reads_only_the_mapping_it_is_given
+    old: '    return {"kind": "env", "env": name, "present": bool(name and environ.get(name))}'
+    new: '    return {"kind": "env", "env": name, "present": bool(name and __import__("os").environ.get(name))}'
+  - name: an empty variable holds a key
+    file: src/mara/credentials.py
+    caught_by: tests/test_credentials.py::test_whether_a_models_credential_is_present_reads_only_the_mapping_it_is_given
+    old: '    return {"kind": "env", "env": name, "present": bool(name and environ.get(name))}'
+    new: '    return {"kind": "env", "env": name, "present": bool(name and name in environ)}'
+  - name: the AWS key alone is not the AWS chain
+    file: src/mara/credentials.py
+    caught_by: tests/test_credentials.py::test_whether_a_models_credential_is_present_reads_only_the_mapping_it_is_given
+    old: 'AWS_CHAIN_ENV = ("AWS_PROFILE", "AWS_ACCESS_KEY_ID")'
+    new: 'AWS_CHAIN_ENV = ("AWS_PROFILE",)'
+  - name: a model with no key variable is said set
+    file: src/mara/credentials.py
+    caught_by: tests/test_policy.py::test_check_config_says_a_mock_model_needs_no_key_and_a_keyless_endpoint_names_none
+    old: '            rows.append(CredentialRow(m.name, "-", "none named"))'
+    new: '            rows.append(CredentialRow(m.name, "-", "set"))'
+  - name: a mock model is said to need a key
+    file: src/mara/credentials.py
+    caught_by: tests/test_policy.py::test_check_config_says_a_mock_model_needs_no_key_and_a_keyless_endpoint_names_none
+    old: '            rows.append(CredentialRow(m.name, "-", "none needed"))'
+    new: '            rows.append(CredentialRow(m.name, "-", "not set"))'
+  - name: a key variable that is set is said not set
+    file: src/mara/credentials.py
+    caught_by: tests/test_policy.py::test_check_config_says_which_key_variables_are_set_by_name_never_by_value
+    old: '"set" if c["present"] else "not set"'
+    new: '"not set"'
+  - name: with --json the key variables go to stdout
+    file: src/mara/cli.py
+    caught_by: tests/test_policy.py::test_check_config_json_keeps_stdout_the_policy_list_and_says_the_key_variables_on_stderr
+    old: '            typer.echo(f"credential: {row.model} {row.variable} {row.status}", err=True)'
+    new: '            typer.echo(f"credential: {row.model} {row.variable} {row.status}")'
+    error: JSONDecodeError
