@@ -214,6 +214,28 @@ def test_openai_compatible_content_filter_is_a_refusal_and_empty_is_an_empty_rep
     assert _call(_anthropic("end_turn", "")[0]).empty
 
 
+@pytest.mark.parametrize("error", [
+    {"code": 400, "message": "request (112637 tokens) exceeds the available context size (38656 tokens), try increasing it",
+     "type": "exceed_context_size_error", "n_prompt_tokens": 112637, "n_ctx": 38656},  # llama.cpp, as LM Studio relays it
+    {"message": "This model's maximum context length is 8192 tokens.", "type": "invalid_request_error",
+     "code": "context_length_exceeded"},  # OpenAI's shape
+], ids=["llama.cpp", "openai"])
+def test_a_400_that_says_the_prompt_passes_the_context_is_its_own_code_and_no_word_of_the_body(error):
+    """A server whose loaded context window cannot hold the prompt answers 400 with an error type it names: the error
+    type it names in `error.type` or `error.code` alone, not the message or any other field of the body, makes the code
+    provider_context_exceeded:400, as a context window too small is a configuration of the server the operator can
+    change."""
+    with pytest.raises(RuntimeError, match=r"^provider_context_exceeded:400$"):
+        _call(_oai(lambda req: httpx.Response(400, json={"error": error})))
+
+
+@pytest.mark.parametrize("body", [{"error": {"type": "invalid_request_error", "message": "bad schema"}}, {"error": "context"},
+                                  "exceed_context_size_error", {"error": {"code": 400}}, {"error": {"type": ["context_length_exceeded"]}}])
+def test_any_other_400_is_the_status_code_even_when_its_text_names_the_context(body):
+    with pytest.raises(RuntimeError, match=r"^provider_http_error:400$"):
+        _call(_oai(lambda req: httpx.Response(400, **({"json": body} if isinstance(body, dict) else {"text": body}))))
+
+
 @pytest.mark.parametrize("status,body", [(500, "upstream exploded"), (401, "bad token"), (429, "slow down"), (503, "loading weights")])
 def test_openai_compatible_http_errors_raise_a_sanitised_code_with_the_status(status, body):
     with pytest.raises(RuntimeError, match=rf"^provider_http_error:{status}$"):  # status only: the body never leaks

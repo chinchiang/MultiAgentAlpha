@@ -1,0 +1,51 @@
+focused: [tests/test_live_providers.py, tests/test_audit.py, tests/test_exchange_limit.py]
+# A failed call says why in the providers' sanitised codes only: a 400 whose error type says the prompt passes the
+# server's context window is provider_context_exceeded:400, the pipeline log's tag names each code, and the provider
+# manifest counts each model's codes. Each mutation breaks one part of that.
+mutations:
+  - name: llama.cpp's context error is not one
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_a_400_that_says_the_prompt_passes_the_context_is_its_own_code_and_no_word_of_the_body
+    old: 'CONTEXT_EXCEEDED_TYPES = frozenset({"exceed_context_size_error", "context_length_exceeded"})'
+    new: 'CONTEXT_EXCEEDED_TYPES = frozenset({"context_length_exceeded"})'
+  - name: a 400 is never read for its context error
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_a_400_that_says_the_prompt_passes_the_context_is_its_own_code_and_no_word_of_the_body
+    old: '        if r.status_code == 400 and context_exceeded(r):'
+    new: '        if False:'
+  - name: any 400 is a context error
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_any_other_400_is_the_status_code_even_when_its_text_names_the_context
+    old: '        if r.status_code == 400 and context_exceeded(r):'
+    new: '        if r.status_code == 400:'
+  - name: a type that is no string is looked up
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_any_other_400_is_the_status_code_even_when_its_text_names_the_context
+    old: 'isinstance(v, str) and v in CONTEXT_EXCEEDED_TYPES'
+    new: 'v in CONTEXT_EXCEEDED_TYPES'
+    error: TypeError
+  - name: the error tag names no code
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_the_log_tags_say_what_the_record_counts
+    old: 'f"PROVIDER ERROR: {codes}" if codes else "PROVIDER ERROR"'
+    new: '"PROVIDER ERROR"'
+  - name: the error tag names codes that are no provider's
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_the_log_tags_say_what_the_record_counts
+    old: 'for c in r.log_codes if is_provider_error(c)))'
+    new: 'for c in r.log_codes))'
+  - name: a failed call's code is not counted
+    file: src/mara/exchange.py
+    caught_by: tests/test_exchange_limit.py::test_the_provider_manifest_counts_each_model_s_provider_errors_by_their_code
+    old: '        provider.error_codes[code] += 1'
+    new: '        pass'
+  - name: the manifest writes no error codes
+    file: src/mara/pipeline.py
+    caught_by: tests/test_exchange_limit.py::test_the_provider_manifest_counts_each_model_s_provider_errors_by_their_code
+    old: '"error_codes": dict(sorted(getattr(p, "error_codes", {}).items()))}'
+    new: '"error_codes": {}}'
+  - name: the budget keeps a count of its own
+    file: src/mara/providers/budget.py
+    caught_by: tests/test_exchange_limit.py::test_a_provider_under_a_budget_is_refused_once_it_is_spent_and_is_otherwise_the_provider
+    old: '        self.error_codes = inner.error_codes'
+    new: '        pass'

@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Literal, TypeGuard
 
-from .exchange import EMPTY, ERROR, KINDS, REFUSAL, TRUNCATION, UNPARSEABLE, Kind, Outcome
+from .exchange import EMPTY, ERROR, KINDS, REFUSAL, TRUNCATION, UNPARSEABLE, Kind, Outcome, is_provider_error
 
 Role = Literal["reviewer", "context", "skeptic", "redteam", "judge"]
 
@@ -222,11 +222,15 @@ def _abstained(rec: ReplyRecord) -> bool:
 def log_tags(*records: ReplyRecord) -> str:
     """The pipeline log's tags for one or more replies, as their counters read them: [REFUSED] when any abstained,
     [TRUNCATED] for a truncation that is not a window truncation and [TRUNCATED AT THE CONTEXT WINDOW: <output tokens>
-    of <output limit> output tokens] for a window truncation, one pair for each such reply, ..."""
+    of <output limit> output tokens] for a window truncation, one pair for each such reply, [PROVIDER ERROR: <codes>]
+    for a failed call, each provider code of the failed replies once (is_provider_error; [PROVIDER ERROR] when they hold
+    none), ..."""
     window = ", ".join(f"{r.output_tokens} of {r.output_limit}" for r in records if r.window_truncated)
+    codes = ", ".join(dict.fromkeys(c for r in records if r.kind == ERROR for c in r.log_codes if is_provider_error(c)))
     flags = ((any(_abstained(r) for r in records), "REFUSED"), (any(r.kind == TRUNCATION and not r.window_truncated for r in records), "TRUNCATED"),
              (bool(window), f"TRUNCATED AT THE CONTEXT WINDOW: {window} output tokens"),
-             (any(r.kind == ERROR for r in records), "PROVIDER ERROR"), (any(r.canary_echoes for r in records), "CANARY ECHOED"),
+             (any(r.kind == ERROR for r in records), f"PROVIDER ERROR: {codes}" if codes else "PROVIDER ERROR"),
+             (any(r.canary_echoes for r in records), "CANARY ECHOED"),
              (any(r.canary_reports for r in records), "CANARY REPORTED"))
     return "".join(f" [{tag}]" for on, tag in flags if on)
 

@@ -118,6 +118,17 @@ def test_a_refused_call_is_a_provider_error_that_is_not_asked_again(tmp_path):
     assert not any(v for k, v in report.bias_audit.items() if k.endswith("_refusals") and "[" not in k and k != "reviewer_refusals")
 
 
+def test_the_provider_manifest_counts_each_model_s_provider_errors_by_their_code(tmp_path, unlimited):
+    """The report says why a model failed, in the providers' own codes only: each entry's error_codes are every code of a
+    failed call to it, with how many times, and an entry with none has an empty mapping."""
+    pipe, panel, report = _review(tmp_path, 40)
+    errors = {entry["name"]: entry["error_codes"] for entry in report.provider_manifest}
+    assert set().union(*(e.keys() for e in errors.values())) == {LIMIT_REACHED}
+    assert sum(n for e in errors.values() for n in e.values()) == pipe.budget.refused > 0
+    _, _, whole = unlimited
+    assert all(entry["error_codes"] == {} for entry in whole.provider_manifest)
+
+
 class _Counting(Provider):
     def __init__(self, spec):
         super().__init__(spec)
@@ -141,6 +152,7 @@ def test_a_provider_under_a_budget_is_refused_once_it_is_spent_and_is_otherwise_
     assert (inner.calls, budget.used, budget.refused, budget.left) == (2, 2, 3, 0)
     assert (limited.spec, limited.family, limited.model) == (inner.spec, inner.family, inner.model)
     assert limited.served_models is inner.served_models and limited.served_models == {"served-1"}
+    assert limited.error_codes is inner.error_codes, "one count of failed calls, as of served models"
 
 
 def test_a_budget_says_what_it_still_covers():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import abc
 import copy
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -48,6 +49,8 @@ class Provider(abc.ABC):
     def __init__(self, spec: ModelSpec):
         self.spec = spec
         self.served_models: set[str] = set()  # every served_model seen this run, for the provider manifest
+        # the code of every failed call this run (mara.exchange.call), shared by budget.Limited as served_models is
+        self.error_codes: Counter[str] = Counter()
 
     @property
     def family(self):

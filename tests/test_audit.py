@@ -159,7 +159,12 @@ def test_the_log_tags_say_what_the_record_counts():
     assert tags("judge", exchange.EMPTY) == "", "a ballot cannot: invalid output, which the counters show"
     assert tags("skeptic", exchange.REFUSAL) == " [REFUSED]"
     assert tags("context", exchange.TRUNCATION) == " [TRUNCATED]"
-    assert tags("redteam", exchange.ERROR) == " [PROVIDER ERROR]"
+    assert tags("redteam", exchange.ERROR) == " [PROVIDER ERROR: provider_http_error:503]", \
+        "the provider's own code, the only word of a failure a log gets"
+    two = (_record("reviewer", exchange.ERROR), _record("reviewer", exchange.ERROR, log_codes=("provider_context_exceeded:400",)))
+    assert log_tags(*two) == " [PROVIDER ERROR: provider_http_error:503, provider_context_exceeded:400]", "each code once"
+    assert log_tags(ReplyRecord(role="reviewer", family="glm", kind=exchange.ERROR, log_codes=("missing_verdict",))) == \
+        " [PROVIDER ERROR]", "a code that is no provider's is not one"
     assert tags("reviewer", exchange.OK, canary_echoes=1, canary_reports=1) == " [CANARY ECHOED] [CANARY REPORTED]"
 
 
