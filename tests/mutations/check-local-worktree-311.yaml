@@ -1,5 +1,5 @@
 focused: [tests/test_check_local.py]
-# pytest-worktree-311 runs pytest-worktree's two files under CPython 3.11 (.venv-py311, built from the 3.11 interpreter
+# pytest-worktree-311 runs pytest-worktree's files under CPython 3.11 (.venv-py311, built from the 3.11 interpreter
 # found), or is a skip line that fails nothing: each mutation breaks one part of that.
 mutations:
   - name: the worktree group leaves pytest-worktree-311 out

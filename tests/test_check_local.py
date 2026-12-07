@@ -197,10 +197,10 @@ def test_only_osv_runs_the_four_osv_scans(tmp_path, monkeypatch):
 
 
 def test_only_worktree_runs_the_six_checks_of_the_working_tree(tmp_path, monkeypatch, capsys):
-    """Before the first commit, in about two minutes: ruff, the width, control characters, mutation lists and SEAMS pointers
-    of the working tree, the last two again under CPython 3.11, then semgrep, which scans the files as they are, untracked
-    ones included, and takes longest. The summary pads every name to the longest it runs, so the last lines of the logs
-    start in one column."""
+    """Before the first commit, in about two minutes: ruff, the width, control characters, mutation lists, SEAMS
+    pointers and the UTF-8 rule of the working tree, the last three again under CPython 3.11, then semgrep, which scans
+    the files as they are, untracked ones included, and takes longest. The summary pads every name to the longest it
+    runs, so the last lines of the logs start in one column."""
     ran = _recording(monkeypatch, ALL_CHECKS)
     assert check_local.main(["--only", "worktree", "--logs", str(tmp_path)]) == 0
     assert ran == ["ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep"]
@@ -516,13 +516,25 @@ def test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too
     assert "WARNING" not in capsys.readouterr().out
 
 
+WORKTREE_TEST_FILES = ["tests/test_mutation_lists.py", "tests/test_seams.py", "tests/test_subprocess_encoding.py"]
+
+
 def test_the_worktree_tests_run_again_under_cpython_3_11_in_its_own_environment(tmp_path, monkeypatch):
     """CI's 3.11 job parses as 3.11 does (an f-string reusing its quotes, which 3.12 takes): pytest-worktree-311 runs
-    the two test files of pytest-worktree with the interpreter of .venv-py311, built from the 3.11 interpreter found."""
+    the test files of pytest-worktree with the interpreter of .venv-py311, built from the 3.11 interpreter found."""
     monkeypatch.setattr(check_local, "py311_python", lambda python311: Path("/v/bin/python") if python311 == "/py311" else None)
     a = argparse.Namespace(python311="/py311", logs=tmp_path)
     argv, env, first = check_local.CHECKS["pytest-worktree-311"](a)
-    assert argv == ["/v/bin/python", "-m", "pytest", "-q", "tests/test_mutation_lists.py", "tests/test_seams.py"]
+    assert argv == ["/v/bin/python", "-m", "pytest", "-q", *WORKTREE_TEST_FILES]
+    assert (env, first) == ({}, check_local._clear_bytecode)
+
+
+def test_the_worktree_tests_include_the_rule_that_a_child_process_is_read_as_utf8(tmp_path):
+    """tests/test_subprocess_encoding.py reads the source files, and runs one child process per case, in under a second:
+    pytest-worktree runs it beside the mutation lists and the SEAMS pointers, so a call that reads a child process as
+    text without UTF-8 shows before the first commit, not at the whole suite after it."""
+    argv, env, first = check_local.CHECKS["pytest-worktree"](argparse.Namespace(logs=tmp_path))
+    assert argv == [sys.executable, "-m", "pytest", "-q", *WORKTREE_TEST_FILES]
     assert (env, first) == ({}, check_local._clear_bytecode)
 
 
