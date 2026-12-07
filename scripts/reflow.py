@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("file", type=Path, help="a Markdown (.md) or Python (.py) file")
     p.add_argument("--containing", required=True, help="a phrase on one line of the paragraph to rewrap")
-    p.add_argument("--lines", default=None, help="rewrap only lines <a>-<b> (1-based, within the paragraph)")
+    p.add_argument("--lines", default=None, help="rewrap only file lines <a>-<b> of the paragraph (1-based)")
     p.add_argument("--width", type=int, default=WIDTH, help=f"the width to wrap at, in characters (default {WIDTH})")
     a = p.parse_args(argv)
     if a.file.suffix not in (".md", ".py"):
