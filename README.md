@@ -322,9 +322,13 @@ existing dependencies are used, so the hash-locked closures are unchanged.
 export AWS_PROFILE=...              # Bedrock: the AWS default credential chain, e.g. after `aws sso login --profile ...`
 export GEMINI_API_KEY=... GLM_LOCAL_KEY=...
 mara check-config config/mara.yaml
-mara review path/to/repo --config config/mara.yaml --out out
+mara review path/to/repo --config config/mara.yaml --out out --progress-file out/progress.json
 python3 scripts/live_smoke.py       # tests: one call per model of config/mara.test.yaml (Claude Haiku 4.5)
 ```
+
+A live review takes many minutes, and writes `pipeline.log` and its reports only once it has finished. Watch a long one
+through its progress record (`GLOSSARY.md`), which `--progress-file` keeps rewriting while it runs:
+`jq -c '{status, current, log: .log[-3:]}' out/progress.json` prints whether it is running, the stage it is in and its newest log lines.
 
 `config/mara.yaml` holds placeholders for the self-hosted endpoint, its DNS zone, its CA file and the approval numbers:
 this repository is public. Keep the organisation's real values in `config/local/` (ignored by git; INSTALL.md
