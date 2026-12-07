@@ -2,7 +2,8 @@
 two lists make the same mutant (shared_mutants), a list that mutates this file focuses on a node of it (self_focused),
 and each mutant of a Python file parses on the oldest Python its list runs on (unparsable_mutants), so a change that
 makes an `old` stale, adds a mutation without its test, copies a mutant another list holds, writes a list its own load
-test would catch first, or writes a `new` in a newer Python's syntax, goes red in the commit that makes it."""
+test would catch first, writes a `new` in a newer Python's syntax, or writes a sequence item at column 0 (flush_left_items),
+goes red in the commit that makes it."""
 
 from __future__ import annotations
 
@@ -82,6 +83,23 @@ def test_a_mutation_list_loads(path):
                     f"another file unchanged), or drop a mutation that no longer means anything; give a mutation with no caught_by the test "
                     f"you mean to catch it (the CAUGHT line of `scripts/mutate.py {path.relative_to(ROOT)} --focused-only` "
                     f"shows which test catches it now, to compare with)", pytrace=False)
+
+
+def flush_left_items(text: str) -> list[int]:
+    """The 1-based lines of a list's text that start a sequence item at column 0 (`- ` or a bare `-`). No list starts
+    one there, and each list writes them two columns in (`  - name:`, `  - tests/test_x.py`): an entry appended to a
+    list as another list writes them was two columns off, and the run ended on `not YAML` (#581, #582)."""
+    return [n for n, line in enumerate(text.splitlines(), 1) if line.startswith("- ") or line == "-"]
+
+
+def test_no_list_writes_a_sequence_item_at_column_0():
+    flush = {p.name: lines for p in LISTS if (lines := flush_left_items(p.read_text(encoding="utf-8")))}
+    assert flush == {}, "an item at column 0; indent it two columns, as the other lists do"
+
+
+def test_an_item_at_column_0_is_named_and_one_two_columns_in_is_not():
+    assert flush_left_items("focused:\n- tests/a.py\nmutations:\n  - name: a\n- name: b\n    old: '- x'\n-\n  name: c\n") == [2, 5, 7]
+    assert flush_left_items("focused: [tests/a.py]\nmutations:\n  - name: a\n    old: |\n      - x\n") == []
 
 
 def test_a_mutation_without_caught_by_is_named_and_one_with_it_is_not(tmp_path):
