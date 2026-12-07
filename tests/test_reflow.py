@@ -331,6 +331,17 @@ def test_lines_rewraps_only_the_named_lines_of_a_long_list_item(tmp_path, capsys
     assert capsys.readouterr().out == f"{path}: lines 3-5 rewrapped\n"
 
 
+def test_lines_are_the_file_s_lines_as_help_says_not_the_paragraph_s(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        reflow.main(["--help"])
+    assert "rewrap only file lines <a>-<b> of the paragraph (1-based)" in " ".join(capsys.readouterr().out.split())
+    text = "# Title\n\n3. **Step** one two\n   three\n   four five\n   six\n"
+    path = tmp_path / "doc.md"
+    path.write_text(text, encoding="utf-8")
+    assert reflow.main([str(path), "--containing", "four", "--lines", "4-5", "--width", "30"]) == 0
+    assert path.read_text(encoding="utf-8") == "# Title\n\n3. **Step** one two\n   three four five\n   six\n"
+
+
 @pytest.mark.parametrize("spec, why", [
     ("1-3", "lines 1-3 leave the paragraph (lines 2-4)"),
     ("3-5", "lines 3-5 leave the paragraph (lines 2-4)"),

@@ -308,3 +308,8 @@ mutations:
   caught_by: "tests/test_reflow.py::test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks[a docstring's term written over lines]"
   old: '    if GLOSSARY_TERM.match(lines[lo][:indent] + joined.strip()):  # the line as NO_PARAGRAPH reads it'
   new: '    if GLOSSARY_TERM.match(first_prefix + joined.strip()):  # the line as NO_PARAGRAPH reads it'
+- name: --help says --lines counts within the paragraph
+  file: scripts/reflow.py
+  caught_by: tests/test_reflow.py::test_lines_are_the_file_s_lines_as_help_says_not_the_paragraph_s
+  old: 'help="rewrap only file lines <a>-<b> of the paragraph (1-based)")'
+  new: 'help="rewrap only lines <a>-<b> (1-based, within the paragraph)")'
