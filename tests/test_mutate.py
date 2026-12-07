@@ -1453,3 +1453,45 @@ def test_realign_refuses_a_list_that_gives_a_key_twice(tmp_path, capsys, listed,
     assert mutate.main([str(path), "--realign", "--root", str(root)]) == 2
     assert capsys.readouterr().err == f"ERROR: {path}: `{key}` is given twice, on lines {lines[0]} and {lines[1]}\n"
     assert path.read_text(encoding="utf-8") == listed
+
+
+def test_a_list_that_is_not_yaml_or_not_a_mapping_is_refused_naming_where(tmp_path, capsys):
+    """A list whose YAML does not parse (an entry indented as its neighbours are not) is refused with the line and
+    column the parser stopped at, or, for an error that names none, its message on one line; one that is not UTF-8,
+    whose top level is no mapping (a list of mutations alone, a number), or whose focused or mutations is no list or a
+    mutation no mapping, with what it is. All before any file is touched."""
+    root = _repo(tmp_path)
+    path = tmp_path / "mutations.yaml"
+    path.write_text("mutations:\n  - name: a\n    file: src/window.py\n- name: b\n", encoding="utf-8")
+    assert mutate.main([str(path), "--root", str(root), "--runs", str(tmp_path / "runs")]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("ERROR: not YAML: line 4, column 1: "), err
+    assert "Traceback" not in err
+    refused = []
+    for text in ("- name: a\n  file: src/window.py\n", "[]\n", "0\n", "focused: tests\n", "mutations: {a: 1}\n",
+                 "mutations: [a]\n", "a: \x07\n", "mutations: 5\n"):
+        path.write_text(text, encoding="utf-8")
+        assert mutate.main([str(path), "--root", str(root), "--runs", str(tmp_path / "runs")]) == 2, text
+        refused.append(capsys.readouterr().err)
+    path.write_bytes(b"mutations: [\xff]\n")
+    assert mutate.main([str(path), "--root", str(root), "--runs", str(tmp_path / "runs")]) == 2
+    refused.append(capsys.readouterr().err)
+    shape = "not a mapping of focused, mutations and requires-python\n"
+    assert refused[:6] == [f"ERROR: the list's top level is a list, {shape}", f"ERROR: the list's top level is a list, {shape}",
+                           f"ERROR: the list's top level is a int, {shape}", "ERROR: focused: a str, not a list\n",
+                           "ERROR: mutations: a dict, not a list\n", "ERROR: mutations: 'a' is not a mapping\n"]
+    assert refused[6].startswith("ERROR: not YAML: unacceptable character #x0007") and refused[6].count("\n") == 1, \
+        "a reader's error, with no line to name, on one line"
+    assert refused[7] == "ERROR: mutations: a int, not a list\n"
+    assert refused[8] == "ERROR: not UTF-8: byte 12: invalid start byte\n"
+    assert not (tmp_path / "runs").exists()
+    assert (root / "src" / "window.py").read_text(encoding="utf-8") == SOURCE
+
+
+def test_base_names_the_list_that_is_not_yaml(tmp_path, capsys):
+    root = _base_repo(tmp_path)
+    (root / "tests" / "mutations" / "b-door.yaml").write_text("mutations:\n  - name: a\n- name: b\n", encoding="utf-8")
+    (root / "src" / "door.py").write_text("DOOR = 2\n", encoding="utf-8")
+    _commit(root)
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 2
+    assert "ERROR: tests/mutations/b-door.yaml: not YAML: line 3, column 1: " in capsys.readouterr().err

@@ -220,12 +220,38 @@ def _is_specifier(value: object) -> bool:
     return True
 
 
+def yaml_problem(e: yaml.YAMLError) -> str:
+    """Where a YAMLError's parser stopped and what it found there, on one line: `line <n>, column <c>: <problem>`
+    (counted from 1) when the error gives both, else its whole message with its whitespace collapsed."""
+    mark, problem = getattr(e, "problem_mark", None), getattr(e, "problem", None)
+    if mark is not None and problem:
+        return f"line {mark.line + 1}, column {mark.column + 1}: {problem}"
+    return " ".join(str(e).split())
+
+
 def load(path: Path, root: Path) -> tuple[list[str], list[dict], str | None]:
     """(the focused tests, the mutations, its requires-python or None) of a list, every focused path checked to exist, a
     requires-python to be a specifier (_is_specifier), no mutation to be stale (stale), every `new` to differ from its
     `old`, no two mutations of a file to make the same mutant, every `caught_by` to name a test (_names_a_test), and
-    every `error` to be an exception's name other than AssertionError; ValueError otherwise."""
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    every `error` to be an exception's name other than AssertionError; ValueError otherwise, as for a file that is not
+    UTF-8 or not YAML (yaml_problem), whose top level is no mapping (an empty file is an empty one), or whose focused or
+    mutations is no list, or a mutation no mapping."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as e:
+        raise ValueError(f"not UTF-8: byte {e.start}: {e.reason}") from e
+    except yaml.YAMLError as e:
+        raise ValueError(f"not YAML: {yaml_problem(e)}") from e
+    data = {} if data is None else data
+    if not isinstance(data, dict):
+        raise ValueError(f"the list's top level is a {type(data).__name__}, not a mapping of focused, mutations and "
+                         f"requires-python")
+    shapes = [f"{key}: a {type(data[key]).__name__}, not a list" for key in ("focused", "mutations")
+              if data.get(key) is not None and not isinstance(data[key], list)]
+    listed = data["mutations"] if isinstance(data.get("mutations"), list) else []
+    shapes += [f"mutations: {m!r} is not a mapping" for m in listed if not isinstance(m, dict)]
+    if shapes:
+        raise ValueError("; ".join(shapes))
     focused = list(data.get("focused") or [])
     mutations = data.get("mutations") or []
     requires_python = data.get("requires-python")
@@ -820,7 +846,7 @@ def realign(path: Path, root: Path, only: list[str] | None) -> int:
         data = yaml.safe_load(text) or {}
         nodes = _file_nodes(path, text)
     except yaml.YAMLError as e:
-        raise ValueError(f"{path} is not YAML: {' '.join(str(e).split())}") from e
+        raise ValueError(f"{path} is not YAML: {yaml_problem(e)}") from e
     mutations = data.get("mutations") if isinstance(data, dict) and isinstance(data.get("mutations"), list) else []
     if only is not None:
         unknown = sorted(set(only) - {m.get("name") for m in mutations if isinstance(m, dict)})
