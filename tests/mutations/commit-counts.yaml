@@ -1,0 +1,75 @@
+focused: [tests/test_commit_counts.py, tests/test_check_local.py]
+# commit_counts.py and check_local's counts check: each commit that touches a test file or a mutation list gives in
+# its message the counts change_counts.py gives for it, and one that touches neither gives none. Each mutation breaks
+# one part of that.
+mutations:
+  - name: every commit is read as touching a test file
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_commit_that_touches_neither_and_gives_a_count_fails
+    old: '"--format=%B", sha), bool(lines), totals)'
+    new: '"--format=%B", sha), True, totals)'
+  - name: a commit is counted from the merge base, not from its parent
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_commit_that_gives_its_counts_and_one_that_touches_neither_pass
+    old: '"base": f"{sha}^1",'
+    new: '"base": base,'
+  - name: a merge commit is read
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_merge_commit_on_the_branch_is_not_read
+    old: '"rev-list", "--no-merges", "--reverse",'
+    new: '"rev-list", "--reverse",'
+  - name: a line that gives other counts passes
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_count_the_message_gives_wrong_fails_naming_the_commit_its_line_and_the_line_to_write
+    old: '        elif given[word] != [line]:'
+    new: '        elif False:'
+  - name: a missing line is said as a wrong one
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_helper_edit_counts_nothing_yet_touches_the_test_file_so_its_zero_lines_are_given
+    old: '        elif not said:'
+    new: '        elif False:'
+  - name: a commit that touches neither may give a line
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_commit_that_touches_neither_and_gives_a_count_fails
+    old: '            if said:'
+    new: '            if False:'
+  - name: a commit whose message is wrong passes
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_count_the_message_gives_wrong_fails_naming_the_commit_its_line_and_the_line_to_write
+    old: "gives\")\n        return 1"
+    new: "gives\")\n        return 0"
+  - name: the Mutations line is not read
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_rename_is_an_added_and_a_removed_test_and_a_mutation_list_is_counted_too
+    old: 'LINE = re.compile(r"^(Tests|Mutations):.*$", re.MULTILINE)'
+    new: 'LINE = re.compile(r"^(Tests):.*$", re.MULTILINE)'
+  - name: --worktree is taken
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_worktree_is_refused_as_a_working_tree_has_no_message
+    old: '    if a.worktree:'
+    new: '    if False:'
+  - name: a git failure is not said
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_base_git_does_not_know_is_an_error
+    old: "    except subprocess.CalledProcessError as e:\n        return git_error(e, a)"
+    new: "    except subprocess.CalledProcessError as e:\n        return 2"
+  - name: counts is left out of the default checks
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_without_only_the_eight_checks_run_in_their_order_and_no_osv_scan
+    old: '"chars", "counts", "mypy", "semgrep", "pytest", "gitleaks")'
+    new: '"chars", "mypy", "semgrep", "pytest", "gitleaks")'
+  - name: counts is not warned of as blind to the working tree
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_counts_checks_each_commit_since_the_merge_base_with_base_and_is_blind_to_the_working_tree
+    old: 'COMMIT_CHECKS = ("lines", "chars", "counts", "gitleaks")'
+    new: 'COMMIT_CHECKS = ("lines", "chars", "gitleaks")'
+  - name: counts reads another base
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_counts_checks_each_commit_since_the_merge_base_with_base_and_is_blind_to_the_working_tree
+    old: '"commit_counts.py"), "--base", a.base]'
+    new: '"commit_counts.py"), "--base", "origin/main"]'
+  - name: a commit change_counts cannot count is not said
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_a_commit_with_a_file_change_counts_cannot_read_is_one_line_and_the_other_commits_are_still_read
+    old: '            found.append(f"{sha[:7]}: scripts/change_counts.py cannot count it: {e}")'
+    new: '            pass'

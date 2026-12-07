@@ -367,14 +367,15 @@ and on each definition's first line being on no other line of the file.
 
 `test_line_width.py` and `test_control_chars.py` drive each script through `main`, given its command line as a list,
 with the hidden `--repo` pointing at a throwaway repository the test builds and commits in (`_repo`, `_put`). They read
-what it printed with `capsys`, and never patch anything: the script runs real git. Both scripts read the change
-through `scripts/change_lines.py` (its arguments, the merge base, the diff and the untracked files, the error a git
-failure prints, and the ending: each file not UTF-8 and the summary), so a change to that module reaches both test
-files, and either may be the one that catches a mutation of it. `scripts/change_counts.py` takes its arguments, the
-prefix of its git commands and the error a git failure prints, so a change of those reaches `test_change_counts.py`
-too. `parse_args` gives `scripts/control_chars.py` alone its --file, read with no git and no repository: its tests write
-the files in `tmp_path`, and one runs the main of `scripts/line_width.py` and of `scripts/change_counts.py` to check that neither takes it and both
-still require --base, comparing the last line of argparse's error.
+what it printed with `capsys`, and never patch anything: the script runs real git. Both scripts read the change through
+`scripts/change_lines.py` (its arguments, the merge base, the diff and the untracked files, the error a git failure
+prints, and the ending: each file not UTF-8 and the summary), so a change to that module reaches both test files, and
+either may be the one that catches a mutation of it. `scripts/change_counts.py` takes its arguments, the prefix of its
+git commands and the error a git failure prints, so a change of those reaches `test_change_counts.py` too, and
+`scripts/commit_counts.py` its arguments and that error, which reach `test_commit_counts.py`. `parse_args` gives
+`scripts/control_chars.py` alone its --file, read with no git and no repository: its tests write the files in
+`tmp_path`, and one runs the main of `scripts/line_width.py` and of `scripts/change_counts.py` to check that neither
+takes it and both still require --base, comparing the last line of argparse's error.
 
 `test_line_width.py`'s test of the Markdown files writes one file for each entry of the script's MARKDOWN (a file of
 `docs/agents/` standing for its glob) and two files the list does not name, written out in the test rather than read
@@ -756,6 +757,16 @@ One test runs it on this checkout's history, the merge of #335 (`c8ff6ab`), and 
 commit (a shallow clone): a change of how the script counts that leaves 21 and 11 there reaches it. In CI it runs in
 the three pytest jobs of `.github/workflows/mara-review.yml` (`tests + mock review`, `tests (CPython 3.12)`,
 `tests (CPython 3.13)`), each checking out with `fetch-depth: 0`; it skips on a shallow clone elsewhere.
+
+`test_commit_counts.py` imports `scripts/commit_counts.py` as a module (`import commit_counts`) and runs its `main` in
+the test's process with the hidden `--repo`, on a git repository of its own (`_repo`: a main with a test file and a
+mutation list, and a branch `change`), reading the lines it prints. `commit_counts.read_commits` calls
+`change_counts.count` once for each commit, with a namespace whose `base` is the commit's first parent, `head` the
+commit and `worktree` False, and relies on it returning (the lines of the files it counts, the totals by `mutations` and
+`tests`, each a string `<n> added, <n> changed, <n> removed`), and on a commit touching a file when the first is not
+empty, and on it raising ValueError, the path first, when a file is not YAML or not Python, which `read_commits` reports
+as one line for the commit; it runs git through `change_counts._git`. A change of `count`'s return reaches those tests,
+and `change_counts.main`'s, which prints both.
 
 ## The mutation runner (`scripts/mutate.py`)
 

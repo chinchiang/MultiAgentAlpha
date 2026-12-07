@@ -1,6 +1,6 @@
-"""Seven of the checks CI runs on a pull request, before a push, or on request its osv scans or the worktree group, run here with every output kept.
+"""Seven of the checks CI runs on a pull request and one it does not, before a push, or on request its osv scans or the worktree group, run here.
 
-  .venv/bin/python scripts/check_local.py                     # ruff, line width, control characters, mypy, semgrep, the suite, gitleaks
+  .venv/bin/python scripts/check_local.py                     # ruff, line width, control characters, counts, mypy, semgrep, the suite, gitleaks
   .venv/bin/python scripts/check_local.py --only ruff mypy    # some of them
   .venv/bin/python scripts/check_local.py --only osv          # the four osv-scanner scans (the network)
   .venv/bin/python scripts/check_local.py --only worktree     # before a commit, in about two minutes: the working tree
@@ -11,12 +11,15 @@ out/check-local/<UTC time>/<check>.log and the summary names the log of every ch
 always there to read afterwards; for a failed suite it also names the tests the log's FAILURES and ERRORS sections
 head (the short summary of -rs lists skips only). Every check's process runs with this checkout's src/ first on its PYTHONPATH (what
 was there follows), so from a git worktree it imports this checkout's mara, not the editable install of another. The checks, as
-.github/workflows/mara-review.yml runs them:
+.github/workflows/mara-review.yml runs them, and counts, which it does not:
   ruff      ruff check src tests scripts
   lines     scripts/line_width.py: the lines the commits since the merge base with --base add to Python files and to
             the Markdown files it lists are within 150 columns (CI runs it on a pull request)
   chars     scripts/control_chars.py: what the commits since the merge base with --base add, their lines in every text
             file and their messages, holds no control character (CI runs it on a pull request)
+  counts    scripts/commit_counts.py: each commit since the merge base with --base that touches a test file or a
+            mutation list gives in its message the counts scripts/change_counts.py gives for it, and no other commit
+            gives one (docs/agents/pr-flow.md step 3)
   mypy     python -m mypy from .venv-typecheck: CPython 3.12 with the hash-pinned closure CI installs (the 3.12 dev
             requirements, the build requirements, this package without its dependencies, the typecheck requirements),
             built on first use and again whenever one of those requirement files changes
@@ -51,7 +54,7 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
                   included, so a finding in a new file shows before the first commit
 Not run here: the whole suite on CPython 3.12 and 3.13, the other repository scanners (trivy, zizmor, csp-evaluator, and
 osv-scanner on the seeded fixture), the two mock reviews and the ML-BOM check of mara-review.yml, and docs-check.yml.
-When a check that reads the branch's commits (lines, chars, gitleaks) ran and the working tree has changes git status lists,
+When a check that reads the branch's commits (lines, chars, counts, gitleaks) ran and the working tree has changes git status lists,
 the summary warns that it did not see them. When the environment of the interpreter running it differs from the dev
 requirements of its Python (DEV_REQUIREMENTS: tools/dev-requirements.txt for 3.11, -py312 and -py313 for 3.12 and 3.13), a
 pin at another version or not installed, the summary warns of each such pin and gives the command that reinstalls them:
@@ -194,6 +197,7 @@ CHECKS: dict[str, Check] = {
     "ruff": lambda a: ([sys.executable, "-m", "ruff", "check", *RUFF_PATHS], {}, None),
     "lines": lambda a: ([sys.executable, str(ROOT / "scripts" / "line_width.py"), "--base", a.base], {}, None),
     "chars": lambda a: ([sys.executable, str(ROOT / "scripts" / "control_chars.py"), "--base", a.base], {}, None),
+    "counts": lambda a: ([sys.executable, str(ROOT / "scripts" / "commit_counts.py"), "--base", a.base], {}, None),
     "mypy": lambda a: ([str(typecheck_python(a.python312)), "-m", "mypy"], {}, None),
     "pytest": lambda a: ([sys.executable, "-m", "pytest", "-q", "-rs"], {"GITHUB_ACTIONS": "true"},
                          _clear_bytecode),
@@ -208,14 +212,14 @@ CHECKS: dict[str, Check] = {
                             "--event", "pull_request", "--report", str(a.logs / "gitleaks.sarif")], {}, None),
     **{name: _osv(name) for name in OSV_SCANS},
 }
-DEFAULT_CHECKS = ("ruff", "lines", "chars", "mypy", "semgrep", "pytest", "gitleaks")  # the osv scans need the network: by name
+DEFAULT_CHECKS = ("ruff", "lines", "chars", "counts", "mypy", "semgrep", "pytest", "gitleaks")  # the osv scans need the network: by name
 OSV_CHECKS = tuple(OSV_SCANS)
 # the working tree, before a commit: by name
 WORKTREE_CHECKS = ("ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")
 GROUPS = {"osv": OSV_CHECKS, "worktree": WORKTREE_CHECKS}
 
 
-COMMIT_CHECKS = ("lines", "chars", "gitleaks")  # the checks that read the branch's commits, not the working tree
+COMMIT_CHECKS = ("lines", "chars", "counts", "gitleaks")  # the checks that read the branch's commits, not the working tree
 
 
 def uncommitted(root: Path) -> list[str]:
@@ -358,10 +362,10 @@ def _say(*parts: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", action="extend", nargs="+", choices=[*CHECKS, *GROUPS], default=None,
-                    help="the checks to run, the seven by default; osv: its four scans; worktree: the six of the working tree; repeats")
+                    help="the checks to run, the eight by default; osv: its four scans; worktree: the six of the working tree; repeats")
     ap.add_argument("--base", default="origin/main",
-                    help="lines, chars, gitleaks: the commits since the merge base with this; lines-worktree, chars-worktree: the working tree; "
-                         "the version warning: the change since the merge base with this")
+                    help="lines, chars, counts, gitleaks: the commits since the merge base with this; lines-worktree, chars-worktree: "
+                         "the working tree; the version warning: the change since the merge base with this")
     ap.add_argument("--python312", default=shutil.which("python3.12") or "python3.12", help="builds .venv-typecheck")
     ap.add_argument("--python311", default=None,
                     help="builds .venv-py311 for pytest-worktree-311 (default: python3.11 on PATH, else `uv python find 3.11`)")
@@ -371,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     a.logs = a.logs or ROOT / "out" / "check-local" / dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
     a.logs.mkdir(parents=True, exist_ok=True)
     failed = []
-    width = max(8, *map(len, a.only))  # the names line up; the seven default ones are 8 wide at most
+    width = max(8, *map(len, a.only))  # the names line up; the eight default ones are 8 wide at most
     for name in a.only:
         code = run_check(name, CHECKS[name], a)
         log = a.logs / f"{name}.log"

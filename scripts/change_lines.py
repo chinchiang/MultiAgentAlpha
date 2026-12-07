@@ -1,5 +1,6 @@
 """What a change adds, read once for the two checks of it: scripts/line_width.py and scripts/control_chars.py.
-scripts/change_counts.py, which reads each file of a change whole, takes its arguments, git_prefix and git_error.
+scripts/change_counts.py, which reads each file of a change whole, takes its arguments, git_prefix and git_error;
+scripts/commit_counts.py takes its arguments and git_error, and refuses --worktree.
 
 A change is what the commits since the merge base of --base and --head add, or with --worktree what the working tree
 adds over that merge base: the tracked files, committed or not, and every untracked file git does not ignore, read as
@@ -126,10 +127,10 @@ def untracked_lines(git: list[str], repo: Path, *pathspec: str) -> AddedLines:
 
 
 def parse_args(description: str, argv: list[str] | None, *, files: bool = False) -> argparse.Namespace:
-    """The arguments both checks, and scripts/change_counts.py, take: --base, --head, --worktree and, for the tests,
-    --repo. With `files` (scripts/control_chars.py), --file too: the files to read whole in place of a change, which
-    excludes --base, one of the two being required, and is refused with --worktree or a --head other than HEAD; `file`
-    is then None when --file is not given. Without `files` there is no --file, and no `file`."""
+    """The arguments both checks, scripts/change_counts.py and scripts/commit_counts.py take: --base, --head, --worktree
+    and, for the tests, --repo. With `files` (scripts/control_chars.py), --file too: the files to read whole in place of
+    a change, which excludes --base, one of the two being required, and is refused with --worktree or a --head other
+    than HEAD; `file` is then None when --file is not given. Without `files` there is no --file, and no `file`."""
     ap = argparse.ArgumentParser(description=description)
     given = ap.add_mutually_exclusive_group(required=True) if files else ap
     given.add_argument("--base", required=not files,

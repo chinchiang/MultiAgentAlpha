@@ -182,7 +182,7 @@ def test_a_repeated_only_runs_every_check_it_names_once(tmp_path, monkeypatch):
     assert ran == ["b", "a", "a"]
 
 
-ALL_CHECKS = ["ruff", "lines", "chars", "mypy", "semgrep", "pytest", "gitleaks", "osv-runtime", "osv-model-eval", "osv-cyberseceval",
+ALL_CHECKS = ["ruff", "lines", "chars", "counts", "mypy", "semgrep", "pytest", "gitleaks", "osv-runtime", "osv-model-eval", "osv-cyberseceval",
               "osv-semgrep", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311"]
 
 
@@ -208,12 +208,22 @@ def test_only_worktree_runs_the_six_checks_of_the_working_tree(tmp_path, monkeyp
     assert [line[:25] for line in summary] == [f"ok   {name:19} " for name in ran]
 
 
-def test_without_only_the_seven_checks_run_in_their_order_and_no_osv_scan(tmp_path, monkeypatch):
+def test_without_only_the_eight_checks_run_in_their_order_and_no_osv_scan(tmp_path, monkeypatch):
     """The osv scans need the network: they run when named, never by default. semgrep needs none, so it runs by default,
-    after the static checks and before the suite."""
+    after the static checks and before the suite; counts, which reads the branch's commits as lines and chars do, runs
+    after them."""
     ran = _recording(monkeypatch, ALL_CHECKS)
     assert check_local.main(["--logs", str(tmp_path)]) == 0
-    assert ran == ["ruff", "lines", "chars", "mypy", "semgrep", "pytest", "gitleaks"]
+    assert ran == ["ruff", "lines", "chars", "counts", "mypy", "semgrep", "pytest", "gitleaks"]
+
+
+def test_counts_checks_each_commit_since_the_merge_base_with_base_and_is_blind_to_the_working_tree(tmp_path):
+    """counts runs scripts/commit_counts.py over the branch's commits, so an uncommitted change is warned of as for the
+    other checks that read them."""
+    argv, env, first = check_local.CHECKS["counts"](argparse.Namespace(base="main", logs=tmp_path))
+    assert argv == [sys.executable, str(check_local.ROOT / "scripts" / "commit_counts.py"), "--base", "main"]
+    assert (env, first) == ({}, None)
+    assert "counts" in check_local.COMMIT_CHECKS
 
 
 def test_only_semgrep_runs_the_semgrep_check_alone(tmp_path, monkeypatch):
