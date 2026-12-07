@@ -183,15 +183,17 @@ A change that becomes a pull request goes through these steps in order. Each end
    -n l0-sarif`, `<run>` from the `Change run <run>` line, or, when the semgrep line is not clean and no such line is
    printed, from the `/actions/runs/<run>/` of the job's link) by `scripts/semgrep_diff.py`, which names each timeout
    of either: a rule that timed out on a file drops that rule's hits there.
-7. **Give the owner the merge command**, with the full 40-character head SHA, and do not run it. `git fetch` once more
-   and check that `origin/main` has not moved since step 6; if it has, rebase and push again, because the branch
-   would no longer be up to date and CI runs again. When the owner runs that push and says so with no `<bash-input>`
-   block, look at GitHub as in step 6, here by the pull request's head (`gh pr view <n> --repo
-   chinchiang/MultiAgentAlpha --json headRefOid`) giving the SHA `git rev-parse HEAD` gives. The ruleset R1 `update`
-   rule keeps the state `BLOCKED` even when the checks pass, which is why the command has `--admin`:
-   `! gh pr merge <n> --repo chinchiang/MultiAgentAlpha --merge --admin --delete-branch --match-head-commit <sha>`.
-   A `HTTP 404: Reference does not exist` from `--delete-branch` only means the remote branch was already deleted; it
-   is not a failure.
+7. **Give the owner the merge command once step 6's `pr_checks.py` has exited 0**, with the full 40-character head SHA,
+   and do not run it. Until then, say what you are waiting for and leave the command out: a command in the conversation
+   is one the owner may run, and GitHub refuses a merge while a required check is pending. `git fetch` once more and
+   check that `origin/main` has not moved since step 6; if it has, rebase and push again, because the branch would no
+   longer be up to date and CI runs again, and give the command once `pr_checks.py` has exited 0 on the new head. When
+   the owner runs that push and says so with no `<bash-input>` block, look at GitHub as in step 6, here by the pull
+   request's head (`gh pr view <n> --repo chinchiang/MultiAgentAlpha --json headRefOid`) giving the SHA `git rev-parse
+   HEAD` gives. The ruleset R1 `update` rule keeps the state `BLOCKED` even when the checks pass, which is why the
+   command has `--admin`: `! gh pr merge <n> --repo chinchiang/MultiAgentAlpha --merge --admin --delete-branch
+   --match-head-commit <sha>`. A `HTTP 404: Reference does not exist` from `--delete-branch` only means the remote
+   branch was already deleted; it is not a failure.
 8. **After the owner says it is merged, look at GitHub before anything else.** `gh pr view <n> --repo
    chinchiang/MultiAgentAlpha --json state,mergeCommit` says `MERGED`, and `origin/main` carries the new version. When
    it does not, find the cause: when no `<bash-input>` block shows either, the command did not run (step 6). When GitHub
