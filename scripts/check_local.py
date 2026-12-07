@@ -39,9 +39,10 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
                   files it lists over the merge base with --base, committed or not and its untracked files included,
                   are within 150 columns
   chars-worktree  scripts/control_chars.py --worktree: the same lines hold no control character
-  pytest-worktree tests/test_mutation_lists.py (its docstring says what it checks) and tests/test_seams.py (every pointer
-                  of tests/SEAMS.md names something that is there)
-  pytest-worktree-311  the same two files under CPython 3.11, as CI's 3.11 job runs them (3.11's tokenizer refuses what
+  pytest-worktree tests/test_mutation_lists.py (its docstring says what it checks), tests/test_seams.py (every pointer
+                  of tests/SEAMS.md names something that is there) and tests/test_subprocess_encoding.py (a call that
+                  reads a child process as text reads it as UTF-8)
+  pytest-worktree-311  the same three files under CPython 3.11, as CI's 3.11 job runs them (3.11's tokenizer refuses what
                   3.12 accepts: an f-string reusing its quotes), with the interpreter of .venv-py311, built from the 3.11
                   one found (--python311, else python3.11 on PATH, else the one `uv python find 3.11` prints) with
                   tools/dev-requirements.txt, and again whenever that file changes; a `skip` line naming how to give one
@@ -153,7 +154,7 @@ def py311_python(python311: str) -> Path:
 
 
 def _worktree_tests_311(a: argparse.Namespace) -> tuple[list[str], dict[str, str], Callable[[], None] | None]:
-    """pytest-worktree's two test files under .venv-py311's interpreter; Skipped when no CPython 3.11 is found."""
+    """pytest-worktree's test files under .venv-py311's interpreter; Skipped when no CPython 3.11 is found."""
     python311 = a.python311 or find_python311()
     if python311 is None:
         raise Skipped("no CPython 3.11: give --python311, or put python3.11 on PATH (`uv python find 3.11` prints one uv "
@@ -186,7 +187,8 @@ def _osv(name: str) -> Check:
                       {}, None)
 
 
-WORKTREE_TEST_FILES = ("tests/test_mutation_lists.py", "tests/test_seams.py")  # pytest-worktree's, under both interpreters
+# pytest-worktree's, under both interpreters
+WORKTREE_TEST_FILES = ("tests/test_mutation_lists.py", "tests/test_seams.py", "tests/test_subprocess_encoding.py")
 SEMGREP_TIMEOUT = 30  # seconds the semgrep check below gives semgrep on a rule for one file (the docstring says why)
 CHECKS: dict[str, Check] = {
     "ruff": lambda a: ([sys.executable, "-m", "ruff", "check", *RUFF_PATHS], {}, None),
