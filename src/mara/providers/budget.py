@@ -53,6 +53,7 @@ class Limited(Provider):
         self.inner = inner
         self.budget = budget
         self.served_models = inner.served_models  # one set: the provider manifest reads the wrapper
+        self.error_codes = inner.error_codes  # one count, as served_models; a refusal at the limit is counted in it
 
     def bind_target(self, root) -> None:
         self.inner.bind_target(root)

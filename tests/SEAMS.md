@@ -106,6 +106,12 @@ agents call `complete` with keywords and the prompt the tests inspect is `user`;
 Tests: `test_agent_harness.py`, `test_prompt_fences.py`, `test_reply_exchange.py`, `test_live_providers.py`,
 `test_core_review_fixes.py`, `test_exchange.py`, `test_audit.py`, `test_redteam_strip.py`, `test_common_system_prompt.py`.
 
+A provider's `served_models` (a set) and `error_codes` (a Counter of the codes of failed calls) are what
+`mara.exchange.call` fills, the served model of each reply and the sanitised code of each failed call; `budget.Limited`
+shares both with the provider it wraps, and `pipeline.Pipeline._provider_manifest` writes them as each entry's
+`served_models` and `error_codes`. `test_exchange_limit.py` reads `error_codes` of a report a review that reached its
+exchange limit wrote, and relies on a refusal at the limit being counted under `budget.LIMIT_REACHED`.
+
 ## The workbench (`src/mara/web/`)
 
 - `RunRegistry(root, out_dir, start=..., table=...)`, `JobRegistry(root, out_dir, start=..., table=...)`: a

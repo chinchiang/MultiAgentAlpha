@@ -50,6 +50,20 @@ RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504, 529})
 # GLM as skeptic over six findings ran out at 16000 and finished at 13861 with room (2026-10-07). The
 # gateway's models accept a 1M-token context, so a 400k-character batch plus this cap still fits.
 MAX_TOKENS = 32768
+# The error types a server gives a prompt its loaded context window cannot hold: llama.cpp's (LM Studio relays it) and
+# OpenAI's. A 400 that names one is provider_context_exceeded:400; no other word of the body leaves here.
+CONTEXT_EXCEEDED_TYPES = frozenset({"exceed_context_size_error", "context_length_exceeded"})
+
+
+def context_exceeded(r: httpx.Response) -> bool:
+    """Whether a 400's JSON body names its error as one of CONTEXT_EXCEEDED_TYPES, in its `type` or its `code`; a body
+    that is not JSON, or whose error is not an object, is not."""
+    try:
+        error = r.json().get("error")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(error, dict) and any(isinstance(v, str) and v in CONTEXT_EXCEEDED_TYPES
+                                           for v in (error.get("type"), error.get("code")))
 
 
 def retry_delay(attempt: int, retry_after: str | None) -> float:
@@ -122,6 +136,8 @@ class OpenAICompatibleProvider(Provider):
                 self.sleep(retry_delay(attempt, r.headers.get("retry-after")))
                 continue
             break
+        if r.status_code == 400 and context_exceeded(r):
+            raise RuntimeError("provider_context_exceeded:400")
         if r.status_code >= 400:
             raise RuntimeError(f"provider_http_error:{r.status_code}")
         try:

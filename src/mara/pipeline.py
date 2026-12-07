@@ -388,6 +388,8 @@ class Pipeline:
         )
 
     def _provider_manifest(self) -> list[dict]:
-        """Every provider and the models it served in this review (for the report's provider manifest)."""
+        """Every provider, the models it served in this review and the code of each of its failed calls with how many
+        (mara.exchange.call; only the codes is_provider_error admits), for the report's provider manifest."""
         return [{"name": n, "type": p.spec.provider, "family": p.family.value, "model": p.model,
-                 "served_models": sorted(getattr(p, "served_models", ()))} for n, p in self.providers.items()]
+                 "served_models": sorted(getattr(p, "served_models", ())),
+                 "error_codes": dict(sorted(getattr(p, "error_codes", {}).items()))} for n, p in self.providers.items()]

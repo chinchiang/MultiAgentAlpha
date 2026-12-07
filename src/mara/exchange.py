@@ -10,7 +10,8 @@ reply happens here, once, for every family:
     truncation being one that stopped below the output limit the request sent (`Outcome.window_truncated`), an
     unparseable reply ended normally without the structured answer (invalid output, charged to the model), an empty reply has no answer, neither text
     nor structured data;
-  * `call` makes the provider call and maps any exception to a sanitised error code;
+  * `call` makes the provider call and maps any exception to a sanitised error code, which it counts in the provider's
+    error_codes for the provider manifest, as it adds each served model to served_models;
   * `Canary` plants the injection canary and screens an Outcome for a canary echo or a canary report;
   * `parse_items` validates a ballot reply's items against a pydantic model;
   * `build_prompt` / `ask` lay a role's prompt out: trusted instructions outside the fences, repository data
@@ -29,6 +30,7 @@ import logging
 import re
 import secrets
 import traceback
+from collections import Counter
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
@@ -158,6 +160,13 @@ def classify(raw: RawReply, schema: dict) -> Outcome:
     return Outcome(OK, data=clip_strings(data, schema), full_data=data, **common)
 
 
+def _failed_call(provider: Provider, code: str) -> Outcome:
+    """A failed call's outcome, its code counted in the provider's error_codes for the provider manifest."""
+    if isinstance(getattr(provider, "error_codes", None), Counter):
+        provider.error_codes[code] += 1
+    return Outcome(ERROR, error=code)
+
+
 def call(provider: Provider, *, system_extra: str, user: str, schema: dict, role: str) -> Outcome:
     system = COMMON_SYSTEM + "\n\n" + system_extra
     try:
@@ -167,14 +176,14 @@ def call(provider: Provider, *, system_extra: str, user: str, schema: dict, role
         # providers' own sanitised codes pass through. A failed call is an error, not a refusal, so the
         # bias audit does not charge a rate limit or an outage to the model.
         if isinstance(e, RuntimeError) and PROVIDER_ERROR_RE.fullmatch(str(e)):
-            return Outcome(ERROR, error=str(e))
+            return _failed_call(provider, str(e))
         # Anything else is a bug or an unexpected library exception: still a failed call (fail closed),
         # but it must not vanish into an anonymous code. Its type, and where it was raised, go to the log
         # and into the code; the message never does, it may carry a key or a response body.
         frame = traceback.extract_tb(e.__traceback__)[-1] if e.__traceback__ else None
         where = f" at {Path(frame.filename).name}:{frame.lineno} in {frame.name}" if frame else ""
         _log.error("provider %s (%s) raised %s%s; recorded as a provider error", provider.spec.name, role, type(e).__name__, where)
-        return Outcome(ERROR, error=f"provider_call_failed:{type(e).__name__}")
+        return _failed_call(provider, f"provider_call_failed:{type(e).__name__}")
     outcome = classify(raw, schema)
     # The response's own model id, not the configured one, is what an audit needs: a vendor-side
     # fallback can serve a request with a different model.
