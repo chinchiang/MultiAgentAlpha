@@ -23,7 +23,7 @@ by path, a line for each:
 then `mutations: …` and `tests: …`, the totals. Exit 0 when it printed, 2 when git cannot tell the change
 (change_lines.git_error) or a file of it is not YAML or not Python (`ERROR: <path>: …`), and it prints no count.
 
-GLOSSARY.md terms: Mutation list, Change. Not pure: main, changed_paths, _text and _git run git in the repository and
+GLOSSARY.md terms: Mutation list, Change. Not pure: main, count, changed_paths, _text and _git run git in the repository and
 read its files; test_functions, mutation_list, compare and _counted are pure.
 """
 
@@ -126,14 +126,15 @@ def _counted(added: int, changed: int, removed: int) -> str:
     return f"{added} added, {changed} changed, {removed} removed"
 
 
-def main(argv: list[str] | None = None) -> int:
-    a = parse_args(__doc__.splitlines()[0], argv)
-    try:
-        base = _git(a, "merge-base", a.base, a.head).strip()
-        paths = changed_paths(a, base)
-        after = None if a.worktree else a.head  # the ref the change's side is read at; the working tree when None
-        lines, totals = [], {"mutations": [0, 0, 0], "tests": [0, 0, 0]}
-        for path in paths:
+def count(a: argparse.Namespace) -> tuple[list[str], dict[str, str]]:
+    """(a line for each mutation list and test file the change `a` names touches, the totals by kind, `mutations` and
+    `tests`, each as `<n> added, <n> changed, <n> removed`), what main prints. CalledProcessError when git fails;
+    ValueError, the path first, when a file of the change is not YAML or not Python."""
+    base = _git(a, "merge-base", a.base, a.head).strip()
+    after = None if a.worktree else a.head  # the ref the change's side is read at; the working tree when None
+    lines, totals = [], {"mutations": [0, 0, 0], "tests": [0, 0, 0]}
+    for path in changed_paths(a, base):
+        try:
             if path.startswith(LISTS) and "/" not in path[len(LISTS):] and path.endswith(".yaml"):
                 base_text, change_text = _text(a, base, path), _text(a, after, path)
                 (base_mutations, base_keys), (change_mutations, change_keys) = mutation_list(base_text), mutation_list(change_text)
@@ -147,16 +148,25 @@ def main(argv: list[str] | None = None) -> int:
                 lines.append(f"{path}: {_counted(*counts)}")
             else:
                 continue
-            totals[kind] = [t + c for t, c in zip(totals[kind], counts, strict=True)]
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from e
+        totals[kind] = [t + c for t, c in zip(totals[kind], counts, strict=True)]
+    return lines, {kind: _counted(*counts) for kind, counts in totals.items()}
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parse_args(__doc__.splitlines()[0], argv)
+    try:
+        lines, totals = count(a)
     except subprocess.CalledProcessError as e:
         return git_error(e, a)
     except ValueError as e:
-        print(f"ERROR: {path}: {e}", file=sys.stderr)
+        print(f"ERROR: {e}", file=sys.stderr)
         return 2
     for line in lines:
         print(line)
-    for kind, counts in totals.items():
-        print(f"{kind}: {_counted(*counts)}")
+    for kind, counted in totals.items():
+        print(f"{kind}: {counted}")
     return 0
 
 

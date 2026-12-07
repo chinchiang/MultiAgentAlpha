@@ -2,7 +2,7 @@ focused: [tests/test_check_local.py]
 mutations:
   - name: the osv checks run by default
     file: scripts/check_local.py
-    caught_by: tests/test_check_local.py::test_without_only_the_seven_checks_run_in_their_order_and_no_osv_scan
+    caught_by: tests/test_check_local.py::test_without_only_the_eight_checks_run_in_their_order_and_no_osv_scan
     old: 'for given in a.only or DEFAULT_CHECKS for'
     new: 'for given in a.only or CHECKS for'
   - name: --only osv runs one scan alone
