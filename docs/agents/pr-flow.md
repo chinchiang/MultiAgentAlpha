@@ -105,18 +105,18 @@ A change that becomes a pull request goes through these steps in order. Each end
    work is committed.
 4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it; then `scripts/mutate.py
    --base origin/main`, whose tests hold no credential whatever environment it is run in (`tests/SEAMS.md`, "The
-   credential guard"). It refuses uncommitted or untracked non-ignored work, then runs in a throwaway git worktree of
-   `HEAD` under `scratch/` (linking `.mara-tools` when present and removing the worktree afterwards, so the main
-   checkout is not edited while it runs), focused and one after the other, each mutation list the committed change
-   touches: the list itself, the file of one of its mutations, or one of its focused test files (`--lists-for
-   origin/main` prints the lists the working tree touches and runs nothing). It ends on a `summary`: each list's last
-   line, then
-   the marked catches, the catches with no `at:` and the `LEFT` lines of all of them, then the line of totals its
-   docstring gives: the run's numbers the body states as this step's, beside the counts of the change's tests and
-   mutations `scripts/change_counts.py` gives (step 3).
-   Re-run one list alone with `scripts/mutate.py <list> --focused-only`. A `SKIP` line of the summary is a list that
-   needs another Python, and `--python` runs it (`scripts/mutate.py`'s docstring says how). The 3.13 one is a venv built
-   once at `scratch/venv313` as CI's `tests-py313` job (`.github/workflows/mara-review.yml`) installs it:
+   credential guard"). Run it in the background, its output to `scratch/mutate-<name>.log`: a change of a file many
+   lists touch runs them all, past a foreground command's limit. It refuses uncommitted or untracked non-ignored work,
+   then runs in a throwaway git worktree of `HEAD` under `scratch/` (linking `.mara-tools` when present and removing the
+   worktree afterwards, so the main checkout is not edited while it runs), focused and one after the other, each
+   mutation list the committed change touches: the list itself, the file of one of its mutations, or one of its focused
+   test files (`--lists-for origin/main` prints the lists the working tree touches and runs nothing). It ends on a
+   `summary`: each list's last line, then the marked catches, the catches with no `at:` and the `LEFT` lines of all of
+   them, then the line of totals its docstring gives: the run's numbers the body states as this step's, beside the
+   counts of the change's tests and mutations `scripts/change_counts.py` gives (step 3). Re-run one list alone with
+   `scripts/mutate.py <list> --focused-only`. A `SKIP` line of the summary is a list that needs another Python, and
+   `--python` runs it (`scripts/mutate.py`'s docstring says how). The 3.13 one is a venv built once at `scratch/venv313`
+   as CI's `tests-py313` job (`.github/workflows/mara-review.yml`) installs it:
 
    ```sh
    python3.13 -m venv scratch/venv313
@@ -161,14 +161,16 @@ A change that becomes a pull request goes through these steps in order. Each end
    no Windows job.
 6. **Push, open the pull request, watch it.** `git fetch` first: if `origin/main` moved, rebase; if the version was
    taken, run `scripts/renumber.py`. `main` is `strict`: a branch that lacks the latest `origin/main` cannot merge, and
-   `--admin` does not get round that. When the owner runs the push and `gh pr create` (each a command sent with a
-   leading `!`), each is echoed into the conversation as a `<bash-input>` block. An owner's "done" with no such block is
-   not taken as done: look at GitHub before going on, `git ls-remote origin refs/heads/<branch>` giving the SHA `git
-   rev-parse HEAD` gives (it prints nothing, and exits 0, for a branch that is not there), and `gh pr list --repo
-   chinchiang/MultiAgentAlpha --head <branch> --state all` the pull request. When GitHub does not show it, the command
-   did not run: ask the owner to send it again, and look once per message. Then
-   `.venv/bin/python scripts/pr_checks.py <n>` in the background. It waits until at least one check is reported and
-   none is pending, printing nothing on stdout until then, so what it prints is final:
+   `--admin` does not get round that. Give the owner the push and `gh pr create` as one line, joined by `&&` so no pull
+   request opens when the push fails: `! git push -u origin <branch> && gh pr create --repo chinchiang/MultiAgentAlpha
+   --base main --head <branch> --title "<title>" --body-file scratch/pr-body-<name>.md`. When the owner runs it, it is
+   echoed into the conversation as a `<bash-input>` block. An owner's "done" with no such block is not taken as done:
+   look at GitHub before going on, `git ls-remote origin refs/heads/<branch>` giving the SHA `git rev-parse HEAD` gives
+   (it prints nothing, and exits 0, for a branch that is not there), and `gh pr list --repo chinchiang/MultiAgentAlpha
+   --head <branch> --state all` the pull request. When GitHub does not show it, the command did not run: ask the owner
+   to send it again, and look once per message. Then `.venv/bin/python scripts/pr_checks.py <n>` in the background. It
+   waits until at least one check is reported and none is pending, printing nothing on stdout until then, so what it
+   prints is final:
    - each check's state, and a `LOG` line for a job whose log cannot be read;
    - each tool's result line from the job logs (the script's docstring names the tools): `ok`, `NOT` with the step to
      read, or `MISS` when the logs hold fewer of the tool's steps than CI runs;

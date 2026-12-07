@@ -119,7 +119,9 @@ answers.
   up reads that file, or the command's notification, before it starts the command again: a second `scripts/pr_checks.py`
   sent to the same file overwrites the first one's result, and `scripts/mutate.py` and `scripts/check_local.py` write
   each run to a directory of its own (`out/mutations/<UTC time>/`, `out/check-local/<UTC time>/`), where the run already
-  going leaves its result.
+  going leaves its result. A command's notification still comes after the conversation is cleared, so a session that
+  takes the handoff up after a clear waits for it rather than starting the command again or a loop that waits on it; one
+  started anew reads the file.
 
 ## Pull requests as a triage surface
 
