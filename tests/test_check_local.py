@@ -28,9 +28,9 @@ POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="the account's h
 
 @pytest.fixture(autouse=True)
 def _no_environment_or_branch_warnings(monkeypatch):
-    """main warns when this interpreter's environment differs from its dev requirements (venv_drift), and when the change
-    since --base changes a script or product code with no CHANGELOG row (unversioned); a test of another part of the
-    summary is not to see those warnings, whatever environment or branch runs it."""
+    """main warns when this interpreter's environment differs from its dev requirements (venv_drift), and when the
+    change since --base changes a script, product code or a workflow with no CHANGELOG row (unversioned); a test of
+    another part of the summary is not to see those warnings, whatever environment or branch runs it."""
     monkeypatch.setattr(check_local, "venv_drift", lambda: (None, []))
     monkeypatch.setattr(check_local, "unversioned", lambda base, root: [])
 
@@ -467,36 +467,42 @@ def test_the_bootstrap_closure_s_pyyaml_is_read_as_the_module_it_installs():
     assert "yaml" in _bootstrap_modules()
 
 
-def test_a_change_of_a_script_or_of_product_code_with_no_changelog_row_is_unversioned(tmp_path):
-    """A script is a .py file directly under scripts/, product code anything under src/; the change is what
-    mutate.changed_paths reads (commits since the merge base, the working tree and untracked files). A row of
-    docs/CHANGELOG.md (`| <date> | <version> | ...`) of a version the merge base's has not versions it; a row whose text
-    the change rewrites, its version left as it was, does not."""
+def test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_is_unversioned(tmp_path):
+    """A script is a .py file directly under scripts/, product code anything under src/, a workflow anything under
+    .github/workflows/ (the rest of .github/ is not); the change is what mutate.changed_paths reads (commits since the
+    merge base, the working tree and untracked files). A row of docs/CHANGELOG.md (`| <date> | <version> | ...`) of a
+    version the merge base's has not versions it; a row whose text the change rewrites, its version left as it was, does
+    not."""
     repo = tmp_path / "repo"
-    for d in ("scripts/sub", "src/m", "tests", "docs"):
+    for d in ("scripts/sub", "src/m", "tests", "docs", ".github/workflows"):
         (repo / d).mkdir(parents=True)
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.email", "t@example.invalid")
     _git(repo, "config", "user.name", "t")
     changelog = "| 日期 | 版本 |\n|---|---|\n| 2026-12-05 | v0.1.0 |\n"
     (repo / "docs" / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
-    for f in ("scripts/a.py", "scripts/sub/z.py", "src/m/x.py", "tests/test_t.py", "README.md"):
+    for f in ("scripts/a.py", "scripts/sub/z.py", "src/m/x.py", "tests/test_t.py", "README.md", ".github/workflows/w.yml",
+              ".github/CODEOWNERS"):
         (repo / f).write_text("x = 1\n", encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "base")
     _git(repo, "switch", "-q", "-c", "work")
-    for f in ("tests/test_t.py", "README.md", "scripts/sub/z.py"):
+    for f in ("tests/test_t.py", "README.md", "scripts/sub/z.py", ".github/CODEOWNERS"):
         (repo / f).write_text("x = 2\n", encoding="utf-8")
     _git(repo, "commit", "-q", "-am", "tests and docs")
-    assert UNVERSIONED("main", repo) == [], "a test, a document, a file below scripts/ deeper than one level"
+    assert UNVERSIONED("main", repo) == [], "a test, a document, a file below scripts/ deeper than one level, .github/"
+    (repo / ".github" / "workflows" / "w.yml").write_text("x: 2\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "a workflow alone")
+    assert UNVERSIONED("main", repo) == [".github/workflows/w.yml"], "a workflow, committed"
     (repo / "scripts" / "a.py").write_text("x = 2\n", encoding="utf-8")
     (repo / "src" / "m" / "y.py").write_text("y = 1\n", encoding="utf-8")
-    assert UNVERSIONED("main", repo) == ["scripts/a.py", "src/m/y.py"], "uncommitted, and untracked"
+    listed = [".github/workflows/w.yml", "scripts/a.py", "src/m/y.py"]
+    assert UNVERSIONED("main", repo) == listed, "uncommitted, and untracked"
     (repo / "docs" / "CHANGELOG.md").write_text(changelog.replace("版本", "版號"), encoding="utf-8")
-    assert UNVERSIONED("main", repo) == ["scripts/a.py", "src/m/y.py"], "a line of the CHANGELOG that is no row"
+    assert UNVERSIONED("main", repo) == listed, "a line of the CHANGELOG that is no row"
     (repo / "docs" / "CHANGELOG.md").write_text(changelog.replace("2026-12-05 | v0.1.0 |", "2026-12-04 | v0.1.0 |"),
                                                encoding="utf-8")
-    assert UNVERSIONED("main", repo) == ["scripts/a.py", "src/m/y.py"], "an old row rewritten keeps its version"
+    assert UNVERSIONED("main", repo) == listed, "an old row rewritten keeps its version"
     (repo / "docs" / "CHANGELOG.md").write_text(changelog.replace("|---|---|\n", "|---|---|\n| 2026-12-06 | v0.1.1 |\n"),
                                                encoding="utf-8")
     assert UNVERSIONED("main", repo) == []

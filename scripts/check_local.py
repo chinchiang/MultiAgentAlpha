@@ -54,17 +54,17 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
                   included, so a finding in a new file shows before the first commit
 Not run here: the whole suite on CPython 3.12 and 3.13, the other repository scanners (trivy, zizmor, csp-evaluator, and
 osv-scanner on the seeded fixture), the two mock reviews and the ML-BOM check of mara-review.yml, and docs-check.yml.
-When a check that reads the branch's commits (lines, chars, counts, gitleaks) ran and the working tree has changes git status lists,
-the summary warns that it did not see them. When the environment of the interpreter running it differs from the dev
-requirements of its Python (DEV_REQUIREMENTS: tools/dev-requirements.txt for 3.11, -py312 and -py313 for 3.12 and 3.13), a
-pin at another version or not installed, the summary warns of each such pin and gives the command that reinstalls them:
-ruff and the suite run with its packages, and CI's with the pinned ones. When the change since the merge base with --base
-(committed or not, untracked files included) changes a script (a .py file directly under scripts/) or product code (a
-file under src/) and adds no row to docs/CHANGELOG.md (a row of a version the merge base's has not), the summary warns of
-each such file: whether it takes a version is docs/CHANGELOG.md's 版本規則, which a person reads. Exit 0 when every check
-passed or was skipped, 1 otherwise; the warnings change neither.
-Each line of the summary is flushed as it is printed: a check's result line when the check ends, the rest when the run
-ends. So a run redirected to a file can be followed while it goes on.
+When a check that reads the branch's commits (lines, chars, counts, gitleaks) ran and the working tree has changes git
+status lists, the summary warns that it did not see them. When the environment of the interpreter running it differs
+from the dev requirements of its Python (DEV_REQUIREMENTS: tools/dev-requirements.txt for 3.11, -py312 and -py313 for
+3.12 and 3.13), a pin at another version or not installed, the summary warns of each such pin and gives the command that
+reinstalls them: ruff and the suite run with its packages, and CI's with the pinned ones. When the change since the
+merge base with --base (committed or not, untracked files included) changes a script (a .py file directly under
+scripts/), product code (a file under src/) or a workflow (a file under .github/workflows/) and adds no row to
+docs/CHANGELOG.md (a row of a version the merge base's has not), the summary warns of each such file: whether it takes a
+version is docs/CHANGELOG.md's 版本規則, which a person reads. Exit 0 when every check passed or was skipped, 1 otherwise;
+the warnings change neither. Each line of the summary is flushed as it is printed: a check's result line when the check
+ends, the rest when the run ends. So a run redirected to a file can be followed while it goes on.
 """
 
 from __future__ import annotations
@@ -273,16 +273,17 @@ def reinstall(lock: str, pip: bool | None = None) -> str:
     return f"uv pip install --python {sys.executable} --require-hashes --only-binary=:all: -r {ROOT / lock}"
 
 
-VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+")  # a script or product code: a change of one may take a version
+VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+")  # a script, product code or a workflow: a change of one may take a version
 CHANGELOG_VERSION = re.compile(r"^\| \d{4}-\d{2}-\d{2} \| (\S+) \|", re.MULTILINE)  # a row's version, docs/CHANGELOG.md
 
 
 def unversioned(base: str, root: Path) -> list[str]:
     """The paths of the change since the merge base of `base` and HEAD in `root` (mutate.changed_paths: the commits, the
-    working tree and untracked files) that are a script (a .py file directly under scripts/) or product code (a file
-    under src/), sorted, when docs/CHANGELOG.md in the working tree holds no row (`| <date> | <version> | ...`) of a
-    version it does not hold at that merge base; empty when it holds one. A row whose text the change rewrites, its
-    version left as it was, adds none. ValueError, naming the git command and what it said, when git fails."""
+    working tree and untracked files) that are a script (a .py file directly under scripts/), product code (a file under
+    src/) or a workflow (a file under .github/workflows/), sorted, when docs/CHANGELOG.md in the working tree holds no
+    row (`| <date> | <version> | ...`) of a version it does not hold at that merge base; empty when it holds one. A row
+    whose text the change rewrites, its version left as it was, adds none. ValueError, naming the git command and what
+    it said, when git fails."""
     from mutate import changed_paths  # mutate imports packaging at its top: see venv_drift
 
     cp = subprocess.run(["git", "-C", str(root), "merge-base", base, "HEAD"], capture_output=True, text=True,
