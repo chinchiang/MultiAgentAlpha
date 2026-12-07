@@ -1,0 +1,20 @@
+focused: [tests/test_mutation_lists.py::test_an_item_at_column_0_is_named_and_one_two_columns_in_is_not]
+# No list writes a sequence item at column 0 (flush_left_items, #581, #582). flush_left_items is in
+# tests/test_mutation_lists.py itself, so this list focuses on the test of its examples (self_focused). Each mutation
+# breaks one part: an item indented counts, a bare `-` does not, or nothing does.
+mutations:
+  - name: an item two columns in is named too
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_an_item_at_column_0_is_named_and_one_two_columns_in_is_not
+    old: 'if line.startswith("- ") or line == "-"]'
+    new: 'if line.lstrip().startswith("- ") or line == "-"]'
+  - name: a bare dash at column 0 is not named
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_an_item_at_column_0_is_named_and_one_two_columns_in_is_not
+    old: 'if line.startswith("- ") or line == "-"]'
+    new: 'if line.startswith("- ")]'
+  - name: no item is named
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_an_item_at_column_0_is_named_and_one_two_columns_in_is_not
+    old: 'if line.startswith("- ") or line == "-"]'
+    new: 'if False]'
