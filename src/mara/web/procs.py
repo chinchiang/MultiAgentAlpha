@@ -7,7 +7,9 @@ Every child is an argv list started without a shell, from the MARA workspace, wi
 MARA_TRIVY_CACHE_DIR pointing at its root, tool directory and trivy cache, and the `mara` package the server itself
 runs on first on PYTHONPATH, so the child runs the `mara` the server was started from. Nothing a browser sends reaches
 the environment; values reach argv only after the caller validated them.
-Output goes to a log file, never through a pipe the server would have to drain.
+Output goes to a log file, never through a pipe the server would have to drain. A child's process group of its own,
+and stopping a child with its group, are mara.process_group's, which the calibration runner and the model evaluation
+use too.
 
 Not pure: it starts and stops children and waits for them on threads of its own, copies the server's environment into
 theirs, reads the clock (ids, timestamps and the deadlines of a stop) and a random source (ids and temporary file
@@ -23,7 +25,6 @@ import re
 import secrets
 import signal
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Collection
@@ -32,13 +33,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .. import file_replace
+from ..process_group import KILL_WAIT_SECONDS, STOP_GRACE_SECONDS, kill, new_group, stop, stop_all, terminate  # noqa: F401
 from ..workspace import Workspace
 from . import admission
 from .admission import LaunchError
 
 ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
-STOP_GRACE_SECONDS = 10.0
-KILL_WAIT_SECONDS = 5.0  # how long a stop waits for the children it killed to exit
 WAITER_JOIN_SECONDS = 15.0  # how long ChildTable.stop() and ChildTable.shutdown() wait for each waiter to record an exit
 
 
@@ -95,33 +95,8 @@ def spawn(argv: list[str], *, cwd: Path, log_path: Path, env: dict[str, str]) ->
     """Start `argv` (no shell) with stdout and stderr appended to `log_path`, in its own process group so that a
     cancel reaches the tools it runs and a Ctrl-C meant for the server does not."""
     with open(log_path, "ab") as log:
-        if sys.platform == "win32":
-            return subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
         return subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                start_new_session=True)
-
-
-def terminate(proc: subprocess.Popen[bytes]) -> None:
-    """Ask the child and its process group to exit (SIGTERM; terminate() on Windows)."""
-    try:
-        if sys.platform != "win32":
-            os.killpg(proc.pid, signal.SIGTERM)
-        else:
-            proc.terminate()
-    except (ProcessLookupError, PermissionError, OSError):
-        pass
-
-
-def kill(proc: subprocess.Popen[bytes]) -> None:
-    """Kill the child and its process group (SIGKILL; kill() on Windows)."""
-    try:
-        if sys.platform != "win32":
-            os.killpg(proc.pid, signal.SIGKILL)
-        else:
-            proc.kill()
-    except (ProcessLookupError, PermissionError, OSError):
-        pass
+                                **new_group())
 
 
 def is_survivor(pid: object, argv: object) -> bool:
@@ -176,32 +151,6 @@ def stop_survivor(pid: object, argv: object, grace: float = STOP_GRACE_SECONDS) 
                 return True
             time.sleep(0.05)
     return not is_survivor(pid, argv)
-
-
-def _wait_until(to_wait: list[subprocess.Popen[bytes]], deadline: float) -> None:
-    for proc in to_wait:
-        try:
-            proc.wait(timeout=max(0.0, deadline - time.monotonic()))
-        except subprocess.TimeoutExpired:
-            pass
-
-
-def _stop_all(to_stop: list[subprocess.Popen[bytes]], grace: float) -> None:
-    """Terminate every child still running; kill those still running `grace` seconds later and give them up to
-    KILL_WAIT_SECONDS more to exit, each wait one deadline for all."""
-    running = [p for p in to_stop if p.poll() is None]
-    for p in running:
-        terminate(p)
-    _wait_until(running, time.monotonic() + grace)
-    to_kill = [p for p in running if p.poll() is None]
-    for p in to_kill:
-        kill(p)
-    _wait_until(to_kill, time.monotonic() + KILL_WAIT_SECONDS)
-
-
-def stop(proc: subprocess.Popen[bytes], grace: float = STOP_GRACE_SECONDS) -> None:
-    """Terminate the child and its process group; kill it when it has not exited after `grace` seconds."""
-    _stop_all([proc], grace)
 
 
 @dataclass
@@ -291,7 +240,7 @@ class ChildTable:
             to_stop = [c for c in self._children.values() if c.proc is not None and c.proc.poll() is None]
             for c in to_stop:
                 c.stopped = True
-        _stop_all([c.proc for c in to_stop], grace)
+        stop_all([c.proc for c in to_stop], grace, kill=kill)
         for w in waiters:
             w.join(timeout=WAITER_JOIN_SECONDS)
 

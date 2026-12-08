@@ -12,6 +12,10 @@ any `<role>_errors`, mara.audit.failed_calls), naming each role, family and prov
 review: no tool runs, and no report, calib/history.json or calib/latest.json is written; the reviews already made stay
 under calib-out/. Run it again from the first sample.
 
+Each child (check-config, each review, calibrate.py) runs in a process group of its own (mara.process_group.run_child):
+a SIGTERM or SIGINT to the runner stops the child running then with its group, and ends the runner, exit 1, naming the
+signal and the child; no further child starts.
+
 The report carries YAML front matter (mode, date, families, samples, labels, tool_labels,
 model_eval) that governance check G-9 reads; calibrate.py also refuses --mode live when any run's
 provider_mode is not live, or when any review holds a failed call. After the reviews, the locked deterministic tools (semgrep, osv-scanner,
@@ -31,6 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from mara import process_group  # noqa: E402
 from mara.audit import failed_calls  # noqa: E402
 from mara.config import load_config  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
@@ -72,7 +77,7 @@ def main() -> int:
     # Windows console code page (cp950, cp1252) fails the decode and leaves stdout None
     io = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace",
           "env": {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONPATH": pythonpath}}
-    r = subprocess.run([*base, "check-config", str(config)], **io)
+    r = process_group.run_child([*base, "check-config", str(config)], **io)
     # check-config ends with its summary, after the table that says which policy failed and why: a failed check prints
     # every line it said, on both streams; one that passed, its summary
     if r.returncode != 0:
@@ -93,7 +98,7 @@ def main() -> int:
         seeded = resolve("calib/samples", ws.root).resolve() in s.resolve().parents
         cmd = [*base, "review", str(s), "--config", str(config), "--provider", a.mode, "--out", str(out)] + (["--calibration-sample"] if seeded else [])
         print(f"+ {' '.join(cmd)}")
-        r = subprocess.run(cmd, **io)
+        r = process_group.run_child(cmd, **io)
         # exit 2 is a blocked gate in the blocking phase, still a completed review - but a usage error
         # (typer/click) is exit 2 too, and writes no report: only a fresh report.json makes it a review
         if r.returncode not in (0, 2) or not (out / "report.json").is_file():
@@ -126,7 +131,7 @@ def main() -> int:
     cmd = [sys.executable, str(ROOT / "scripts" / "calibrate.py"), "--mode", a.mode, "--out-dir", str(a.out_dir), "--samples-dir", str(a.samples_dir),
            "--report", str(report), "--date", a.date.isoformat()]
     print(f"+ {' '.join(cmd)}")
-    r = subprocess.run(cmd, text=True)
+    r = process_group.run_child(cmd, text=True)
     if a.mode == "live" and r.returncode == 0:
         # the docstring's commit policy, enforced as a reminder: policy P8 later verifies
         # calib/latest.json from the repository, and an uncommitted run wastes its AAT evidence

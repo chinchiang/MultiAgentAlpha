@@ -144,7 +144,10 @@ window:` lines of `Pipeline.log`, and computes the largest batch with `build_con
   and write nothing; a test reaches the table as the `table` of a registry's `children` or of the server, and
   `WorkbenchServer.close()` calls it. `test_web_procs.py`, `test_web_server.py`.
 - `procs.kill`: wrapped as an attribute of `mara.web.procs` by a function that records the child it is given, then
-  calls the real one; `ChildTable.shutdown` looks it up in its module when it kills, so the wrapper sees every kill.
+  calls the real one; `ChildTable.shutdown` looks it up in its module and passes it to `mara.process_group.stop_all` as
+  its `kill` keyword, so the wrapper sees every kill of a shutdown. A cancel (`ChildTable.stop`, through
+  `procs.stop`, which is `mara.process_group.stop`) kills through `mara.process_group.kill`, which the wrapper does not
+  see.
   `test_web_procs.py::test_only_the_children_still_running_after_the_grace_are_killed`.
 - `WorkbenchServer.close`: on a server's own instance, its `shutdown` and `server_close` and its `table`'s `shutdown`
   are replaced by functions that record which step ran, then call the real ones, so a test reads the order `close()`
@@ -567,10 +570,25 @@ it is about (the `ERROR:` line, a SARIF's error notifications).
 `test_calibration_run.py` loads `scripts/calibration_run.py` as a module and drives its `main`. The children it starts
 run this checkout's mara on the same config `main` has already loaded with every policy checked, so a real
 `check-config` cannot fail on a config that got that far, and no sample makes a mock review fail with enough output. The
-tests replace the module's `subprocess` name (`_children`) with a namespace whose `run` answers by the command in the
-argv, `check-config` or `review`: the module calls the run of subprocess through that name, so the patch reaches it and
-leaves the `subprocess` of every other module alone. A rename of the import (`from subprocess import run`) leaves the
-real one in place.
+tests replace the module's `process_group` name (`_children`) with a namespace whose `run_child` answers by the
+command in the argv, `check-config` or `review`: the module calls `mara.process_group.run_child` through that name, so
+the patch reaches it and leaves the `process_group` of every other module alone. A rename of the import (`from
+mara.process_group import run_child`) leaves the real one in place.
+
+A child stopped with its process group is tested on real processes, since pytest's own process takes no signal a test
+sends: `tests/child_signals.py`'s `start_driver` starts a driver program with this checkout's `src/` first on
+PYTHONPATH, and its CHILD starts a grandchild, writes both pids to the file the driver is given last, then runs until
+stopped; `wait_gone` waits for both to be gone (a zombie counts), reading /proc, so these tests carry `needs_proc` and
+are skipped where there is none; `ended` waits for the driver and returns whether it exited, without failing, so a test
+can look at its children before it asserts that; `left_nothing_running` kills what a failing test left.
+`tests/test_process_group.py`'s drivers call `mara.process_group.run_child` directly. The drivers of
+`test_a_signal_to_the_runner_stops_the_review_it_runs_and_its_group` and
+`test_model_eval.py::test_a_signal_to_model_eval_run_stops_the_garak_it_runs_and_its_group` load the script, replace its
+`process_group` with a namespace whose `run_child` runs CHILD through the real `run_child` in place of the review or of
+garak, then call `main` or `cmd_run`. Both drivers also replace the global subprocess.run so that a review or garak run
+without run_child runs CHILD, in no group of its own; the model evaluation's also answers its garak `--version` check.
+The tests of `scripts/model_eval.py run` that read the commands it runs replace its `process_group` with one whose
+`run_child` answers without starting anything, beside subprocess.run for that check.
 
 Its tests of a sample's report.json (`_reviews_write`) have a `run` of their own that records each command it is given,
 telling calibrate.py by the name of its second argument, and, for `review`, writes a report.json with a `bias_audit` and

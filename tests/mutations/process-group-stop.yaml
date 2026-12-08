@@ -1,0 +1,109 @@
+focused: [tests/test_process_group.py, tests/test_calibration_run.py::test_a_signal_to_the_runner_stops_the_review_it_runs_and_its_group, tests/test_model_eval.py::test_a_signal_to_model_eval_run_stops_the_garak_it_runs_and_its_group, tests/test_web_procs.py::test_only_the_children_still_running_after_the_grace_are_killed]
+mutations:
+  - name: a child is not given a process group of its own
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_to_the_parent_stops_the_child_and_its_group
+    old: '    return {"start_new_session": True}'
+    new: '    return {}'
+  - name: run_child installs no handler
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_to_the_parent_stops_the_child_and_its_group
+    old: '            previous[sig] = signal.signal(sig, on_signal)'
+    new: '            pass'
+  - name: a signal while the child runs sends its group no SIGTERM
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_to_the_parent_stops_the_child_and_its_group
+    old: |2-
+              if started:
+                  terminate(started[0])
+    new: |2-
+              if started:
+                  pass
+  - name: a signal before the child exists is not acted on once it does
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_that_comes_before_the_child_exists_stops_it_once_it_does
+    old: '        if received:  # signalled while the child was being started'
+    new: '        if False:  # signalled while the child was being started'
+  - name: the grace's SIGKILL is not sent when the grace passes
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_child_that_ignores_sigterm_is_killed_with_its_group_after_the_grace
+    old: |2-
+                              kill(proc)
+                              killed_at = time.monotonic()
+                          if killed_at is not None
+    new: |2-
+                              pass
+                              killed_at = time.monotonic()
+                          if killed_at is not None
+  - name: any other exception out of the wait leaves the child running
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_any_other_exception_out_of_the_wait_stops_the_child_and_its_group_then_propagates
+    old: |2-
+              except BaseException:
+                  stop(proc, grace)
+    new: |2-
+              except BaseException:
+                  pass
+  - name: SIGTERM reaches the child alone, not its group
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_to_the_parent_stops_the_child_and_its_group
+    old: '            os.killpg(proc.pid, signal.SIGTERM)'
+    new: '            os.kill(proc.pid, signal.SIGTERM)'
+  - name: SIGKILL reaches the child alone, not its group
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_child_that_ignores_sigterm_is_killed_with_its_group_after_the_grace
+    old: '            os.killpg(proc.pid, signal.SIGKILL)'
+    new: '            os.kill(proc.pid, signal.SIGKILL)'
+  - name: run_child kills without waiting its grace
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_child_that_ignores_sigterm_is_killed_with_its_group_after_the_grace
+    old: 'killed_at is None and time.monotonic() - received[0][1] >= grace:'
+    new: 'killed_at is None and time.monotonic() - received[0][1] >= 0:'
+  - name: the runner runs a review outside a process group of its own
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_signal_to_the_runner_stops_the_review_it_runs_and_its_group
+    old: '        r = process_group.run_child(cmd, **io)'
+    new: '        r = subprocess.run(cmd, **io)'
+  - name: model_eval.py runs garak outside a process group of its own
+    file: scripts/model_eval.py
+    caught_by: tests/test_model_eval.py::test_a_signal_to_model_eval_run_stops_the_garak_it_runs_and_its_group
+    old: |2-
+                      print(f"+ [{fam}] {me.shell_line(inv)}")
+                      rc |= process_group.run_child(argv, env=env).returncode
+    new: |2-
+                      print(f"+ [{fam}] {me.shell_line(inv)}")
+                      rc |= subprocess.run(argv, env=env).returncode
+  - name: the workbench's shutdown kills past procs.kill
+    file: src/mara/web/procs.py
+    caught_by: tests/test_web_procs.py::test_only_the_children_still_running_after_the_grace_are_killed
+    old: '        stop_all([c.proc for c in to_stop], grace, kill=kill)'
+    new: '        stop_all([c.proc for c in to_stop], grace)'
+  - name: what of the group outlives the child is left running
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_what_of_the_group_outlives_the_child_is_killed_after_the_grace
+    old: '    while received and killed_at is None and _group_running(proc):'
+    new: '    while False:'
+  - name: a signal the parent ignored is acted on
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_the_parent_ignored_stays_ignored
+    old: '            if signal.getsignal(sig) is not signal.SIG_IGN:'
+    new: '            if True:'
+  - name: the pipes are read past the kill for as long as something holds them
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_process_that_left_the_group_and_holds_its_pipes_cannot_keep_the_parent_waiting
+    old: |2-
+                              proc.wait(timeout=KILL_WAIT_SECONDS)  # the child itself is dead; only its pipes are held
+                              break
+    new: |2-
+                              proc.wait(timeout=KILL_WAIT_SECONDS)  # the child itself is dead; only its pipes are held
+                              continue
+  - name: a stop shows the program given to -c
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_to_the_parent_stops_the_child_and_its_group
+    old: '"<code>" if i and parts[i - 1] == "-c" else p for'
+    new: 'p for'
+  - name: a stop names more than seven parts of the child's argv
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_signal_to_the_parent_stops_the_child_and_its_group
+    old: '    parts = list(argv)[:7]'
+    new: '    parts = list(argv)[:8]'

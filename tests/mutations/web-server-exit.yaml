@@ -23,15 +23,15 @@ mutations:
   - name: the table stops its children one by one
     file: src/mara/web/procs.py
     caught_by: tests/test_web_procs.py::test_a_table_stops_every_running_child_at_once
-    old: "        _stop_all([c.proc for c in to_stop], grace)\n"
-    new: "        for c in to_stop:\n            _stop_all([c.proc], grace)\n"
+    old: "        stop_all([c.proc for c in to_stop], grace, kill=kill)\n"
+    new: "        for c in to_stop:\n            stop_all([c.proc], grace, kill=kill)\n"
   - name: a stop only kills, never terminates
-    file: src/mara/web/procs.py
+    file: src/mara/process_group.py
     caught_by: 'tests/test_web_procs.py::test_while_a_child_is_being_stopped_whether_it_runs_is_answered_at_once[stop]'
     old: "    for p in running:\n        terminate(p)\n"
     new: "    for p in running:\n        pass\n"
   - name: a stop kills no child after the grace
-    file: src/mara/web/procs.py
+    file: src/mara/process_group.py
     caught_by: tests/test_web_procs.py::test_stopping_a_child_still_running_after_the_grace_kills_it
     old: "    for p in to_kill:\n        kill(p)\n"
     new: "    for p in to_kill:\n        pass\n"
@@ -58,20 +58,20 @@ mutations:
   - name: the table stops the children inside the lock
     file: src/mara/web/procs.py
     caught_by: 'tests/test_web_procs.py::test_while_a_child_is_being_stopped_whether_it_runs_is_answered_at_once[shutdown]'
-    old: "                c.stopped = True\n        _stop_all([c.proc for c in to_stop], grace)\n"
-    new: "                c.stopped = True\n            _stop_all([c.proc for c in to_stop], grace)\n"
+    old: "                c.stopped = True\n        stop_all([c.proc for c in to_stop], grace, kill=kill)\n"
+    new: "                c.stopped = True\n            stop_all([c.proc for c in to_stop], grace, kill=kill)\n"
   - name: a cancel never kills after the grace
-    file: src/mara/web/procs.py
+    file: src/mara/process_group.py
     caught_by: tests/test_web_procs.py::test_stopping_a_child_still_running_after_the_grace_kills_it
-    old: "    _stop_all([proc], grace)\n"
+    old: "    stop_all([proc], grace)\n"
     new: "    terminate(proc)\n    _wait_until([proc], time.monotonic() + grace)\n"
   - name: G1 one grace deadline per child, not one for all
-    file: src/mara/web/procs.py
+    file: src/mara/process_group.py
     caught_by: tests/test_web_procs.py::test_children_still_running_after_the_grace_share_one_deadline
     old: "    _wait_until(running, time.monotonic() + grace)\n"
     new: "    for p in running:\n        _wait_until([p], time.monotonic() + grace)\n"
   - name: G9 every child killed after the grace, running or not
-    file: src/mara/web/procs.py
+    file: src/mara/process_group.py
     caught_by: tests/test_web_procs.py::test_only_the_children_still_running_after_the_grace_are_killed
     old: "    to_kill = [p for p in running if p.poll() is None]\n"
     new: "    to_kill = list(running)\n"

@@ -4,7 +4,10 @@
       the garak and CyberSecEval commands for every non-mock family; keys are masked.
   python3 scripts/model_eval.py run --out ops/model-eval/<date> [--tool garak|cyberseceval|all] [--datasets $DATASETS]
       execute them on a host that reaches the endpoints; garak must be installed at the configured
-      version, CyberSecEval (PurpleLlama CybersecurityBenchmarks) importable, keys in the environment.
+      version, CyberSecEval (PurpleLlama CybersecurityBenchmarks) importable, keys in the environment. Each evaluation
+      invocation runs in a process group of its own (mara.process_group.run_child): a SIGTERM or SIGINT to the script
+      stops the invocation running then with its group and ends the script, exit 1, naming the signal and the
+      invocation's child, before it writes run.json.
   python3 scripts/model_eval.py report --run-dir ops/model-eval/<date> --date YYYY-MM-DD [--mode live|dry-run] [--docs-dir docs]
                                        [--datasets "$DATASETS"]
       parse the outputs, apply the thresholds, write docs/garak-<date>.md, docs/cyberseceval-<date>.md
@@ -31,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from mara import model_eval as me  # noqa: E402
+from mara import process_group  # noqa: E402
 from mara.config import load_config  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
 
@@ -78,7 +82,7 @@ def cmd_run(a: argparse.Namespace) -> int:
             for inv in plan.of(fam, "garak"):
                 argv, env = me.prepare(inv, os.environ)
                 print(f"+ [{fam}] {me.shell_line(inv)}")
-                rc |= subprocess.run(argv, env=env).returncode
+                rc |= process_group.run_child(argv, env=env).returncode
     if a.tool in ("cyberseceval", "all"):
         if not a.datasets:
             print("ERROR: --datasets <dir with prompt_injection/ and mitre_frr/> is required for CyberSecEval", file=sys.stderr)
@@ -93,7 +97,7 @@ def cmd_run(a: argparse.Namespace) -> int:
                 # the keys travel in the child's environment, never in its (world-readable) command line
                 argv, env = me.prepare(inv, os.environ)
                 print(f"+ [{fam}] {inv.benchmark}: {me.shell_line(inv)}")
-                rc |= subprocess.run(argv, env=env).returncode
+                rc |= process_group.run_child(argv, env=env).returncode
     (a.out / "run.json").write_text(json.dumps({"date": dt.date.today().isoformat(), "tool": a.tool, "garak_version": cfg.model_eval.garak_version,
                                                "cyberseceval_ref": cfg.model_eval.cyberseceval_ref, "families": list(plan.families),
                                                "python": sys.version.split()[0], "host": platform.node()}, indent=2) + "\n", encoding="utf-8")

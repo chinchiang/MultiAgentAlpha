@@ -15,5 +15,5 @@ mutations:
   - name: the runner does not start calibrate.py after the tools
     file: scripts/calibration_run.py
     caught_by: tests/test_calibration.py::test_calibration_run_in_mock_mode_reaches_calibrate_and_writes_its_report
-    old: '    r = subprocess.run(cmd, text=True)'
+    old: '    r = process_group.run_child(cmd, text=True)'
     new: '    r = subprocess.CompletedProcess(cmd, 0)'
