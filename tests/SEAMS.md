@@ -199,6 +199,16 @@ code that writes it, so it changes with that code:
   `test_tool_env.py`, `test_tool_target_config.py`, `test_base_ref_trivy_hf_token.py`, `test_tools_csp.py`,
   `test_install_tools.py`.
 
+## The repository's working tree (`tests/repo_state.py`)
+
+`tests/conftest.py` loads `tests/repo_state.py` as a pytest plugin (`pytest_plugins`), so a session whose tests add,
+change or delete a file git does not ignore fails, naming each path; its docstring says what it compares and when it
+fails nothing. A test that writes a file writes it under tmp_path; an edit of the checkout made while pytest runs fails
+the session too. `test_repo_state.py` calls `snapshot(root)`, a dict of path to SHA-256 or ABSENT, or None, and
+`differing_paths(before, after)`, a sorted list, on a throwaway repository under tmp_path, and runs pytest in a child
+over such a repository, whose conftest puts this checkout on sys.path and loads tests/repo_state.py alone, to see a
+session fail or pass.
+
 ## The MARA workspace (`src/mara/workspace.py`)
 
 - `Workspace(root, tools_dir=None, trivy_cache=None, osv_cache=None)`: the tool directory is `<root>/.mara-tools`, the

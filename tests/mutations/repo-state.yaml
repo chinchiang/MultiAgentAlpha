@@ -1,0 +1,72 @@
+focused: [tests/test_repo_state.py]
+# the working tree a test session found and what of it the session's tests changed (tests/repo_state.py): a new path, a
+# changed content and a deleted file each reported, ignored paths and untouched uncommitted work not, files read at the
+# repository's top level, a directory outside git given no snapshot, and the session failed, naming the path, against the
+# snapshot taken at its start, an exit status other than success kept
+mutations:
+  - name: a new path is not reported
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_new_path_a_changed_content_and_a_deleted_file_are_what_changed
+    old: '    return sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))'
+    new: '    return sorted(p for p in set(before) if before.get(p) != after.get(p))'
+  - name: a changed content is not reported
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_new_path_a_changed_content_and_a_deleted_file_are_what_changed
+    old: 'found[path] = hashlib.sha256(file.read_bytes()).hexdigest() if file.is_file() else ABSENT'
+    new: 'found[path] = "present" if file.is_file() else ABSENT'
+  - name: a path that leaves git status's list is not reported
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_new_path_a_changed_content_and_a_deleted_file_are_what_changed
+    old: '    return sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))'
+    new: '    return sorted(p for p in set(after) if before.get(p) != after.get(p))'
+  - name: ignored paths are taken into the snapshot
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_new_path_a_changed_content_and_a_deleted_file_are_what_changed
+    old: '"--untracked-files=all", "--no-renames", "-z"]'
+    new: '"--untracked-files=all", "--ignored", "--no-renames", "-z"]'
+  - name: a file is read below the directory the snapshot was taken from, not the top level
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_snapshot_taken_from_a_directory_below_the_top_level_reads_the_files_there
+    old: '            file = top / path'
+    new: '            file = root / path'
+  - name: uncommitted work no test touches is a change
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_uncommitted_work_no_test_touches_is_no_change
+    old: '    return sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))'
+    new: '    return sorted(p for p in set(before) | set(after))'
+  - name: a directory outside git gives an empty snapshot
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_directory_that_is_no_git_repository_gives_no_snapshot
+    old: |2-
+          cp = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True)
+          if cp.returncode != 0:
+              return None
+    new: |2-
+          cp = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True)
+          if cp.returncode != 0:
+              return {}
+  - name: the snapshot the session finishes against is taken at its end
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_session_whose_test_writes_into_the_repository_fails_naming_the_path
+    old: '    before = session.config.stash.get(_AT_START, None)'
+    new: '    before = snapshot(session.config.rootpath)'
+  - name: a session whose tests changed the tree is not failed
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_session_whose_test_writes_into_the_repository_fails_naming_the_path
+    old: '            session.exitstatus = pytest.ExitCode.TESTS_FAILED'
+    new: '            pass'
+  - name: a session that ended with another exit status is given that of failed tests
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_session_ended_with_another_exit_status_keeps_it
+    old: '        if session.exitstatus == pytest.ExitCode.OK:'
+    new: '        if True:'
+  - name: the path the tests changed is not named
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_a_session_whose_test_writes_into_the_repository_fails_naming_the_path
+    old: '                reporter.write_line(f"  {path}", red=True)'
+    new: '                reporter.write_line("  a path", red=True)'
+  - name: outside a git repository the session does not say the tree is not checked
+    file: tests/repo_state.py
+    caught_by: tests/test_repo_state.py::test_outside_a_git_repository_the_session_says_so_and_passes
+    old: '            reporter.write_line("repo_state: not a git repository, or git failed: the working tree is not checked")'
+    new: '            pass'
