@@ -577,7 +577,13 @@ telling calibrate.py by the name of its second argument, and, for `review`, writ
 a `provider_manifest` into the directory after `--out`, naming the sample by the target after `review`: it relies on
 that argv. It also patches `mara.tools.runner.run_all`, which `calibration_run.main` imports inside itself, after the
 reviews, so a patch made before `main` runs reaches it; an import of `run_all` at the top of the script would leave the
-real one in place, and the test would start the locked tools.
+real one in place, and the test would start the locked tools. The stand-in binds each call to the real `run_all`'s
+signature (inspect.signature) before it records it, so a call that does not fit it (a required argument left out, an
+unknown keyword, a positional too many) fails the test there: a change of `run_all`'s signature reaches these tests
+without a change of theirs. The runner's steps after the reviews also run for real, in mock mode, in
+`test_calibration_run_in_mock_mode_reaches_calibrate_and_writes_its_report` (`tests/test_calibration.py`), whose tool
+directory is the empty one `tests/conftest.py`'s isolate_mara_tools_dir names in MARA_TOOLS_DIR, which the subprocess
+inherits, so each tool is reported and skipped.
 
 ## A file not shaped as SARIF
 

@@ -1,0 +1,19 @@
+focused: [tests/test_calibration_run.py::test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_does_not_stop_the_run, tests/test_calibration_run.py::test_the_run_all_stand_in_refuses_a_call_that_does_not_fit_run_all_s_signature, tests/test_calibration.py::test_calibration_run_in_mock_mode_reaches_calibrate_and_writes_its_report]
+mutations:
+  - name: the runner's tool step leaves out the workspace
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_does_not_stop_the_run
+    error: TypeError
+    old: '"gitleaks"], workspace=ws):'
+    new: '"gitleaks"]):'
+  - name: the run_all stand-in takes any argument
+    file: tests/test_calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_the_run_all_stand_in_refuses_a_call_that_does_not_fit_run_all_s_signature
+    error: Failed
+    old: '        signature.bind(*a, **k)'
+    new: '        pass'
+  - name: the runner does not start calibrate.py after the tools
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration.py::test_calibration_run_in_mock_mode_reaches_calibrate_and_writes_its_report
+    old: '    r = subprocess.run(cmd, text=True)'
+    new: '    r = subprocess.CompletedProcess(cmd, 0)'
