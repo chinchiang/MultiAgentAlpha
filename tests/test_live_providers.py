@@ -609,3 +609,67 @@ def test_anthropic_counts_prompt_cache_creation_and_read_tokens_in_input_tokens(
     p.client.messages.stream = stream
     c = _call(p)
     assert c.data == GOOD and (c.input_tokens, c.output_tokens) == (60, 7)
+
+
+# ------------------------------------------------------------------ the context window the endpoint serves
+
+def _windows(routes: dict[str, httpx.Response | Exception], seen: list[str] | None = None):
+    """An openai_compatible provider whose endpoint answers each GET by its full URL; any other request is a 404."""
+    def handler(req: httpx.Request):
+        if seen is not None:
+            seen.append(f"{req.method} {req.url}")
+        answer = routes.get(str(req.url), httpx.Response(404))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    spec = _spec(model="nemotron-3-nano", base_url="http://127.0.0.1:1234/v1")
+    return OpenAICompatibleProvider(spec, client=httpx.Client(base_url=spec.base_url, transport=httpx.MockTransport(handler)))
+
+
+VLLM = "http://127.0.0.1:1234/v1/models"
+LMSTUDIO = "http://127.0.0.1:1234/api/v0/models"
+
+
+def test_the_context_window_is_vllms_max_model_len_for_the_model_and_nothing_else_is_asked():
+    seen: list[str] = []
+    p = _windows({VLLM: httpx.Response(200, json={"data": [{"id": "other", "max_model_len": 8192},
+                                                           {"id": "nemotron-3-nano", "max_model_len": 131072}]})}, seen)
+    assert p.context_window() == 131072
+    assert seen == [f"GET {VLLM}"]
+
+
+def test_the_context_window_is_lm_studios_loaded_context_length_at_the_servers_root():
+    seen: list[str] = []
+    p = _windows({VLLM: httpx.Response(200, json={"data": [{"id": "nemotron-3-nano", "object": "model"}]}),
+                  LMSTUDIO: httpx.Response(200, json={"data": [
+                      {"id": "nemotron-3-nano", "state": "loaded", "max_context_length": 1048576,
+                       "loaded_context_length": 38656}]})}, seen)
+    assert p.context_window() == 38656, "the window it is loaded with, not the most the model takes"
+    assert seen == [f"GET {VLLM}", f"GET {LMSTUDIO}"]
+
+
+@pytest.mark.parametrize("routes", [
+    {},  # neither route is there
+    {VLLM: httpx.ConnectError("refused"), LMSTUDIO: httpx.ReadTimeout("slow")},
+    {VLLM: httpx.Response(200, text="not json"), LMSTUDIO: httpx.Response(200, json=["a", "list"])},
+    {VLLM: httpx.Response(200, json={"data": [{"id": "other", "max_model_len": 131072}]}),
+     LMSTUDIO: httpx.Response(200, json={"data": [{"id": "nemotron-3-nano", "state": "not-loaded",
+                                                   "max_context_length": 1048576}]})},
+    {VLLM: httpx.Response(200, json={"data": [{"id": "nemotron-3-nano", "max_model_len": "131072"}]}),
+     LMSTUDIO: httpx.Response(200, json={"data": [{"id": "nemotron-3-nano", "loaded_context_length": True}]})},
+    {VLLM: httpx.Response(401, json={"data": [{"id": "nemotron-3-nano", "max_model_len": 131072}]})},
+])
+def test_an_endpoint_that_does_not_say_the_window_for_this_model_gives_none(routes):
+    """Not there, not reachable, not JSON, another model, not loaded, not a whole number, not a 200: no window."""
+    assert _windows(routes).context_window() is None
+
+
+def test_a_provider_that_is_not_openai_compatible_and_the_budget_wrapper_say_what_they_wrap():
+    from mara.providers.budget import ExchangeBudget, Limited
+    from mara.providers.mock import MockProvider
+
+    mock = MockProvider(_spec(provider="mock", base_url=None))
+    assert mock.context_window() is None and not mock.asks_context_window
+    p = _windows({VLLM: httpx.Response(200, json={"data": [{"id": "nemotron-3-nano", "max_model_len": 4096}]})})
+    assert Limited(p, ExchangeBudget(0)).context_window() == 4096, "asking the window takes no exchange"
+    assert Limited(p, ExchangeBudget(0)).asks_context_window and not Limited(mock, ExchangeBudget(0)).asks_context_window

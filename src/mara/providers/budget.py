@@ -45,7 +45,7 @@ class ExchangeBudget:
 
 class Limited(Provider):
     """`inner` under `budget`: every call takes one exchange of it, and is refused with LIMIT_REACHED once none is
-    left. Everything else is the inner provider's: its spec, its output limit (a `max_tokens` the caller gives is passed
+    left. Everything else is the inner provider's: its spec, its context window, its output limit (a `max_tokens` the caller gives is passed
     on, and none is passed when it gives none), the models it served, the target it is bound to."""
 
     def __init__(self, inner: Provider, budget: ExchangeBudget) -> None:
@@ -57,6 +57,13 @@ class Limited(Provider):
 
     def bind_target(self, root) -> None:
         self.inner.bind_target(root)
+
+    @property
+    def asks_context_window(self) -> bool:  # type: ignore[override]
+        return self.inner.asks_context_window
+
+    def context_window(self) -> int | None:  # no exchange: nothing is taken from the budget
+        return self.inner.context_window()
 
     def complete(self, *, system: str, user: str, schema: dict, role: str, max_tokens: int | None = None) -> RawReply:
         if not self.budget.take():
