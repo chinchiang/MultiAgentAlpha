@@ -301,8 +301,8 @@ workspace's `scripts/install_tools.py`, `scripts/trivy_db.py` or `mara check-con
 
 Each run is a `mara review` subprocess with its own directory `out/runs/<run-id>/` (`--out` moves the root): the request, the argv,
 the roles and models of the config at launch in `run.json`, the child's output in `run.log`, every report the command line writes,
-and `progress.json`, which `mara review --progress-file` rewrites at every stage boundary. Every check of the command line still
-decides, and the server repeats them before it starts the child only to name the refusal on the page. One review runs at a time,
+and `progress.json`, which `mara review --progress-file` rewrites at every stage boundary and every pipeline log line. Every check of the
+command line still decides, and the server repeats them before it starts the child only to name the refusal on the page. One review runs at a time,
 and never while a job replaces the tools or the trivy database; stopping the server (Ctrl-C, SIGTERM, SIGHUP) cancels it, a maintenance job can be stopped from the page and is stopped after its timeout (thirty minutes for an install or a download), and a server that starts first stops any review or job an earlier server left running (a killed server; Linux only, where `/proc` says which command a pid runs). The PSIRT options stay on the command line, because they start legal clocks. A plain
 `mara review` into `out/` appears read-only in the list.
 
@@ -322,9 +322,13 @@ existing dependencies are used, so the hash-locked closures are unchanged.
 export AWS_PROFILE=...              # Bedrock: the AWS default credential chain, e.g. after `aws sso login --profile ...`
 export GEMINI_API_KEY=... GLM_LOCAL_KEY=...
 mara check-config config/mara.yaml
-mara review path/to/repo --config config/mara.yaml --out out
+mara review path/to/repo --config config/mara.yaml --out out --progress-file out/progress.json
 python3 scripts/live_smoke.py       # tests: one call per model of config/mara.test.yaml (Claude Haiku 4.5)
 ```
+
+A live review takes many minutes, and writes `pipeline.log` and its reports only once it has finished. Watch a long one
+through its progress record (`GLOSSARY.md`), which `--progress-file` keeps rewriting while it runs:
+`jq -c '{status, current, log: .log[-3:]}' out/progress.json` prints whether it is running, the stage it is in and its newest log lines.
 
 `config/mara.yaml` holds placeholders for the self-hosted endpoint, its DNS zone, its CA file and the approval numbers:
 this repository is public. Keep the organisation's real values in `config/local/` (ignored by git; INSTALL.md

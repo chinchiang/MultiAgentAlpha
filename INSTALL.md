@@ -207,7 +207,8 @@ The shipped configs hold no organisation's real internal details: the self-hoste
 export AWS_PROFILE=...                      # Bedrock (after `aws sso login --profile ...`)
 export GEMINI_API_KEY=... GLM_LOCAL_KEY=...
 mara check-config config/mara.yaml          # the nine policy checks first / 先過九條政策檢查
-mara review path/to/repo --config config/mara.yaml --out out
+mara review path/to/repo --config config/mara.yaml --out out --progress-file out/progress.json
+                                            # progress while it runs: README "Live mode" / 執行中的進度見 README「Live mode」
 ```
 
 設定檔中已沒有暫定的模型 id：Gemini 與 GLM 的 id 已於 2026-10-07 對照各端點的模型清單確認（id 旁的註解有記錄），三個模型都在 2026-10-08 的 live 校準中實際回應。換成新的 id 時，第一次 live 執行前要同樣先確認。
