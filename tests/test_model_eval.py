@@ -13,9 +13,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
+
+from tests.child_signals import needs_proc
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -260,6 +263,8 @@ def _lines_of(place: str, config: Path, run: Path, monkeypatch, capsys) -> tuple
             monkeypatch.setenv(name, value)
         with monkeypatch.context() as m:  # only while run runs: the test's own subprocess is the same module
             m.setattr(script.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "garak v0.17.1", ""))
+            # each invocation runs through run_child: answered here too, so that no garak or CyberSecEval is started
+            m.setattr(script, "process_group", SimpleNamespace(run_child=lambda argv, **kw: subprocess.CompletedProcess(argv, 0)))
             script.cmd_run(argparse.Namespace(config=config, workspace=Workspace(ROOT), out=run, tool="all", datasets="/data/cse"))
         found = {}
         for line in capsys.readouterr().out.splitlines():
@@ -652,6 +657,7 @@ def test_the_garak_command_run_prints_is_the_one_it_executes(tmp_path, monkeypat
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(script.subprocess, "run", fake_run)
+    monkeypatch.setattr(script, "process_group", SimpleNamespace(run_child=fake_run))  # each invocation
     a = argparse.Namespace(config=config, workspace=Workspace(ROOT), out=tmp_path / "ops" / "run", tool="garak", datasets="")
     script.cmd_run(a)
     printed = [shlex.split(line) for line in capsys.readouterr().out.splitlines() if line.startswith("+ [")]
@@ -1220,6 +1226,7 @@ def test_run_gives_every_command_absolute_paths_whatever_out_is(tmp_path, monkey
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(script.subprocess, "run", fake_run)
+    monkeypatch.setattr(script, "process_group", SimpleNamespace(run_child=fake_run))  # each invocation
     monkeypatch.chdir(tmp_path)
     a = argparse.Namespace(config=FIXTURE_PANEL, workspace=Workspace(ROOT), out=Path("ops/run"), tool="all", datasets="data/cse")
     script.cmd_run(a)
@@ -1468,6 +1475,7 @@ def test_run_gives_every_command_of_both_tools_the_trust_of_the_judges_ca(tmp_pa
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(script.subprocess, "run", fake_run)
+    monkeypatch.setattr(script, "process_group", SimpleNamespace(run_child=fake_run))  # each invocation
     a = argparse.Namespace(config=config, workspace=Workspace(ROOT), out=tmp_path / "ops" / "run", tool="all", datasets="datasets")
     script.cmd_run(a)
     trust = [Path(env["SSL_CERT_FILE"]) if "SSL_CERT_FILE" in env else None for _, env in ran]
@@ -1542,3 +1550,50 @@ def test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_oth
     assert got["r3"] == "FAIL TO QUERY: no text in response"
     assert got["other"] == ["orig", "OPENAI::gpt::k::u", 2048]
     assert got["valid"] == ["global.anthropic.claude-opus-5-5"]
+
+
+# model_eval.py run as a parent: the garak invocation it runs is replaced by a child that runs until stopped,
+# run by the script's own run_child (mara.process_group). A driver program loads the script, since pytest's process
+# takes no signal.
+MODEL_EVAL_DRIVER = r'''
+import argparse, subprocess, sys
+from pathlib import Path
+from types import SimpleNamespace
+root, child, config, out, pids = sys.argv[1:6]
+sys.path.insert(0, str(Path(root) / "scripts"))
+import model_eval as script
+from mara.workspace import Workspace
+real = script.process_group.run_child
+plain_run = subprocess.run
+# its --version check; and an invocation run without run_child would be the same child, in no group of its own
+subprocess.run = lambda argv, **kw: (subprocess.CompletedProcess(argv, 0, "garak v0.17.1", "") if argv[-1] == "--version"
+                                     else plain_run([sys.executable, "-c", child, pids], **kw))
+script.process_group = SimpleNamespace(run_child=lambda cmd, **kw: real([sys.executable, "-c", child, pids], **kw))
+sys.exit(script.cmd_run(argparse.Namespace(config=Path(config), workspace=Workspace(Path(root)), out=Path(out), tool="garak",
+                                           datasets="")))
+'''
+
+
+@needs_proc
+@pytest.mark.parametrize("sig", ["SIGTERM", "SIGINT"])
+def test_a_signal_to_model_eval_run_stops_the_garak_it_runs_and_its_group(tmp_path, monkeypatch, sig):
+    import signal
+
+    from tests.child_signals import CHILD, ended, left_nothing_running, start_driver, wait_gone
+
+    data = yaml.safe_load((ROOT / "config" / "mara.yaml").read_text(encoding="utf-8"))
+    data["model_eval"]["judge_ca_bundle"] = ""
+    for model in data["models"]:
+        model.pop("ca_bundle", None)
+    config = tmp_path / "mara.yaml"
+    config.write_text(yaml.safe_dump(data), encoding="utf-8")
+    monkeypatch.setenv("GEMINI_API_KEY", "k" * 32)
+    monkeypatch.setenv("GLM_LOCAL_KEY", "k" * 32)
+    driver, (child, grandchild) = start_driver(tmp_path, MODEL_EVAL_DRIVER, str(ROOT), CHILD, str(config), str(tmp_path / "run"))
+    with left_nothing_running(driver, child, grandchild):
+        driver.send_signal(getattr(signal, sig))
+        ended(driver)  # its pipes are read once the child is gone: one left running would hold them open
+        assert wait_gone([child, grandchild]) == [], "garak or its grandchild outlived model_eval.py run"
+        err = driver.stderr.read()
+        assert driver.returncode != 0 and sig in err and f"the child {child}" in err, err
+        assert not (tmp_path / "run" / "run.json").exists(), "a stopped run wrote its run record"

@@ -9,6 +9,10 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+from tests.child_signals import needs_proc
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("calibration_run", ROOT / "scripts" / "calibration_run.py")
 assert spec and spec.loader
@@ -43,7 +47,7 @@ def _children(monkeypatch, fails: str | None) -> None:
         command = next(c for c in ("check-config", "review") if c in cmd)
         return subprocess.CompletedProcess(cmd, 1 if command == fails else 0, stdout="".join(f"{line}\n" for line in SAID),
                                            stderr="boom\n")
-    monkeypatch.setattr(calibration_run, "subprocess", SimpleNamespace(run=run, CompletedProcess=subprocess.CompletedProcess))
+    monkeypatch.setattr(calibration_run, "process_group", SimpleNamespace(run_child=run))
 
 
 def _calibrate(tmp_path: Path, monkeypatch, *samples: str) -> int:
@@ -101,7 +105,7 @@ def _reviews_write(monkeypatch, bias_audit: dict, codes: dict) -> list[str]:
                 "bias_audit": bias_audit, "provider_manifest": [{"name": "glm-reviewer", "family": "glm", "error_codes": codes}]}),
                 encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, stdout="9/9 policies pass\n", stderr="")
-    monkeypatch.setattr(calibration_run, "subprocess", SimpleNamespace(run=run, CompletedProcess=subprocess.CompletedProcess))
+    monkeypatch.setattr(calibration_run, "process_group", SimpleNamespace(run_child=run))
     signature = inspect.signature(mara.tools.runner.run_all)
 
     def run_all(*a, **k):
@@ -143,3 +147,49 @@ def test_the_run_all_stand_in_refuses_a_call_that_does_not_fit_run_all_s_signatu
     with pytest.raises(TypeError, match="workspace"):
         mara.tools.runner.run_all(Path("s1"), Path("out"), enabled=["semgrep"])
     mara.tools.runner.run_all(Path("s1"), Path("out"), enabled=["semgrep"], workspace=object())
+
+
+# The runner as a parent: the review it starts is replaced by a child that runs until stopped; the runner's own
+# run_child, from mara.process_group, runs it. A driver program loads the runner, since pytest's process takes no signal.
+RUNNER_DRIVER = r'''
+import importlib.util, subprocess, sys
+from pathlib import Path
+from types import SimpleNamespace
+root, child, samples, pids = sys.argv[1:5]
+spec = importlib.util.spec_from_file_location("calibration_run", Path(root) / "scripts" / "calibration_run.py")
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+real = runner.process_group.run_child
+
+
+def run_child(cmd, **kw):
+    if "check-config" in cmd:
+        return subprocess.CompletedProcess(cmd, 0, "9/9 policies pass\n", "")
+    return real([sys.executable, "-c", child, pids] if "review" in cmd else cmd, **kw)
+
+
+runner.process_group = SimpleNamespace(run_child=run_child)
+plain_run = subprocess.run
+# a child the runner ran without run_child would be the same child, in no group of its own and with no handler
+subprocess.run = lambda cmd, **kw: plain_run([sys.executable, "-c", child, pids], **kw) if "review" in cmd else plain_run(cmd, **kw)
+sys.argv = ["calibration_run.py", "--mode", "mock", "--samples-dir", samples, "--out-dir", samples + "-out", "--report", samples + "-r.md"]
+sys.exit(runner.main())
+'''
+
+
+@needs_proc
+@pytest.mark.parametrize("sig", ["SIGTERM", "SIGINT"])
+def test_a_signal_to_the_runner_stops_the_review_it_runs_and_its_group(tmp_path, sig):
+    import signal
+
+    from tests.child_signals import CHILD, ended, left_nothing_running, start_driver, wait_gone
+
+    (tmp_path / "samples" / "s1").mkdir(parents=True)
+    driver, (child, grandchild) = start_driver(tmp_path, RUNNER_DRIVER, str(ROOT), CHILD, str(tmp_path / "samples"))
+    with left_nothing_running(driver, child, grandchild):
+        driver.send_signal(getattr(signal, sig))
+        ended(driver)  # its pipes are read once the child is gone: one left running would hold them open
+        assert wait_gone([child, grandchild]) == [], "the review or its grandchild outlived the runner"
+        err = driver.stderr.read()
+        assert driver.returncode != 0 and sig in err and f"the child {child}" in err, err
+        assert not (tmp_path / "samples-r.md").exists()

@@ -62,6 +62,15 @@ accepted:
       config/ or config/examples/, evidence inputs inside the workspace, the git ref matched against a fixed pattern
       and passed as one --base=<ref> argument, tool names from tools/versions.lock). env.node runs the node the
       csp-evaluator driver uses with --version only. Reviewed 2026-10-14 with the scan that introduced the package.
+  - rule: python.lang.security.audit.dangerous-subprocess-use-audit
+    paths: ["src/mara/process_group.py"]
+    reason: >
+      mara.process_group.run_child starts the argv list its caller gives, never with shell=True, in a process group
+      of its own so that a stop reaches the tools the child starts. Its callers are scripts/calibration_run.py
+      (sys.executable with `-m mara.cli check-config|review` and scripts/calibrate.py) and scripts/model_eval.py run (the
+      garak and CyberSecEval argv lists mara.model_eval.invocations builds from the config, keys in the environment, not
+      in argv), whose own calls this rule accepts under scripts/*.py above. Reviewed 2026-12-08 with the move of the
+      process-group stop out of mara.web.procs.
   - rule: generic.secrets.security.detected-stripe-api-key
     paths: [scripts/gen_calib_samples.py]
     reason: >
