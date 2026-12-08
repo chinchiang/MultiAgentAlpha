@@ -1,9 +1,15 @@
 {
-  "date": "2026-10-08",
+  "date": "2026-12-08",
   "mode": "live",
+  "families": [
+    "anthropic",
+    "gemini",
+    "glm"
+  ],
   "aat": {
     "method": "chance-corrected-agreement+rejection-miss-bound/v2",
     "excluded": 0,
+    "excluded_by_reason": {},
     "min_items": 10,
     "min_agreement": 0.8,
     "rejection": {
@@ -23,5 +29,5 @@
     "passed": false,
     "why": "沒有可對照的人工裁決（calib/decisions/ 為空，或沒有裁決綁定到本次樣本）"
   },
-  "global_alpha": 0.7073499999999999
+  "global_alpha": 0.4348666666666667
 }
