@@ -41,6 +41,11 @@ _Avoid_: canary citation
 The single classification of one reply: ok, truncation, unparseable reply, empty reply, refusal or error (no reply at all). Recorded once for every reply; see docs/adr/0001-reply-outcome-accounting.md.
 _中文_: 回覆結果
 
+**Failed call**:
+A call to a model that got no reply at all, the reply outcome error: never charged to the model, counted per role and family as `<role>_errors`, with the provider's code in the report's provider manifest. A refusal or a truncation is a reply, not a failed call. `mara.audit.failed_calls` reads a report's failed calls back.
+_中文_: 失敗呼叫
+_Avoid_: provider error (that is the code a failed call carries), no reply
+
 **Reply record**:
 What one exchange's reply counts for: its role and family, its reply outcome, canary echoes and reports, invalid items, whether it is a voided reply, the role's own counts and its tokens. `mara.audit` turns every record into the audit counters by one table; see docs/adr/0008-reply-accounting.md.
 

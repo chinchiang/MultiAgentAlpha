@@ -512,7 +512,8 @@ python scripts/calibrate.py --mode mock
 
 For a live run use `python3 scripts/calibration_run.py --mode live --config config/mara.yaml` (three reachable family
 endpoints: Bedrock declared ZDR, Gemini with its recorded retention approval, and on-premises GLM). It reviews each
-sample with `--calibration-sample` (below), which the planted secrets need, and runs `calibrate.py --mode live`.
+sample with `--calibration-sample` (below), which the planted secrets need, and runs `calibrate.py --mode live`; a
+review holding a failed call stops it (its docstring says how).
 `scripts/fetch_calib_corpora.sh` fetches OWASP Juice Shop
 and WebGoat, each at the commit of a pinned release tag (`scripts/fetch_calib_corpora.py`: Juice Shop v20.3.0,
 WebGoat v2026.4; a checkout at another commit is refused), so labels stay tied to the code they describe; they need human-authored `labels.json` files before they count. A sample's
@@ -847,7 +848,7 @@ the thresholds in `model_eval.thresholds` and writes `docs/garak-<date>.md`,
 failing family's suggested weight by `weight_penalty_on_fail` and the review report's `model_eval`
 shows the latest verdict per family. `scripts/calibration_run.py --mode live` runs the whole calibration
 loop (check-config, every sample, `calibrate.py --mode live`) and both scripts refuse to label
-mock or fixture-based output as live. Governance checks G-8 and G-9 read the reports' front
+mock or fixture-based output as live, or a review holding a failed call. Governance checks G-8 and G-9 read the reports' front
 matter (`mode: live`, families covering the config, within 90 days). garak reaches Claude through its
 `bedrock` generator (AWS credential chain, `temperature` and `top_p` suppressed: Opus 5.5 refuses both) and
 Gemini through its OpenAI-compatible endpoint; CyberSecEval reaches Gemini the same way (its own GOOGLEGENAI

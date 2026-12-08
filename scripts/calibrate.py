@@ -17,6 +17,9 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
   - suggested family weights, clamped to [0.2, 2.0], with the sample sizes behind them
 
 It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs append calib/history.json and write calib/latest.json, passing or not; commit both together with the report, since policy P8 verifies calib/latest.json from the repository.
+--mode live refuses any review holding a failed call (GLOSSARY.md, **Failed call**; mara.audit.failed_calls): its
+role's findings, context view, skeptic verdicts, red-team probes or votes are missing, so the metrics, the weights and
+alpha would measure an outage, not the panel.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mara.audit import ROLES, Count, alpha, by_family, by_pair  # noqa: E402
+from mara.audit import ROLES, Count, alpha, by_family, by_pair, failed_calls  # noqa: E402
 from mara.decisions import Decision, TrainingRequirement, select  # noqa: E402
 from mara.decisions import load as load_decision_dir  # noqa: E402
 from mara.evidence import header_fields  # noqa: E402
@@ -758,6 +761,12 @@ def main() -> int:
             # (or by a build without it) showed the models the answer key, so its numbers are worthless
             raise SystemExit(f"--mode live refused: the answer key labels.json was in the reviewed bundle of {leaked}; "
                              "re-run the reviews with this version (scripts/calibration_run.py)")
+        # a failed call (docs/adr/0001-reply-outcome-accounting.md) is no model's answer: its role's findings, context
+        # view, skeptic verdicts, red-team probes or votes are missing, and the metrics would measure the outage
+        failed = [f"{s}: {f}" for s, rep, _ in runs for f in failed_calls(rep)]
+        if failed:
+            raise SystemExit("--mode live refused: these reviews hold failed calls; make every family's endpoint "
+                             "reachable and re-run the reviews (scripts/calibration_run.py):\n  " + "\n  ".join(failed))
     stats, families = family_metrics(runs)
     rates = audit_rates(runs, families)
     refuted = refutation_rates(runs, families)

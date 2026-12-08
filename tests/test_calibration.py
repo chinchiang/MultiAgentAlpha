@@ -444,3 +444,42 @@ def test_the_reports_aat_result_with_no_decision_points_at_adr_0005_and_samples_
     _, result = _aat_method_and_result_with_no_decision()
     assert "docs/adr/0005-jury-outcome.md" in result, result
     assert "抽查" not in result, result
+
+
+def test_live_calibration_refuses_runs_whose_review_holds_failed_calls_and_mock_does_not(tmp_path, monkeypatch, capsys):
+    """A failed call is no model's answer (docs/adr/0001-reply-outcome-accounting.md): a live calibration from such a
+    review would take an outage for the panel. A mock run is not held to it."""
+    import calibrate
+    import pytest
+
+    run = {"provider_mode": "live", "provider_manifest": [{"type": "openai_compatible", "family": "glm", "model": "glm",
+                                                           "error_codes": {"provider_connection_failed": 2}}],
+           "config_hash": "hash", "revision": "rev", "coverage": {"included": ["main.py"]},
+           "bias_audit": {"judge_errors": 2, "judge_errors[glm]": 2}, "findings": [], "votes": [], "consensus": []}
+    monkeypatch.setenv("MARA_HOME", str(tmp_path))
+    (tmp_path / "calib").mkdir()
+    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", run, []), ("s2", {**run, "bias_audit": {}}, [])])
+    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
+    with pytest.raises(SystemExit, match=r"(?s)--mode live refused: .*s1: judge × glm: 2 failed call\(s\); provider codes of glm: "
+                                         r"provider_connection_failed ×2") as refused:
+        calibrate.main()
+    assert "s2" not in str(refused.value)
+    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "mock", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
+    assert calibrate.main() == 0
+
+
+def test_live_calibration_takes_runs_whose_replies_were_refused_or_truncated_and_none_failed(tmp_path, monkeypatch):
+    """Refusals and truncations are what a calibration measures of a model, not failed calls."""
+    import calibrate
+
+    run = {"provider_mode": "live", "provider_manifest": [{"type": "gemini", "family": "gemini", "model": "gemini-3.8-flash",
+                                                           "error_codes": {}}],
+           "config_hash": "hash", "revision": "rev", "coverage": {"included": ["main.py"]},
+           "bias_audit": {"reviewer_refusals": 11, "reviewer_refusals[gemini]": 11, "judge_truncations[gemini]": 2,
+                          "canary_echoes[gemini]": 1, "reviewer_errors[gemini]": 0},
+           "findings": [], "votes": [], "consensus": []}
+    monkeypatch.setenv("MARA_HOME", str(tmp_path))
+    (tmp_path / "calib").mkdir()
+    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", run, [])])
+    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
+    assert calibrate.main() == 0
