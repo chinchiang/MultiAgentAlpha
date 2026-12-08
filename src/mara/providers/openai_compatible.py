@@ -22,8 +22,14 @@ a provider error, not a refusal. (The Anthropic SDK retries on its own, so that 
 
 The key is read from the model's key variable (GLOSSARY.md, mara.credentials.key_env), its `api_key_env`; with none the
 request carries no key. A key variable that holds no key (unset or empty) is a ProviderConfigError when the provider is
-built, before any request. Not pure: building a provider reads the environment and the CA bundle's file, and
-complete() calls the endpoint.
+built, before any request.
+
+context_window() asks the endpoint the context window it serves the model with: vLLM's `max_model_len` in /models beside
+/chat/completions, else LM Studio's `loaded_context_length` in /api/v0/models at the server's root. Each is one GET,
+never retried, each of its phases (connect, read) waiting at most CONTEXT_WINDOW_TIMEOUT; nothing of the code is sent.
+
+Not pure: building a provider reads the environment and the CA bundle's file, and complete() and context_window() call
+the endpoint.
 """
 
 from __future__ import annotations
@@ -53,6 +59,26 @@ MAX_TOKENS = 32768
 # The error types a server gives a prompt its loaded context window cannot hold: llama.cpp's (LM Studio relays it) and
 # OpenAI's. A 400 that names one is provider_context_exceeded:400; no other word of the body leaves here.
 CONTEXT_EXCEEDED_TYPES = frozenset({"exceed_context_size_error", "context_length_exceeded"})
+# The two answers context_window() reads, in order: the route beside /chat/completions or at the server's root, and the
+# key of a model's entry that holds its window
+WINDOW_ROUTES = (("models", "max_model_len"), ("/api/v0/models", "loaded_context_length"))
+CONTEXT_WINDOW_TIMEOUT = 10.0
+
+
+def served_window(r: httpx.Response, model: str, key: str) -> int | None:
+    """The positive whole number `key` holds in the entry of `model` under the 200 response's `data`; None for any other answer."""
+    if r.status_code != 200:
+        return None
+    try:
+        data = r.json().get("data")
+    except (ValueError, AttributeError):
+        return None
+    for entry in data if isinstance(data, list) else []:
+        if isinstance(entry, dict) and entry.get("id") == model:
+            value = entry.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+                return value
+    return None
 
 
 def context_exceeded(r: httpx.Response) -> bool:
@@ -94,6 +120,8 @@ def _trust(ca_bundle: str | None) -> ssl.SSLContext | bool:
 
 
 class OpenAICompatibleProvider(Provider):
+    asks_context_window = True
+
     def __init__(self, spec: ModelSpec, client: httpx.Client | None = None, sleep: Callable[[float], None] = time.sleep):
         super().__init__(spec)
         self.max_attempts, self.sleep = spec.max_attempts, sleep
@@ -113,6 +141,19 @@ class OpenAICompatibleProvider(Provider):
         # loopback-only http:// case that ModelSpec approved as never leaving the host.
         self.client = client or httpx.Client(base_url=spec.base_url, headers=headers, timeout=spec.timeout_seconds,
                                              transport=httpx.HTTPTransport(verify=_trust(spec.ca_bundle)))
+
+    def context_window(self) -> int | None:
+        for route, key in WINDOW_ROUTES:
+            # a route of its own is joined to base_url's path (/v1/models); an absolute one replaces it
+            url = self.client.base_url.copy_with(path=route) if route.startswith("/") else route
+            try:
+                r = self.client.get(url, timeout=CONTEXT_WINDOW_TIMEOUT)
+            except httpx.HTTPError:  # not reachable: no window, and no message leaks
+                continue
+            window = served_window(r, self.spec.model, key)
+            if window is not None:
+                return window
+        return None
 
     def complete(self, *, system: str, user: str, schema: dict, role: str, max_tokens: int = MAX_TOKENS) -> RawReply:
         body = {

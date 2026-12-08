@@ -112,6 +112,15 @@ shares both with the provider it wraps, and `pipeline.Pipeline._provider_manifes
 `served_models` and `error_codes`. `test_exchange_limit.py` reads `error_codes` of a report a review that reached its
 exchange limit wrote, and relies on a refusal at the limit being counted under `budget.LIMIT_REACHED`.
 
+`Provider.context_window()` takes no argument and returns the window in tokens or None. `test_live_providers.py` drives
+`OpenAICompatibleProvider.context_window` over a fake HTTP reply keyed by each GET's full URL (vLLM's /v1/models, LM
+Studio's /api/v0/models at the server's root), and `budget.Limited` through it. `test_context_window.py` replaces each
+provider's `context_window` of a `Pipeline` with monkeypatch before `run` (the mock config sets no exchange limit, so no
+`budget.Limited` wraps them; the review with `max_exchanges: 0` is wrapped and asks nothing), reads the `L2: context
+window:` lines of `Pipeline.log`, and computes the largest batch with `build_context` and `bundle_cost` as
+`Pipeline._context_windows` does; the providers' `asks_context_window` is left as each class sets it;
+`mara.context_window.needed_tokens` and `lines` are read at their interface.
+
 ## The workbench (`src/mara/web/`)
 
 - `RunRegistry(root, out_dir, start=..., table=...)`, `JobRegistry(root, out_dir, start=..., table=...)`: a

@@ -60,6 +60,13 @@ class Provider(abc.ABC):
     def model(self) -> str:
         return self.spec.model
 
+    asks_context_window = False  # whether context_window() asks the endpoint (openai_compatible)
+
+    def context_window(self) -> int | None:
+        """The context window the endpoint says the model is loaded with, in tokens; None when it is not asked or does
+        not say. Sends nothing of the code and takes no exchange."""
+        return None
+
     def bind_target(self, root) -> None:  # noqa: B027 - optional hook
         """Called by the pipeline before a review; lets a provider know which repo is under review."""
 

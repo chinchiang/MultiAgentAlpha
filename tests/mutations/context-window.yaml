@@ -1,0 +1,92 @@
+focused: [tests/test_context_window.py, tests/test_live_providers.py]
+# Before the bundle is sent, each openai_compatible model that reads the bundle is asked its context window (vLLM's max_model_len,
+# else LM Studio's loaded_context_length), and the pipeline logs it against what the largest batch's prompt needs, with
+# a warning when it is smaller. Each mutation breaks one part of that.
+mutations:
+  - name: a part of a token is not counted
+    file: src/mara/context_window.py
+    caught_by: tests/test_context_window.py::test_the_tokens_a_prompt_needs_are_its_bundle_characters_over_2_8_and_room_for_the_reply
+    old: '    return math.ceil(batch_chars / CHARS_PER_TOKEN) + REPLY_TOKENS'
+    new: '    return int(batch_chars / CHARS_PER_TOKEN) + REPLY_TOKENS'
+  - name: no room is left for the reply
+    file: src/mara/context_window.py
+    caught_by: tests/test_context_window.py::test_the_tokens_a_prompt_needs_are_its_bundle_characters_over_2_8_and_room_for_the_reply
+    old: 'REPLY_TOKENS = 4096  # the least a reviewer''s reply is left'
+    new: 'REPLY_TOKENS = 0  # the least a reviewer''s reply is left'
+  - name: a window that holds the prompt exactly is warned of
+    file: src/mara/context_window.py
+    caught_by: tests/test_context_window.py::test_each_model_asked_gets_one_line_a_warning_only_where_the_window_is_too_small
+    old: '        if loaded < need:'
+    new: '        if loaded <= need:'
+  - name: an endpoint that said no window has no line
+    file: src/mara/context_window.py
+    caught_by: tests/test_context_window.py::test_each_model_asked_gets_one_line_a_warning_only_where_the_window_is_too_small
+    old: '            if asked:'
+    new: '            if False:'
+  - name: a model never asked has a line that it did not say
+    file: src/mara/context_window.py
+    caught_by: tests/test_context_window.py::test_each_model_asked_gets_one_line_a_warning_only_where_the_window_is_too_small
+    old: '            if asked:'
+    new: '            if True:'
+  - name: a response that is not a 200 is read
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_an_endpoint_that_does_not_say_the_window_for_this_model_gives_none
+    old: '    if r.status_code != 200:'
+    new: '    if False:'
+  - name: an answer that is JSON but not an object breaks the check
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_an_endpoint_that_does_not_say_the_window_for_this_model_gives_none
+    old: "    except (ValueError, AttributeError):\n        return None\n    for entry in data"
+    new: "    except ValueError:\n        return None\n    for entry in data"
+    error: AttributeError
+  - name: another model's window is taken
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_an_endpoint_that_does_not_say_the_window_for_this_model_gives_none
+    old: 'if isinstance(entry, dict) and entry.get("id") == model:'
+    new: 'if isinstance(entry, dict):'
+  - name: a true is read as a window
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_an_endpoint_that_does_not_say_the_window_for_this_model_gives_none
+    old: 'if isinstance(value, int) and not isinstance(value, bool) and value > 0:'
+    new: 'if isinstance(value, int) and value > 0:'
+  - name: LM Studio is asked below /v1, not at the server's root
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_the_context_window_is_lm_studios_loaded_context_length_at_the_servers_root
+    old: 'url = self.client.base_url.copy_with(path=route) if route.startswith("/") else route'
+    new: 'url = route'
+  - name: vLLM's answer is not read first
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_the_context_window_is_vllms_max_model_len_for_the_model_and_nothing_else_is_asked
+    old: 'WINDOW_ROUTES = (("models", "max_model_len"), ("/api/v0/models", "loaded_context_length"))'
+    new: 'WINDOW_ROUTES = (("/api/v0/models", "loaded_context_length"), ("models", "max_model_len"))'
+  - name: an endpoint that cannot be reached breaks the review
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_an_endpoint_that_does_not_say_the_window_for_this_model_gives_none
+    old: '            except httpx.HTTPError:  # not reachable: no window, and no message leaks'
+    new: '            except httpx.HTTPStatusError:  # not reachable: no window, and no message leaks'
+    error: ConnectError
+  - name: the budget wrapper hides the window
+    file: src/mara/providers/budget.py
+    caught_by: tests/test_live_providers.py::test_a_provider_that_is_not_openai_compatible_and_the_budget_wrapper_say_what_they_wrap
+    old: '        return self.inner.context_window()'
+    new: '        return None'
+  - name: a model in two roles is asked twice
+    file: src/mara/pipeline.py
+    caught_by: tests/test_context_window.py::test_a_review_asks_each_model_that_reads_the_bundle_once_and_warns_of_a_window_too_small
+    old: '        readers = dict.fromkeys(['
+    new: '        readers = list(['
+  - name: a review that sends nothing asks its models
+    file: src/mara/pipeline.py
+    caught_by: tests/test_context_window.py::test_a_review_that_sends_nothing_asks_no_model
+    old: '        if not egress.blocked and not over_limit:  # only a review that will send its bundle asks'
+    new: '        if True:  # only a review that will send its bundle asks'
+  - name: the most the model takes is read for the window it is loaded with
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_the_context_window_is_lm_studios_loaded_context_length_at_the_servers_root
+    old: 'WINDOW_ROUTES = (("models", "max_model_len"), ("/api/v0/models", "loaded_context_length"))'
+    new: 'WINDOW_ROUTES = (("models", "max_model_len"), ("/api/v0/models", "max_context_length"))'
+  - name: the budget wrapper hides that its provider asks
+    file: src/mara/providers/budget.py
+    caught_by: tests/test_live_providers.py::test_a_provider_that_is_not_openai_compatible_and_the_budget_wrapper_say_what_they_wrap
+    old: '        return self.inner.asks_context_window'
+    new: '        return False'

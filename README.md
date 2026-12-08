@@ -330,6 +330,11 @@ A live review takes many minutes, and writes `pipeline.log` and its reports only
 through its progress record (`GLOSSARY.md`), which `--progress-file` keeps rewriting while it runs:
 `jq -c '{status, current, log: .log[-3:]}' out/progress.json` prints whether it is running, the stage it is in and its newest log lines.
 
+Before it sends its bundle, a review asks each openai_compatible model that reads the bundle the context window it is
+loaded with (vLLM's /v1/models, LM Studio's /api/v0/models) and logs it beside what the largest batch's prompt needs,
+with a warning when it is smaller: a full batch of 400,000 characters needs about 147,000 tokens, more than a window of
+131,072. The review goes on either way.
+
 `config/mara.yaml` holds placeholders for the self-hosted endpoint, its DNS zone, its CA file and the approval numbers:
 this repository is public. Keep the organisation's real values in `config/local/` (ignored by git; INSTALL.md
 section 4) and run with `-c config/local/mara.yaml` in place of `config/mara.yaml` above.
