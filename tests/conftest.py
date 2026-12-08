@@ -9,6 +9,9 @@ from mara.workspace import Workspace  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+# A session fails when its tests changed the repository's working tree (tests/repo_state.py).
+pytest_plugins = ["tests.repo_state"]
+
 # The credential guard (GLOSSARY.md): the variables of the credential sources no test may see. GitHub's tokens; every key
 # variable MARA reads (each api_key_env of the configs below config/ but its local/, mara.credentials.VENDOR_KEY_ENV and
 # mara.model_eval's); the AWS chain's (botocore's providers and profile variables); and the Anthropic SDK's credential
