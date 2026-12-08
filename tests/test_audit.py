@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from mara import exchange
-from mara.audit import INCOMPLETE_COUNTERS, ROLES, Audit, ReplyRecord, by_family, log_tags, worth_retrying
+from mara.audit import INCOMPLETE_COUNTERS, ROLES, Audit, FailedCalls, ReplyRecord, by_family, failed_calls, log_tags, worth_retrying
 from mara.config import load_config
 from mara.pipeline import Pipeline
 from mara.providers.base import Provider
@@ -216,3 +216,31 @@ def test_the_per_family_counters_are_read_back_from_their_names():
     assert fams["glm"] == {"judge_refusals": 2}
     assert fams["gemini"]["judge_refusals"] == 1 and fams["gemini"]["context_canary_echoes"] == 1
     assert "canary_echoes" not in fams["gemini"]
+
+
+def test_a_role_whose_calls_failed_is_named_with_its_family_count_and_the_family_s_provider_codes():
+    """The VPN drop of 2026-12-08: GLM's skeptic calls failed, its provider counting provider_connection_failed (here
+    beside a Gemini reviewer call rate-limited past its retries). Each family is given its own providers' codes only, and
+    the roles come in the order of ROLES, the reviewer before the skeptic."""
+    bias_audit = {"skeptic_errors": 1, "skeptic_errors[glm]": 1, "skeptic_errors[gemini]": 0, "reviewer_errors[glm]": 0,
+                  "reviewer_errors": 1, "reviewer_errors[gemini]": 1}
+    manifest = [{"name": "glm-reviewer", "family": "glm", "error_codes": {"provider_connection_failed": 3}},
+                {"name": "gemini-reviewer", "family": "gemini", "error_codes": {"provider_rate_limited": 1}},
+                {"name": "claude-reviewer", "family": "anthropic", "error_codes": {}}]
+    assert failed_calls({"bias_audit": bias_audit, "provider_manifest": manifest}) == [
+        FailedCalls("reviewer", "gemini", 1, {"provider_rate_limited": 1}), FailedCalls("skeptic", "glm", 1, {"provider_connection_failed": 3})]
+
+
+@pytest.mark.parametrize("role", ["reviewer", "context", "skeptic", "redteam", "judge"])
+def test_every_role_s_failed_calls_are_found_and_none_at_zero(role):
+    assert failed_calls({"bias_audit": {f"{role}_errors[gemini]": 2}}) == [FailedCalls(role, "gemini", 2, {})]
+    assert failed_calls({"bias_audit": {f"{role}_errors": 0, f"{role}_errors[gemini]": 0}}) == []
+
+
+def test_a_reply_that_came_back_refused_truncated_echoed_or_invalid_is_no_failed_call():
+    """Refusals and truncations are what a calibration measures of a model (docs/adr/0001-reply-outcome-accounting.md):
+    they keep a review incomplete, but a call that got a reply is no failed call."""
+    bias_audit = {"reviewer_refusals[gemini]": 11, "judge_truncations[glm]": 2, "canary_echoes[anthropic]": 1,
+                  "skeptic_invalid_items[glm]": 3, "reviewer_errors[anthropic]": 0}
+    manifest = [{"family": "gemini", "error_codes": {"provider_rate_limited": 1}}]
+    assert failed_calls({"bias_audit": bias_audit, "provider_manifest": manifest}) == []

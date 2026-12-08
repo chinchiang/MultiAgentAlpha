@@ -141,7 +141,9 @@ python3 scripts/calibration_run.py --mode live --config config/mara.yaml --date 
 
 The runner refuses a config with mock providers, runs `mara check-config`, reviews every
 `calib/samples/*` target with the live config into `calib-out/`, then runs
-`scripts/calibrate.py --mode live`, which refuses if any run's `provider_mode` is not `live`. The
+`scripts/calibrate.py --mode live`, which refuses if any run's `provider_mode` is not `live`. A review holding a
+failed call (an endpoint dropping out part-way, for one) stops the runner, and `calibrate.py --mode live` refuses it, as
+`scripts/calibration_run.py`'s docstring says. The
 report `docs/calibration-<date>.md` carries front matter (`mode`, `families`, `samples`, `labels`,
 `provider_modes`, `model_eval`) that governance check G-9 reads: within 90 days, `mode: live`,
 families covering the config. Human decisions from `calib/decisions/` (G-11, trained adjudicators

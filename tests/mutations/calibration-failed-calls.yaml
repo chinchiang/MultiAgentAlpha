@@ -1,0 +1,88 @@
+focused: [tests/test_audit.py::test_a_role_whose_calls_failed_is_named_with_its_family_count_and_the_family_s_provider_codes, tests/test_audit.py::test_every_role_s_failed_calls_are_found_and_none_at_zero, tests/test_audit.py::test_a_reply_that_came_back_refused_truncated_echoed_or_invalid_is_no_failed_call, tests/test_calibration_run.py::test_a_sample_whose_review_holds_failed_calls_stops_the_run_before_the_next_sample, tests/test_calibration.py::test_live_calibration_refuses_runs_whose_review_holds_failed_calls_and_mock_does_not, tests/test_calibration_run.py::test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_does_not_stop_the_run, tests/test_calibration.py::test_live_calibration_takes_runs_whose_replies_were_refused_or_truncated_and_none_failed]
+mutations:
+  - name: the judge's failed calls are left out
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_s_failed_calls_are_found_and_none_at_zero
+    old: '            for role, c in ROLES.items() for fam in sorted(families)'
+    new: '            for role, c in ROLES.items() if role != "judge" for fam in sorted(families)'
+  - name: the reviewer's failed calls are left out
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_s_failed_calls_are_found_and_none_at_zero
+    old: '            for role, c in ROLES.items() for fam in sorted(families)'
+    new: '            for role, c in ROLES.items() if role != "reviewer" for fam in sorted(families)'
+  - name: the context agent's failed calls are left out
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_s_failed_calls_are_found_and_none_at_zero
+    old: '            for role, c in ROLES.items() for fam in sorted(families)'
+    new: '            for role, c in ROLES.items() if role != "context" for fam in sorted(families)'
+  - name: the skeptic's failed calls are left out
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_s_failed_calls_are_found_and_none_at_zero
+    old: '            for role, c in ROLES.items() for fam in sorted(families)'
+    new: '            for role, c in ROLES.items() if role != "skeptic" for fam in sorted(families)'
+  - name: the red team's failed calls are left out
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_s_failed_calls_are_found_and_none_at_zero
+    old: '            for role, c in ROLES.items() for fam in sorted(families)'
+    new: '            for role, c in ROLES.items() if role != "redteam" for fam in sorted(families)'
+  - name: a counter written as zero is a failed call
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_every_role_s_failed_calls_are_found_and_none_at_zero
+    old: 'if families[fam].get(c.errors, 0) > 0]'
+    new: 'if c.errors in families[fam]]'
+  - name: any incomplete counter of a role is a failed call
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_a_reply_that_came_back_refused_truncated_echoed_or_invalid_is_no_failed_call
+    old: |2-
+          return [FailedCalls(role, fam, families[fam][c.errors], dict(codes[fam]))
+                  for role, c in ROLES.items() for fam in sorted(families) if families[fam].get(c.errors, 0) > 0]
+    new: |2-
+          return [FailedCalls(role, fam, families[fam].get(c.errors, 0), dict(codes[fam]))
+                  for role, c in ROLES.items() for fam in sorted(families) if any(families[fam].get(n, 0) > 0 for n in c.incomplete_counters())]
+  - name: a family is given every family's provider codes
+    file: src/mara/audit.py
+    caught_by: tests/test_audit.py::test_a_role_whose_calls_failed_is_named_with_its_family_count_and_the_family_s_provider_codes
+    old: 'families[fam][c.errors], dict(codes[fam]))'
+    new: 'families[fam][c.errors], dict(sum(codes.values(), Counter())))'
+  - name: a failed call is described without its provider codes
+    file: src/mara/audit.py
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_runs_whose_review_holds_failed_calls_and_mock_does_not
+    old: '        codes = ", ".join(f"{c} ×{n}" for c, n in sorted(self.codes.items())) or "none"'
+    new: '        codes = "none"'
+  - name: the run goes on past a sample holding failed calls
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_sample_whose_review_holds_failed_calls_stops_the_run_before_the_next_sample
+    old: '        if failed:'
+    new: '        if False:'
+  - name: a live calibration takes reviews holding failed calls
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_runs_whose_review_holds_failed_calls_and_mock_does_not
+    error: Failed
+    old: '        if failed:'
+    new: '        if False:'
+  - name: the refusal does not name the sample
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_runs_whose_review_holds_failed_calls_and_mock_does_not
+    old: '        failed = [f"{s}: {f}" for s, rep, _ in runs'
+    new: '        failed = [f"{f}" for s, rep, _ in runs'
+  - name: the live refusals apply to a mock run too
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_runs_whose_review_holds_failed_calls_and_mock_does_not
+    error: SystemExit
+    old: |2-
+          if args.mode == "live":
+              for _, rep, _ in runs:
+    new: |2-
+          if True:
+              for _, rep, _ in runs:
+  - name: the run stops on any counter of a review above zero
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_does_not_stop_the_run
+    old: '        failed = failed_calls(json.loads((out / "report.json").read_text(encoding="utf-8")))'
+    new: '        failed = [k for k, v in json.loads((out / "report.json").read_text(encoding="utf-8"))["bias_audit"].items() if v]'
+  - name: a live calibration refuses a review with any counter above zero
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_live_calibration_takes_runs_whose_replies_were_refused_or_truncated_and_none_failed
+    error: SystemExit
+    old: 'for f in failed_calls(rep)]'
+    new: 'for f in [k for k, v in (rep.get("bias_audit") or {}).items() if v]]'

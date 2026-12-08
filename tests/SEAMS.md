@@ -572,6 +572,13 @@ argv, `check-config` or `review`: the module calls the run of subprocess through
 leaves the `subprocess` of every other module alone. A rename of the import (`from subprocess import run`) leaves the
 real one in place.
 
+Its tests of a sample's report.json (`_reviews_write`) have a `run` of their own that records each command it is given,
+telling calibrate.py by the name of its second argument, and, for `review`, writes a report.json with a `bias_audit` and
+a `provider_manifest` into the directory after `--out`, naming the sample by the target after `review`: it relies on
+that argv. It also patches `mara.tools.runner.run_all`, which `calibration_run.main` imports inside itself, after the
+reviews, so a patch made before `main` runs reaches it; an import of `run_all` at the top of the script would leave the
+real one in place, and the test would start the locked tools.
+
 ## A file not shaped as SARIF
 
 `test_sarif_shape.py` reads each of `mara.tools.sarif`'s readers, `mara.tools.semgrep_rules.normalize_sarif` and

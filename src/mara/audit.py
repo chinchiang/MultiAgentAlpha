@@ -10,17 +10,20 @@ The audit holds every name a report's `bias_audit` carries, no other: those of R
 (COUNTER_NAMES). A name has one shape, a plain number, a number per model family (`name[family]`), per pair of
 families (`name[a~b]`) or per reason (`name[why]`); `Audit` writes each through the entry of its shape and refuses a
 name it does not hold, on a write and on a read, and the module reads a report's `bias_audit` back by name (`read`,
-`by_family`, `by_pair`, `by_reason`, `alpha`). A report written before a counter existed reads 0 for it. The names a
-report holds do not change (docs/adr/0008-reply-accounting.md).
+`by_family`, `by_pair`, `by_reason`, `alpha`), and `failed_calls` gives a report's failed calls by role and family
+(GLOSSARY.md, **Failed call**; docs/adr/0001-reply-outcome-accounting.md). A report written before a counter existed
+reads 0 for it. The names a report holds do not change (docs/adr/0008-reply-accounting.md).
+
+Pure: it reads and writes no file and no environment; an `Audit` changes only itself.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Literal, TypeGuard
+from typing import Any, Literal, NamedTuple, TypeGuard
 
 from .exchange import EMPTY, ERROR, KINDS, REFUSAL, TRUNCATION, UNPARSEABLE, Kind, Outcome, is_provider_error
 
@@ -332,6 +335,32 @@ def by_family(bias_audit: Mapping[str, Any]) -> dict[str, dict[str, float]]:
                 and name not in REASON_COUNTS and name not in PAIR_COUNTS):
             out[rest[:-1]][name] = v
     return dict(out)
+
+
+class FailedCalls(NamedTuple):
+    """One role's failed calls of one family (GLOSSARY.md, **Failed call**), and the provider codes the family's
+    providers counted over the whole review, not per role."""
+
+    role: Role
+    family: str
+    calls: float
+    codes: dict[str, int]
+
+    def __str__(self) -> str:
+        codes = ", ".join(f"{c} ×{n}" for c, n in sorted(self.codes.items())) or "none"
+        return f"{self.role} × {self.family}: {self.calls:g} failed call(s); provider codes of {self.family}: {codes}"
+
+
+def failed_calls(report: Mapping[str, Any]) -> list[FailedCalls]:
+    """Each role and family whose `<role>_errors[<family>]` in a report's `bias_audit` is above 0, in the order of ROLES
+    and then of the families' names, with the codes of the report's `provider_manifest` entries of that family summed. A
+    report without a bias_audit has none; one without a provider_manifest gives no codes."""
+    codes: dict[str, Counter[str]] = defaultdict(Counter)
+    for p in report.get("provider_manifest") or []:
+        codes[p.get("family", "")].update(p.get("error_codes") or {})
+    families = by_family(report.get("bias_audit") or {})
+    return [FailedCalls(role, fam, families[fam][c.errors], dict(codes[fam]))
+            for role, c in ROLES.items() for fam in sorted(families) if families[fam].get(c.errors, 0) > 0]
 
 
 def _bracketed(bias_audit: Mapping[str, Any], name: str) -> dict[str, float]:

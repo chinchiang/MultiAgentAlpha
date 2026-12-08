@@ -78,3 +78,47 @@ def test_a_failed_review_of_a_sample_prints_every_line_it_said(tmp_path, monkeyp
     assert _calibrate(tmp_path, monkeypatch, "s1") == 1
     out, err = capsys.readouterr()
     assert "review of s1 failed (exit 1)" in err and _shown(err) == [*SAID, "boom"]
+
+
+def _reviews_write(monkeypatch, bias_audit: dict, codes: dict) -> list[str]:
+    """Stand-in children whose every review writes a report.json holding `bias_audit`, and GLM's provider counting
+    `codes`, into the directory after `--out`; the locked tools stand in too. Returns what was started, in order."""
+    import json
+
+    import mara.tools.runner
+
+    started: list[str] = []
+
+    def run(cmd, **kw):
+        # by whole arguments: a test's tmp_path holds its name, which may hold "review"
+        started.append("check-config" if "check-config" in cmd else "calibrate.py" if Path(str(cmd[1])).name == "calibrate.py"
+                       else f"review {Path(cmd[cmd.index('review') + 1]).name}" if "review" in cmd else str(cmd))
+        if "review" in cmd:
+            out = Path(cmd[cmd.index("--out") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "report.json").write_text(json.dumps({
+                "bias_audit": bias_audit, "provider_manifest": [{"name": "glm-reviewer", "family": "glm", "error_codes": codes}]}),
+                encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="9/9 policies pass\n", stderr="")
+    monkeypatch.setattr(calibration_run, "subprocess", SimpleNamespace(run=run, CompletedProcess=subprocess.CompletedProcess))
+    monkeypatch.setattr(mara.tools.runner, "run_all", lambda *a, **k: started.append("tools") or [])
+    return started
+
+
+def test_a_sample_whose_review_holds_failed_calls_stops_the_run_before_the_next_sample(tmp_path, monkeypatch, capsys):
+    """2026-12-08: the VPN to GLM's endpoint dropped during s1; GLM's skeptic calls failed. The run stops there, naming
+    what failed, and starts no further review, no tool and no calibrate.py, which writes the report."""
+    started = _reviews_write(monkeypatch, {"skeptic_errors": 1, "skeptic_errors[glm]": 1}, {"provider_connection_failed": 1})
+    assert _calibrate(tmp_path, monkeypatch, "s1", "s2") == 1
+    assert started == ["check-config", "review s1"]
+    err = capsys.readouterr().err
+    assert all(w in err for w in ("s1", "skeptic", "glm", "provider_connection_failed")), err
+
+
+def test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_does_not_stop_the_run(tmp_path, monkeypatch):
+    """What calibration measures of a model, a reply refused, cut short or echoing the canary, is no failed call: every
+    sample is reviewed, the tools run and calibrate.py is started."""
+    started = _reviews_write(monkeypatch, {"reviewer_refusals[glm]": 11, "judge_truncations[glm]": 2, "canary_echoes[glm]": 1,
+                                           "reviewer_errors[glm]": 0}, {})
+    assert _calibrate(tmp_path, monkeypatch, "s1", "s2") == 0
+    assert started == ["check-config", "review s1", "review s2", "tools", "tools", "calibrate.py"]

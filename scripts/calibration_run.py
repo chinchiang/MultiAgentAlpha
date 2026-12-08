@@ -7,9 +7,14 @@
       on every sample with the live config, then scripts/calibrate.py --mode live. Refused when the
       config contains a mock provider, so a mock run can never be labelled live.
 
+In either mode it stops, exit 1, at the first sample whose review holds a failed call (GLOSSARY.md, **Failed call**:
+any `<role>_errors`, mara.audit.failed_calls), naming each role, family and provider code, before the next sample's
+review: no tool runs, and no report, calib/history.json or calib/latest.json is written; the reviews already made stay
+under calib-out/. Run it again from the first sample.
+
 The report carries YAML front matter (mode, date, families, samples, labels, tool_labels,
 model_eval) that governance check G-9 reads; calibrate.py also refuses --mode live when any run's
-provider_mode is not live. After the reviews, the locked deterministic tools (semgrep, osv-scanner,
+provider_mode is not live, or when any review holds a failed call. After the reviews, the locked deterministic tools (semgrep, osv-scanner,
 gitleaks) scan every sample and their SARIF is stored under calib-out/<sample>/tools/ as a second
 reference label set for calibrate.py (assessment #10). After a live run, commit calib/history.json and calib/latest.json together with the report: policy P8 verifies calib/latest.json from the repository.
 """
@@ -18,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import json
 import os
 import subprocess
 import sys
@@ -25,6 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from mara.audit import failed_calls  # noqa: E402
 from mara.config import load_config  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
 
@@ -93,6 +100,16 @@ def main() -> int:
             print(said(r), file=sys.stderr)
             print(f"ERROR: review of {s.name} failed (exit {r.returncode}{', no report written' if r.returncode in (0, 2) else ''})",
                   file=sys.stderr)
+            return 1
+        # a failed call is no model's answer: its role's findings, context view, skeptic verdicts, red-team probes or
+        # votes are missing, and calibration would take the outage for the panel. Stop before the next sample's calls.
+        failed = failed_calls(json.loads((out / "report.json").read_text(encoding="utf-8")))
+        if failed:
+            print(f"ERROR: the review of {s.name} holds failed calls:", file=sys.stderr)
+            for f in failed:
+                print(f"  {f}", file=sys.stderr)
+            print("make every family's endpoint reachable, then run the calibration again from the first sample; "
+                  "no report, calib/history.json or calib/latest.json is written", file=sys.stderr)
             return 1
 
     # assessment #10: the calibration reference set must not rely on human labels alone. Run the
