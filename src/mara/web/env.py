@@ -27,9 +27,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import __version__
+from .. import __version__, credentials
 from ..config import ModelSpec
-from ..credentials import key_env
 from ..invocation import config_provider_mode
 from ..policy import check_config_file
 from ..tools import pins, trivy_db
@@ -150,14 +149,9 @@ def node() -> dict[str, Any]:
 
 
 def credential(m: ModelSpec) -> dict[str, Any]:
-    """Which credential a model needs and whether it is present: the variable's name, never its value."""
-    if m.provider == "mock":
-        return {"kind": "none", "env": None, "present": True}
-    if m.provider == "bedrock":
-        return {"kind": "aws_chain", "env": "AWS_PROFILE",
-                "present": bool(os.environ.get("AWS_PROFILE") or os.environ.get("AWS_ACCESS_KEY_ID"))}
-    name = key_env(m.provider, m.api_key_env)
-    return {"kind": "env", "env": name, "present": bool(name and os.environ.get(name))}
+    """Which credential a model needs and whether this process's environment holds it (mara.credentials.credential):
+    the variable's name, never its value."""
+    return credentials.credential(m.provider, m.api_key_env, os.environ)
 
 
 def configs(root: Path) -> list[dict[str, Any]]:

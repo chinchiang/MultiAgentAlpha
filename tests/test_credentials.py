@@ -251,3 +251,26 @@ def test_cyberseceval_takes_the_key_from_the_variable_the_target_names(target, e
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-secret")
     assert me.target_key_env(target) == expected
+
+
+# ------------------------------------------------------------------ whether the key variable is set, from a mapping
+
+@pytest.mark.parametrize("provider, api_key_env, environ, expected", [
+    ("anthropic", None, {"ANTHROPIC_API_KEY": "v"}, {"kind": "env", "env": "ANTHROPIC_API_KEY", "present": True}),
+    ("gemini", "GEMINI_TEST_KEY", {"GEMINI_API_KEY": "v"}, {"kind": "env", "env": "GEMINI_TEST_KEY", "present": False}),
+    ("openai_compatible", "GLM_LOCAL_KEY", {"GLM_LOCAL_KEY": ""}, {"kind": "env", "env": "GLM_LOCAL_KEY", "present": False}),
+    ("openai_compatible", None, {"ANTHROPIC_API_KEY": "v"}, {"kind": "env", "env": None, "present": False}),
+    ("mock", None, {}, {"kind": "none", "env": None, "present": True}),
+    ("bedrock", None, {"AWS_PROFILE": "p"}, {"kind": "aws_chain", "env": "AWS_PROFILE", "present": True}),
+    ("bedrock", None, {"AWS_ACCESS_KEY_ID": "k"}, {"kind": "aws_chain", "env": "AWS_PROFILE", "present": True}),
+    ("bedrock", None, {}, {"kind": "aws_chain", "env": "AWS_PROFILE", "present": False}),
+])
+def test_whether_a_models_credential_is_present_reads_only_the_mapping_it_is_given(provider, api_key_env, environ, expected,
+                                                                                  monkeypatch):
+    """mara.credentials.credential reads the mapping it is given, not os.environ: a variable set in the process and
+    absent from the mapping is not present, and an empty one holds no key."""
+    from mara.credentials import credential
+
+    for name in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GEMINI_TEST_KEY", "GLM_LOCAL_KEY", "AWS_PROFILE", "AWS_ACCESS_KEY_ID"):
+        monkeypatch.setenv(name, "in-the-process")
+    assert credential(provider, api_key_env, environ) == expected

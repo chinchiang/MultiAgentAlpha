@@ -335,8 +335,8 @@ _中文_: 證據紀錄
 _Avoid_: evidence (see Tool evidence, evidence tier), report (a review's report), attestation
 
 **Key variable**:
-The environment variable a model's API key is read from, named by `mara.credentials.key_env`: the model's `api_key_env`, else its provider's own default (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`), else none. An openai_compatible model with no `api_key_env` has none, never another vendor's. It names the variable and never reads it; the workbench shows the name and whether it is set, never the value.
-_Avoid_: credential (the workbench's word for the key variable or the AWS chain), secret, token
+The environment variable a model's API key is read from, named by `mara.credentials.key_env`: the model's `api_key_env`, else its provider's own default (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`), else none. An openai_compatible model with no `api_key_env` has none, never another vendor's. It names the variable and never reads it; `mara.credentials.credential` says whether an environment holds it (for bedrock, either variable of the AWS chain), and the workbench and `mara check-config` show the name and whether it is set, never the value.
+_Avoid_: credential (the workbench's and `mara check-config`'s word for the key variable or the AWS chain), secret, token
 
 **Rollout phase**:
 The stage of MARA's introduction the config names (`rollout.phase`): not_started, shadow, advisory or blocking, with the day it started. In the shadow phase a review runs on every pull request and its results go to the security team alone; in the advisory phase blocking findings are marked, not enforced. What each phase does to a blocked gate is the Gate's. Governance check G-10 reads it.
