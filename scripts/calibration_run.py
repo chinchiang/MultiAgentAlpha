@@ -120,7 +120,7 @@ def main() -> int:
     from mara.tools.runner import run_all
 
     for s in samples:
-        for t in run_all(s, a.out_dir / s.name / "tools", enabled=["semgrep", "osv-scanner", "gitleaks"]):
+        for t in run_all(s, a.out_dir / s.name / "tools", enabled=["semgrep", "osv-scanner", "gitleaks"], workspace=ws):
             print(f"  {s.name} · {t.tool}: {'ok' if t.ran else t.note}")
     report = a.report or ROOT / "docs" / f"calibration-{a.date}.md"
     cmd = [sys.executable, str(ROOT / "scripts" / "calibrate.py"), "--mode", a.mode, "--out-dir", str(a.out_dir), "--samples-dir", str(a.samples_dir),

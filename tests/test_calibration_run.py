@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import subprocess
 import sys
 from pathlib import Path
@@ -101,7 +102,15 @@ def _reviews_write(monkeypatch, bias_audit: dict, codes: dict) -> list[str]:
                 encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, stdout="9/9 policies pass\n", stderr="")
     monkeypatch.setattr(calibration_run, "subprocess", SimpleNamespace(run=run, CompletedProcess=subprocess.CompletedProcess))
-    monkeypatch.setattr(mara.tools.runner, "run_all", lambda *a, **k: started.append("tools") or [])
+    signature = inspect.signature(mara.tools.runner.run_all)
+
+    def run_all(*a, **k):
+        # a call that does not fit run_all's signature (a required argument left out, an unknown keyword, a positional too many)
+        # fails here
+        signature.bind(*a, **k)
+        started.append("tools")
+        return []
+    monkeypatch.setattr(mara.tools.runner, "run_all", run_all)
     return started
 
 
@@ -122,3 +131,15 @@ def test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_
                                            "reviewer_errors[glm]": 0}, {})
     assert _calibrate(tmp_path, monkeypatch, "s1", "s2") == 0
     assert started == ["check-config", "review s1", "review s2", "tools", "tools", "calibrate.py"]
+
+
+def test_the_run_all_stand_in_refuses_a_call_that_does_not_fit_run_all_s_signature(monkeypatch):
+    """The stand-in binds each call to run_all's own signature: a call without `workspace`, a required keyword, fails."""
+    import pytest
+
+    import mara.tools.runner
+
+    _reviews_write(monkeypatch, {}, {})
+    with pytest.raises(TypeError, match="workspace"):
+        mara.tools.runner.run_all(Path("s1"), Path("out"), enabled=["semgrep"])
+    mara.tools.runner.run_all(Path("s1"), Path("out"), enabled=["semgrep"], workspace=object())
