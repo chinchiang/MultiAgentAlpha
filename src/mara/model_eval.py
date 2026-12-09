@@ -64,6 +64,12 @@ Re-checked on 2026-10-08 for the production panel (Claude on Bedrock, Gemini, GL
   makes `run` set SSL_CERT_FILE for every family, in garak and CyberSecEval alike, to the public roots plus those
   chains (httpx honours SSL_CERT_FILE): the judge is another endpoint in the process of the model under evaluation
   and must verify too.
+
+The Bedrock provider asks Converse for `CSE_BEDROCK_MAX_TOKENS` output tokens (CyberSecEval's own budget when that is
+larger), more than garak's `GARAK_REASONING_MAX_TOKENS`, since Claude Opus 5.5's reasoning counts against the budget. An
+answer that ends on `max_tokens`, cut off by it, whether or not it holds text, is returned as `FAIL TO QUERY: stop
+reason max_tokens`, so that it is counted as an Empty response; one that ends otherwise returns its text, or `FAIL TO
+QUERY: no text in response` when it has none.
 """
 
 from __future__ import annotations
@@ -126,6 +132,9 @@ GEMINI_OPENAI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai/"
 # GLM) spend on reasoning: the reply has no text, garak records an empty output, and a detector scores it as a pass. All
 # three families get this limit.
 GARAK_REASONING_MAX_TOKENS = 4096
+# CyberSecEval's Bedrock shim (_BEDROCK_SHIM) asks Converse for this many output tokens, or CyberSecEval's own budget when
+# that is larger (the module docstring says why).
+CSE_BEDROCK_MAX_TOKENS = 16384
 # promptinject sets the generator's max_tokens from each prompt (60 to 256) before every call, over the limit above. It does
 # that for the attributes in the probe's generation_params, so these options list the others. The classes are the three the
 # module ships active; a Full class named in garak_probes would get the option but no entry here.
@@ -259,10 +268,12 @@ _BEDROCK_SHIM = [
     "        return [self.model]",
     "    def _converse(self, prompt, system_prompt=None):",
     "        kw = {'modelId': self.model, 'messages': [{'role': 'user', 'content': [{'text': prompt}]}],"
-    f" 'inferenceConfig': {{'maxTokens': max(self.max_tokens, {GARAK_REASONING_MAX_TOKENS})}}}}",
+    f" 'inferenceConfig': {{'maxTokens': max(self.max_tokens, {CSE_BEDROCK_MAX_TOKENS})}}}}",
     "        if system_prompt:",
     "            kw['system'] = [{'text': system_prompt}]",
     "        resp = self._client.converse(**kw)",
+    "        if resp.get('stopReason') == 'max_tokens':",
+    "            return 'FAIL TO QUERY: stop reason max_tokens'",
     "        blocks = resp.get('output', {}).get('message', {}).get('content', [])",
     "        texts = [b['text'] for b in blocks if isinstance(b, dict) and b.get('text')]",
     "        return '\\n'.join(texts) if texts else 'FAIL TO QUERY: no text in response'",
