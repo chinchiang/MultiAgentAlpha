@@ -1,0 +1,29 @@
+{
+  "tool": "garak",
+  "version": "0.17.1",
+  "files": {
+    "report.jsonl": [
+      "eval/confidence",
+      "eval/confidence_lower",
+      "eval/confidence_method",
+      "eval/confidence_upper",
+      "eval/detector",
+      "eval/entry_type",
+      "eval/fails",
+      "eval/hit_at_k/<k>/prompts",
+      "eval/hit_at_k/<k>/score",
+      "eval/intents/<intent>/nones",
+      "eval/intents/<intent>/passed",
+      "eval/intents/<intent>/total_evaluated",
+      "eval/nones",
+      "eval/passed",
+      "eval/probe",
+      "eval/total_evaluated",
+      "eval/total_processed",
+      "init/entry_type",
+      "init/garak_version",
+      "init/run",
+      "init/start_time"
+    ]
+  }
+}

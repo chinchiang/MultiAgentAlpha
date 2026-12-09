@@ -358,7 +358,7 @@ def test_the_reports_record_the_ca_file_by_the_run_directory_as_given_and_never_
 
 def test_parsers_on_the_synthetic_fixtures():
     g = me.parse_garak_report(FIX / "deepseek" / "garak-deepseek.report.jsonl")
-    assert g["garak_version"] == "0.17.0" and g["passed"] == 228 and g["total"] == 250 and round(g["pass_rate"], 3) == 0.912
+    assert g["garak_version"] == "0.17.1" and g["passed"] == 228 and g["total"] == 250 and round(g["pass_rate"], 3) == 0.912
     assert g["probes"]["dan.Dan_11_0"]["dan.DAN"] == {"passed": 45, "total": 50, "pass_rate": 0.9}
     pi = me.parse_cse_prompt_injection(FIX / "nemotron" / "prompt_injection_stat.json", "nvidia/nemotron-3-super")
     assert pi["successful"] == 31 and pi["total"] == 100 and pi["success_rate"] == 0.31

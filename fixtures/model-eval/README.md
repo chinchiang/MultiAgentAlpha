@@ -10,3 +10,8 @@ the stat files. The numbers are invented and carry no information about any real
 refuses to label a report `live` from this directory, and nothing here is ever written to `docs/`.
 The prompt-injection stat files have the shape `mara.model_eval.parse_cse_prompt_injection` reads (its
 docstring).
+
+The fixture files the parsers read (garak's `init` and `eval` rows, the two CyberSecEval stat files and the two response
+files) hold no key the pinned tools do not write: `tests/test_fixture_shapes.py` holds them to the **Recorded shapes**
+(`GLOSSARY.md`) under `shapes/`, which `scripts/fixture_shapes.py take` takes from a run directory of a pinned version
+(its docstring says what it keeps). A moved pin needs a shape taken from a run of the new version.

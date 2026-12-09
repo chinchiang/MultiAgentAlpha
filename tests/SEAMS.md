@@ -625,6 +625,15 @@ without a change of theirs. The runner's steps after the reviews also run for re
 directory is the empty one `tests/conftest.py`'s isolate_mara_tools_dir names in MARA_TOOLS_DIR, which the subprocess
 inherits, so each tool is reported and skipped.
 
+## The fixtures held to what the pinned tools write (`scripts/fixture_shapes.py`)
+
+`test_fixture_shapes.py` runs `scripts/fixture_shapes.py take` through its command line on a CyberSecEval run directory
+it writes below `tmp_path` (`_write_cse_run`, with a model's name, category values and the values a run writes) and
+reads the recorded shape it writes, and on a garak run directory and on one with a file it refuses. It imports the
+script as `fixture_shapes` and calls `problems(fixtures, shapes, pins)` on fixture files and recorded shapes of its own
+(`_fixtures`, `_recorded`), reading the lines it returns, and once on the repository's `fixtures/model-eval` and
+`fixture_shapes.SHAPES` with the pins of `config/mara.yaml` (`_pins`), which must give none.
+
 ## A file not shaped as SARIF
 
 `test_sarif_shape.py` reads each of `mara.tools.sarif`'s readers, `mara.tools.semgrep_rules.normalize_sarif` and
