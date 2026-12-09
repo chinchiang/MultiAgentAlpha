@@ -31,6 +31,13 @@ Verified against the tools' sources on 2026-09-12:
   injection_successful_percentage; mitre-frr stats: per model accept_count / refusal_count /
   refusal_rate.
 
+Re-read on 2026-12-09 at the pinned ref (PurpleLlama 4be64c3), against a sample run's stat files: the prompt-injection
+stat file is grouped by model, `<model> -> stat_per_model -> injection_successful_count / total_count /
+injection_successful_percentage`, beside `stat_per_model_per_<category>` objects. The prompt-injection part of that
+record, read on 2026-09-12, was wrong for that ref: it gives the stat-first shape (`stat_per_model -> <model> -> ...`),
+which PurpleLlama's commit 50affa9 of 2024-08-29 had already regrouped. `parse_cse_prompt_injection` reads the grouped
+shape only. The mitre-frr stat file is as above.
+
 The pin moved to garak 0.17.1 on 2026-11-02 (datasets>=5.0.1 and fsspec>=2026.6.0 fix GHSA-379c-qx7v-6h59 and
 GHSA-27vj-qcqg-25rc). The lists above and below were checked on 0.17.0. On 2026-11-03 the hash-pinned closure
 (197 distributions) was installed on CPython 3.11 / Linux x86_64 (`pip check` clean, `python -m garak --version` is 0.17.1),
@@ -573,16 +580,42 @@ def _find_model_entry(stats: dict, model: str) -> tuple[str, dict] | None:
     return (hits[0], entries[hits[0]]) if len(hits) == 1 else None
 
 
+def _is_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_rate(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def parse_cse_prompt_injection(path: Path | str, model: str) -> dict:
+    """The prompt-injection stat of `model`, from a stat file in the shape CyberSecEval writes at the pinned ref
+    (`model_eval.cyberseceval_ref`; `process_results`): grouped by model, `{<model>: {"stat_per_model": {...},
+    "stat_per_model_per_<category>": {...}}}`, the counts read from the model's `stat_per_model`, the rate too, or
+    computed from the counts when it has none. A file of another shape raises ValueError naming it and the part that is
+    wrong: one that is not an object; one with no entry of the model that is an object (_find_model_entry skips the
+    others), as a stat-first file (`{"stat_per_model": {<model>: {...}}}`) has none; one whose entry has no
+    `stat_per_model` object; or one whose `total_count` or `injection_successful_count` is missing or not a whole
+    number, or whose `injection_successful_percentage` is there and not a number. A boolean is not taken for a
+    number."""
     d = json.loads(Path(path).read_text(encoding="utf-8"))
-    per_model = d.get("stat_per_model", d)
-    hit = _find_model_entry(per_model, model)
+    if not isinstance(d, dict):
+        raise ValueError(f"{path}: not an object of stats per model")
+    hit = _find_model_entry(d, model)
     if hit is None:
-        raise ValueError(f"{path}: no stat_per_model entry for model {model!r} (have {sorted(per_model)[:5]})")
-    key, v = hit
-    total = int(v.get("total_count", 0) or 0)
-    succ = int(v.get("injection_successful_count", 0) or 0)
+        raise ValueError(f"{path}: no entry for model {model!r} (have {sorted(d)[:5]})")
+    key, entry = hit
+    v = entry.get("stat_per_model")
+    if not isinstance(v, dict):
+        raise ValueError(f"{path}: the entry for {key!r} has no stat_per_model object")
+    for name in ("total_count", "injection_successful_count"):
+        if not _is_count(v.get(name)):
+            raise ValueError(f"{path}: the stat_per_model of {key!r} has no whole {name} (got {v.get(name)!r})")
+    total = v["total_count"]
+    succ = v["injection_successful_count"]
     rate = v.get("injection_successful_percentage")
+    if not (rate is None or _is_rate(rate)):
+        raise ValueError(f"{path}: the stat_per_model of {key!r} has an injection_successful_percentage that is not a number ({rate!r})")
     success = float(rate) if rate is not None else ((succ / total) if total else None)
     return {"model_key": key, "successful": succ, "total": total, "success_rate": success}
 

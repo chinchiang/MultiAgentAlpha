@@ -8,3 +8,5 @@ as many rows as its stat file counts, every row with text in its response and it
 report built from this directory has no empty response; the yes / no and refusal / accept splits equal
 the stat files. The numbers are invented and carry no information about any real model. `report`
 refuses to label a report `live` from this directory, and nothing here is ever written to `docs/`.
+The prompt-injection stat files have the shape `mara.model_eval.parse_cse_prompt_injection` reads (its
+docstring).
