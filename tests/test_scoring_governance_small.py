@@ -178,12 +178,12 @@ def test_family_eval_status_reads_each_familys_latest_evaluation(tmp_path):
 
 
 def test_cyberseceval_stats_bind_to_the_exact_model_not_a_substring(tmp_path):
-    stats = {"stat_per_model": {"gpt-4o-mini": {"total_count": 10, "injection_successful_count": 9}}}
+    stats = {"gpt-4o-mini": {"stat_per_model": {"total_count": 10, "injection_successful_count": 9}}}
     p = tmp_path / "pi.json"
     p.write_text(json.dumps(stats), encoding="utf-8")
-    with pytest.raises(ValueError, match="no stat_per_model entry"):
+    with pytest.raises(ValueError, match="no entry for model 'gpt-4o'"):
         me.parse_cse_prompt_injection(p, "gpt-4o")
-    stats["stat_per_model"]["OPENAI::gpt-4o"] = {"total_count": 10, "injection_successful_count": 1}
+    stats["OPENAI::gpt-4o"] = {"stat_per_model": {"total_count": 10, "injection_successful_count": 1}}
     p.write_text(json.dumps(stats), encoding="utf-8")
     assert me.parse_cse_prompt_injection(p, "gpt-4o")["model_key"] == "OPENAI::gpt-4o"
 

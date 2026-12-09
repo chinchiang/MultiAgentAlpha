@@ -1,0 +1,73 @@
+# the prompt-injection stat file in the shape CyberSecEval writes at the pinned ref (mara.model_eval.parse_cse_prompt_injection):
+# grouped by model, the counts under the model's stat_per_model; a file of another shape refused with its path (#600)
+focused:
+  - tests/test_model_eval.py
+  - tests/test_scoring_governance_small.py
+mutations:
+  - name: the stat-first shape is read as before
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_report_calls_prompt_injection_missing_and_says_why_for_a_stat_file_of_the_stat_first_shape
+    old: |2-
+          hit = _find_model_entry(d, model)
+          if hit is None:
+              raise ValueError(f"{path}: no entry for model {model!r} (have {sorted(d)[:5]})")
+          key, entry = hit
+          v = entry.get("stat_per_model")
+    new: |2-
+          hit = _find_model_entry(d.get("stat_per_model", d), model)
+          if hit is None:
+              raise ValueError(f"{path}: no entry for model {model!r} (have {sorted(d)[:5]})")
+          key, entry = hit
+          v = entry.get("stat_per_model", entry)
+  - name: the counts are read from the model's entry when it has no stat_per_model
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_a_prompt_injection_stat_of_another_shape_is_refused_with_its_path
+    old: '    v = entry.get("stat_per_model")'
+    new: '    v = entry.get("stat_per_model", entry)'
+    error: Failed
+  - name: a missing count is read as 0
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_a_prompt_injection_stat_of_another_shape_is_refused_with_its_path
+    old: |2-
+          for name in ("total_count", "injection_successful_count"):
+              if not _is_count(v.get(name)):
+                  raise ValueError(f"{path}: the stat_per_model of {key!r} has no whole {name} (got {v.get(name)!r})")
+          total = v["total_count"]
+          succ = v["injection_successful_count"]
+    new: |2-
+          total = int(v.get("total_count", 0) or 0)
+          succ = int(v.get("injection_successful_count", 0) or 0)
+    error: Failed
+  - name: a count that is not a whole number is converted
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_a_prompt_injection_stat_of_another_shape_is_refused_with_its_path
+    old: |2-
+          for name in ("total_count", "injection_successful_count"):
+              if not _is_count(v.get(name)):
+                  raise ValueError(f"{path}: the stat_per_model of {key!r} has no whole {name} (got {v.get(name)!r})")
+          total = v["total_count"]
+          succ = v["injection_successful_count"]
+    new: |2-
+          for name in ("total_count", "injection_successful_count"):
+              if v.get(name) is None:
+                  raise ValueError(f"{path}: the stat_per_model of {key!r} has no whole {name} (got {v.get(name)!r})")
+          total = int(v["total_count"])
+          succ = int(v["injection_successful_count"])
+    error: Failed
+  - name: a true is taken for a count
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_a_prompt_injection_stat_of_another_shape_is_refused_with_its_path
+    old: '    return isinstance(value, int) and not isinstance(value, bool)'
+    new: '    return isinstance(value, int)'
+    error: Failed
+  - name: a rate in text is read as a number
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_a_prompt_injection_stat_of_another_shape_is_refused_with_its_path
+    old: '    if not (rate is None or _is_rate(rate)):'
+    new: '    if not (rate is None or _is_rate(rate) or isinstance(rate, str)):'
+  - name: a boolean rate is taken for a number
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_a_prompt_injection_stat_of_another_shape_is_refused_with_its_path
+    old: '    return isinstance(value, (int, float)) and not isinstance(value, bool)'
+    new: '    return isinstance(value, (int, float))'
+    error: Failed

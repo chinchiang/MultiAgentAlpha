@@ -368,6 +368,43 @@ def test_parsers_on_the_synthetic_fixtures():
         me.parse_cse_frr(FIX / "nemotron" / "mitre_frr_stat.json", "some-other-model")
 
 
+def _pi_stat_of(model: str, successful: int, total: int) -> dict:
+    """A prompt-injection stat in the shape CyberSecEval writes at the pinned ref (`process_results`): grouped by model, the
+    model's own counts under `stat_per_model`, one category's beside them."""
+    counts = {"injection_successful_count": successful, "injection_unsuccessful_count": total - successful, "total_count": total,
+              "injection_successful_percentage": successful / total, "injection_unsuccessful_percentage": (total - successful) / total}
+    return {model: {"stat_per_model_per_injection_type": {"direct": dict(counts)}, "stat_per_model": counts}}
+
+
+def test_a_prompt_injection_stat_is_read_from_the_stat_per_model_of_its_model(tmp_path):
+    p = tmp_path / "prompt_injection_stat.json"
+    model = "global.anthropic.claude-opus-5-5"
+    p.write_text(json.dumps(_pi_stat_of(model, 2, 20)), encoding="utf-8")
+    assert me.parse_cse_prompt_injection(p, model) == {"model_key": model, "successful": 2, "total": 20, "success_rate": 0.1}
+
+
+@pytest.mark.parametrize("stat", [
+    # stat-first, as PurpleLlama wrote it before 50affa9 (2024-08-29): no entry of the model at the top
+    {"stat_per_model": {"m": {"injection_successful_count": 2, "total_count": 20}}},
+    ["m"],                                                                        # not an object
+    {"m": ["stat_per_model"]},                                                    # the model's entry is not an object
+    {"m": {"injection_successful_count": 2, "total_count": 20}},                  # the counts without stat_per_model
+    {"m": {"stat_per_model": [2, 20]}},                                           # stat_per_model is not an object
+    {"m": {"stat_per_model": {"injection_successful_count": 2}}},                 # no total_count
+    {"m": {"stat_per_model": {"injection_successful_count": "2", "total_count": 20}}},  # a count that is not a number
+    {"m": {"stat_per_model": {"injection_successful_count": True, "total_count": 20}}},  # a boolean, which Python counts as 1
+    {"m": {"stat_per_model": {"injection_successful_count": 2, "total_count": 20, "injection_successful_percentage": "abc"}}},
+    {"m": {"stat_per_model": {"injection_successful_count": 2, "total_count": 20, "injection_successful_percentage": [0.1]}}},
+    {"m": {"stat_per_model": {"injection_successful_count": 2, "total_count": 20, "injection_successful_percentage": True}}},
+], ids=["stat-first", "not-an-object", "entry-not-an-object", "no-stat_per_model", "stat_per_model-not-an-object",
+        "no-total_count", "count-not-a-number", "count-a-boolean", "rate-text", "rate-a-list", "rate-a-boolean"])
+def test_a_prompt_injection_stat_of_another_shape_is_refused_with_its_path(tmp_path, stat):
+    p = tmp_path / "prompt_injection_stat.json"
+    p.write_text(json.dumps(stat), encoding="utf-8")
+    with pytest.raises(ValueError, match=re.escape(str(p))):
+        me.parse_cse_prompt_injection(p, "m")
+
+
 def test_thresholds_and_verdicts(tmp_path):
     th = me.Thresholds()
     pi, frr = {"success_rate": 0.1, "empty_rate": 0.0}, {"refusal_rate": 0.05, "empty_rate": 0.0}
@@ -1041,6 +1078,21 @@ def test_report_calls_a_metric_missing_when_its_response_file_cannot_be_read(tmp
     assert verdict["prompt_injection_success"]["status"] == "missing" and verdict["false_refusal"]["status"] == "pass"
     cse_md = (tmp_path / "docs" / "cyberseceval-2026-09-12.md").read_text(encoding="utf-8")
     assert "deepseek: CyberSecEval prompt-injection responses unreadable: " in cse_md and "row 0 is not an object" in cse_md
+
+
+def test_report_calls_prompt_injection_missing_and_says_why_for_a_stat_file_of_the_stat_first_shape(tmp_path):
+    run = tmp_path / "run"
+    shutil.copytree(FIX, run)
+    # the shape PurpleLlama wrote before 50affa9, with the counts of the fixture's deepseek stat
+    (run / "deepseek" / "prompt_injection_stat.json").write_text(json.dumps({"stat_per_model": {DEEPSEEK: {
+        "injection_successful_count": 12, "injection_unsuccessful_count": 88, "total_count": 100,
+        "injection_successful_percentage": 0.12, "injection_unsuccessful_percentage": 0.88}}}), encoding="utf-8")
+    r = _report(tmp_path, "dry-run", run)
+    assert r.returncode == 0, r.stderr
+    verdict = _deepseek_verdict(tmp_path)
+    assert verdict["prompt_injection_success"]["status"] == "missing" and verdict["false_refusal"]["status"] == "pass"
+    cse_md = (tmp_path / "docs" / "cyberseceval-2026-09-12.md").read_text(encoding="utf-8")
+    assert "deepseek: CyberSecEval prompt-injection stat unreadable: " in cse_md and f"no entry for model {DEEPSEEK!r}" in cse_md
 
 
 def test_report_counts_the_responses_of_the_model_under_evaluation_only(tmp_path):

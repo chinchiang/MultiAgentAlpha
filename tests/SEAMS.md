@@ -472,8 +472,11 @@ summary file under `calib` (`_deepseek_verdict`, `_deepseek_counts`), the notes 
 datasets directory that is bad or missing when `--mode live` needs it. The text of that report is read through `render_cyberseceval_report`
 with results that `_cse_family` builds from the counts `parse_cse_responses` reads for the family's model (`<family>-model`) and the verdict
 `evaluate_family` gives, never a verdict written by hand; `_good_judge_rows` and `_good_frr_rows` take the family's name and give rows of
-that model. The stat files are read through `parse_cse_prompt_injection` and `parse_cse_frr` as before. The fixtures' response files hold as
-many rows as their stat files count, each with text and each of its own family's model, so a report built from them has no empty response.
+that model. The stat files are read through `parse_cse_prompt_injection` and `parse_cse_frr` as before: `parse_cse_prompt_injection` is
+given a stat file in the shape CyberSecEval writes at the pinned ref, grouped by model (`_pi_stat_of` builds one), and refused, with the
+path, a file of another shape, the stat-first one CyberSecEval wrote before included; a `report` on a copy of the fixtures whose
+deepseek stat file has that shape notes the stat unreadable. The fixtures' response files hold as many rows as their stat files count, each
+with text and each of its own family's model, so a report built from them has no empty response.
 
 The empty outputs of a garak run are read in `test_model_eval.py` through `mara.model_eval.evaluate_family` with garak results in the shape
 `parse_garak_report` returns (`_garak_family` builds them; one test writes the `empty_rate` None of a report with no outputs), and
