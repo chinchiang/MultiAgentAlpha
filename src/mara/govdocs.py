@@ -280,7 +280,7 @@ def drill_status(cfg: MaraConfig, root: Path | str, today: dt.date, drills_path:
         problem = "; ".join(f"{Path(x.config).name}: {x.problem}" for x in statuses if not x.ok)
         live = [d for d in drills if d.kind == "live" and d.replaced_family == fam]
         recent = [d for d in live
-                  if (today - d.date).days <= DRILL_MAX_AGE_DAYS and d.outcome == "pass" and 0 < d.duration_hours <= DRILL_MAX_HOURS]
+                  if 0 <= (today - d.date).days <= DRILL_MAX_AGE_DAYS and d.outcome == "pass" and 0 < d.duration_hours <= DRILL_MAX_HOURS]
         best = max(recent, key=lambda d: d.date) if recent else (max(live, key=lambda d: d.date) if live else None)
         if recent:
             dp = ""

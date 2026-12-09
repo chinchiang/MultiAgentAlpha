@@ -100,20 +100,30 @@ def extract_policies(root: Path, skipped: list[str] | None = None) -> tuple[list
     MAX_FILE_BYTES or unreadable are appended to `skipped` (relative path and why), never dropped silently."""
     policies: list[CspPolicy] = []
     truncated = False
+    root_resolved = root.resolve()
     for path in _iter_source_files(root):
         if truncated:
             break
+        rel = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            if skipped is not None:
+                skipped.append(f"{rel}: symlink, not read")
+            continue
         try:
+            resolved = path.resolve()
+            if root_resolved != resolved and root_resolved not in resolved.parents:
+                if skipped is not None:
+                    skipped.append(f"{rel}: escapes root, not read")
+                continue
             if path.stat().st_size > MAX_FILE_BYTES:
                 if skipped is not None:
-                    skipped.append(f"{path.relative_to(root).as_posix()}: over {MAX_FILE_BYTES // 1024} KiB, not read")
+                    skipped.append(f"{rel}: over {MAX_FILE_BYTES // 1024} KiB, not read")
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             if skipped is not None:
-                skipped.append(f"{path.relative_to(root).as_posix()}: unreadable")
+                skipped.append(f"{rel}: unreadable")
             continue
-        rel = path.relative_to(root).as_posix()
         hits: list[tuple[int, str]] = []
         for tag in _META_TAG_RE.finditer(text):
             if _HTTP_EQUIV_RE.search(tag.group(0)):

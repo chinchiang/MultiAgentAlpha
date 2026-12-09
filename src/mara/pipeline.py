@@ -250,14 +250,15 @@ class Pipeline:
                answer_key: list[dict] | None) -> tuple[ToolEvidence, SecretPreflight]:
         prog = self.progress
         prog.begin("tools")
-        if sarif_dir and sarif_dir.is_dir():
+        prerecorded = bool(sarif_dir and sarif_dir.is_dir())
+        if prerecorded and sarif_dir is not None:
             tool_runs = load_prerecorded(sarif_dir)
             self._say(f"L0: ingested {len(tool_runs)} pre-recorded SARIF file(s) from {sarif_dir}")
         else:
             tool_runs = self._run_tools(target, self.tool_dir / "tools")
             for r in tool_runs:
                 self._say(f"L0: {r.tool}: {'ran' if r.ran else 'skipped'} {r.note} ({len(r.results)} results)")
-        if provider_mode == "live" and sarif_dir:
+        if provider_mode == "live" and prerecorded:
             # Pre-recorded SARIF cannot authorize egress from the current working tree.
             preflight = self._run_tools(target, self.tool_dir / "live-secret-preflight", enabled=["gitleaks"])
             tool_runs = [r for r in tool_runs if r.tool != "gitleaks"] + preflight
@@ -302,7 +303,7 @@ class Pipeline:
         content = ReviewedContent.of_bundle(ctx)
         self._triage_tools(ctx, tools, content)  # before scoring: an alert ruled a false positive corroborates nothing
         scoring = jury.score(findings, ballots, tools.results, jury=self.jury, policy=self.outcome_policy,
-                             tool_path_prefix=ctx.repo_prefix)
+                             tool_path_prefix=ctx.repo_prefix, internet_exposed=self.cfg.gate.internet_exposed)
         self.audit.set(Count.POSITION_FLIPS, scoring.position_flips)
         self.audit.set(Count.FINDER_CORROBORATED_QUORUMS, sum(c.finder_corroborated for c in scoring.rows))
         selection = self.select_decisions(content)

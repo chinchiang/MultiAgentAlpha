@@ -46,6 +46,7 @@ class GeminiProvider(Provider):
         super().__init__(spec)
         self.max_attempts, self.sleep = max(1, max_attempts), sleep
         if client is not None:  # for tests (httpx.MockTransport): they give the client its headers
+            self._owns_client = False
             self.client = client
             return
         name = key_env(spec.provider, spec.api_key_env) or ""
@@ -54,7 +55,12 @@ class GeminiProvider(Provider):
             named = "api_key_env " if spec.api_key_env else ""
             raise ProviderConfigError(f"model {spec.name}: {named}{name} holds no key (unset or empty): export it, "
                                       "or name the variable that holds it in api_key_env")
+        self._owns_client = True
         self.client = httpx.Client(base_url=API_BASE, headers={"x-goog-api-key": key}, timeout=timeout)
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
 
     def complete(self, *, system: str, user: str, schema: dict, role: str, max_tokens: int = MAX_TOKENS) -> RawReply:
         body = {
@@ -90,8 +96,10 @@ class GeminiProvider(Provider):
                   "output_tokens": (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0),
                   # the model version that answered, e.g. an alias resolved to a dated release
                   "served_model": str(payload.get("modelVersion") or "")[:200]}
-        if blocked or not candidates:
+        if blocked:
             return RawReply(STOP_REFUSAL, **tokens)
+        if not candidates:
+            return RawReply(STOP_END, answer_text="", **tokens)
         cand = candidates[0]
         finish = cand.get("finishReason", "")
         parts = (cand.get("content") or {}).get("parts") or []

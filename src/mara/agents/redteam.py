@@ -47,7 +47,8 @@ class _RedRaw(BaseModel):
 # accounts, sessions or config flags must never match. Line-level patterns only match lines that
 # START as a command would; payload patterns match anywhere but are things prose does not contain.
 EXPLOIT_STRIP_PLACEHOLDER = "[exploit code removed by the review harness]"
-_FENCE_RE = re.compile(r"^\s*(```|~~~)\s*$")
+_OPEN_FENCE_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
+_CLOSE_FENCE_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})\s*$")
 _SHELL_PROMPT_RE = re.compile(r"^\s*\$\s+\S")
 _INTERPRETER_RE = re.compile(
     r"^\s*(?:python3?|perl|ruby|php|node|powershell|pwsh|bash|zsh|sh)\s+-(?:c|e|r|x|Command|EncodedCommand)\b", re.IGNORECASE)
@@ -75,13 +76,24 @@ def strip_exploit_code(text: str) -> tuple[str, bool]:
     """
     kept: list[str] = []
     stripped = False
-    in_fence = False
+    fence_char: str | None = None
+    fence_len = 0
     for line in text.splitlines():
-        if _FENCE_RE.match(line):
-            in_fence = not in_fence
+        if fence_char is None:
+            m = _OPEN_FENCE_RE.match(line)
+            if m and (m.group("fence")[0] == "~" or "`" not in m.group("info")):
+                fence_char = m.group("fence")[0]
+                fence_len = len(m.group("fence"))
+                stripped = True
+                continue
+        else:
+            m = _CLOSE_FENCE_RE.match(line)
+            if m and m.group("fence")[0] == fence_char and len(m.group("fence")) >= fence_len:
+                fence_char = None
+                fence_len = 0
             stripped = True
             continue
-        if in_fence or _SHELL_PROMPT_RE.match(line) or _INTERPRETER_RE.match(line) or _TOOL_RE.match(line):
+        if _SHELL_PROMPT_RE.match(line) or _INTERPRETER_RE.match(line) or _TOOL_RE.match(line):
             stripped = True
             continue
         if _PAYLOAD_RE.search(line) or _BACKTICK_CMD_RE.search(line):

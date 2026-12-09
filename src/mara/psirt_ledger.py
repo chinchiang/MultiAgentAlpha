@@ -334,6 +334,8 @@ def handshake_status(path: Path | str, max_age_days: int, now: dt.datetime | Non
     age = ((now or now_utc()) - sent).days
     if not rec.get("ok"):
         return False, f"last handshake {rec.get('sent_at')} FAILED (HTTP {rec.get('status_code')})"
+    if age < 0:
+        return False, f"last handshake {rec.get('sent_at')} is dated in the future"
     if age > max_age_days:
         return False, f"last successful handshake {rec.get('sent_at')} is {age} days old (limit {max_age_days})"
     return True, f"handshake {rec.get('sent_at')} HTTP {rec.get('status_code')} to {rec.get('webhook_url')} ({age} days ago)"

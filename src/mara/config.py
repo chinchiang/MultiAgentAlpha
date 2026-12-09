@@ -129,6 +129,10 @@ class GateConfig(BaseModel):
         "while calib/latest.json records a passing Alternative Annotator Test (live mode) within 90 days; when false "
         "every rejected or dropped finding no human has ruled on is queued for its rejection review instead",
     )
+    internet_exposed: bool = Field(
+        default=True,
+        description="SSVC exposure assumption for scoring; set false for internal or embedded targets",
+    )
     finder_corroboration: bool = Field(
         default=False,
         description="Finder corroboration (GLOSSARY.md, docs/adr/0005-jury-outcome.md): a finding at least two families "
@@ -307,6 +311,10 @@ class MaraConfig(BaseModel):
     roles: RolesConfig
     dimensions: list[str] = Field(default_factory=lambda: list(DIMENSIONS), min_length=1,
                                   description="Reviewed dimensions; an empty list would mean zero reviewer calls")
+    context_dimensions: list[str] = Field(
+        default_factory=lambda: ["architecture", "authn_authz"],
+        description="Dimensions that receive the L1 context view when present",
+    )
     gate: GateConfig = Field(default_factory=GateConfig)
     allow_source_code_to_non_on_prem: bool = Field(
         default=False,

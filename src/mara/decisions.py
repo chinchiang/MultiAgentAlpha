@@ -174,7 +174,7 @@ class TrainingRequirement:
         try:
             raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
             cfg = TrainingConfig.model_validate((raw.get("training") if isinstance(raw, dict) else None) or {})
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, yaml.YAMLError) as e:
             cfg, why = TrainingConfig(), f"config {path} unreadable ({e}); training stays required"
         else:
             why = ""

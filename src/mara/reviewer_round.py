@@ -80,7 +80,8 @@ def _review(ctx: RepoContext, context_view: ContextView | None, *, cfg: MaraConf
     def _ask_reviewer(name: str):
         prov = providers[name]
         # every exchange plants a canary of its own (agents.base.extraction_exchange)
-        return [reviewer.review_dimension(prov, batch, dim, context_view=context_view)
+        return [reviewer.review_dimension(prov, batch, dim, context_view=context_view,
+                                          context_dimensions=cfg.context_dimensions)
                 for batch in batches for dim in cfg.dimensions]
 
     if len(reviewers) > 1 and batches and cfg.dimensions:
