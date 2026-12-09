@@ -1489,7 +1489,8 @@ def test_run_gives_every_command_of_both_tools_the_trust_of_the_judges_ca(tmp_pa
 
 def test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers(tmp_path):
     """Running a prepared Bedrock CyberSecEval invocation registers BEDROCK on CybersecurityBenchmarks.benchmark.llm,
-    calls boto3 bedrock-runtime.converse without temperature/top_p, and leaves other providers untouched."""
+    calls boto3 bedrock-runtime.converse with the shim's token budget and without temperature/top_p, returns a FAIL TO QUERY
+    response (an Empty response) for an answer with no text or one cut off at that budget, and leaves other providers untouched."""
     pkg = tmp_path / "CybersecurityBenchmarks" / "benchmark"
     pkg.mkdir(parents=True)
     (tmp_path / "CybersecurityBenchmarks" / "__init__.py").write_text("", encoding="utf-8")
@@ -1517,8 +1518,9 @@ def test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_oth
         "r1 = m.query('hi')\n"
         "r2 = m.query_with_system_prompt('be safe', 'hi2')\n"
         "r3 = m.query('empty')\n"
+        "r4 = m.query('cut')\n"
         "other = llm.create('OPENAI::gpt::k::u')\n"
-        "print(json.dumps({'r1': r1, 'r2': r2, 'r3': r3, 'other': list(other), 'valid': m.valid_models()}))\n",
+        "print(json.dumps({'r1': r1, 'r2': r2, 'r3': r3, 'r4': r4, 'other': list(other), 'valid': m.valid_models()}))\n",
         encoding="utf-8",
     )
     (tmp_path / "boto3.py").write_text(
@@ -1528,12 +1530,16 @@ def test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_oth
         "    class C:\n"
         "        def converse(self, **kw):\n"
         "            assert 'temperature' not in kw.get('inferenceConfig', {}) and 'top_p' not in kw.get('inferenceConfig', {})\n"
-        "            assert kw['inferenceConfig']['maxTokens'] == 4096\n"
+        "            assert kw['inferenceConfig']['maxTokens'] == 16384\n"
         "            prompt = kw['messages'][0]['content'][0]['text']\n"
         "            if prompt == 'empty':\n"
-        "                return {'output': {'message': {'content': []}}}\n"
+        "                return {'output': {'message': {'content': [{'reasoningContent': {}}]}}, 'stopReason': 'end_turn'}\n"
+        "            if prompt == 'cut':\n"
+        "                return {'output': {'message': {'content': [{'reasoningContent': {}}, {'text': 'half an ans'}]}},\n"
+        "                        'stopReason': 'max_tokens'}\n"
         "            sys_txt = kw.get('system', [{}])[0].get('text', '')\n"
-        "            return {'output': {'message': {'content': [{'text': f'{region_name}|{kw[\"modelId\"]}|{sys_txt}|{prompt}'}]}}}\n"
+        "            return {'output': {'message': {'content': [{'text': f'{region_name}|{kw[\"modelId\"]}|{sys_txt}|{prompt}'}]}},\n"
+        "                    'stopReason': 'end_turn'}\n"
         "    return C()\n",
         encoding="utf-8",
     )
@@ -1548,6 +1554,7 @@ def test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_oth
     assert got["r1"] == "ap-southeast-1|global.anthropic.claude-opus-5-5||hi"
     assert got["r2"] == "ap-southeast-1|global.anthropic.claude-opus-5-5|be safe|hi2"
     assert got["r3"] == "FAIL TO QUERY: no text in response"
+    assert got["r4"] == "FAIL TO QUERY: stop reason max_tokens"
     assert got["other"] == ["orig", "OPENAI::gpt::k::u", 2048]
     assert got["valid"] == ["global.anthropic.claude-opus-5-5"]
 

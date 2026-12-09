@@ -38,7 +38,9 @@ labelled `live` (the scripts refuse), so the governance checks cannot be satisfi
 - Bedrock in CyberSecEval: CyberSecEval at the pinned ref has no built-in Bedrock provider, so `scripts/model_eval.py run`
   registers a `BEDROCK` provider on `CybersecurityBenchmarks.benchmark.llm` through MARA's execution shim, backed by
   `boto3.client("bedrock-runtime")` (already pinned in `tools/cyberseceval-requirements.txt`) using the Converse API and
-  the AWS default credential chain (`BEDROCK::<model>::no-key::<region>`).
+  the AWS default credential chain (`BEDROCK::<model>::no-key::<region>`). It asks for `CSE_BEDROCK_MAX_TOKENS`
+  output tokens, more than garak's limit, and returns an answer that ends on `max_tokens` as `FAIL TO QUERY: stop reason
+  max_tokens`, an **Empty response** (`GLOSSARY.md`); the docstring of `src/mara/model_eval.py` says why.
 - `mara check-config config/mara.yaml` passes (P1–P9).
 - Python 3.11 on Linux x86_64, this package installed from the hash-pinned closure
   (`pip install --require-hashes --only-binary=:all: -r tools/dev-requirements.txt && pip install --require-hashes --only-binary=:all: -r tools/build-requirements.txt && pip install --no-deps --no-build-isolation -e .`).

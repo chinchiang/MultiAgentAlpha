@@ -25,3 +25,13 @@ mutations:
     caught_by: tests/test_model_eval.py::test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers
     old: "    \"        return '\\\\n'.join(texts) if texts else 'FAIL TO QUERY: no text in response'\","
     new: "    \"        return '\\\\n'.join(texts)\","
+  - name: bedrock shim asks converse for garak's token budget
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers
+    old: '    f" ''inferenceConfig'': {{''maxTokens'': max(self.max_tokens, {CSE_BEDROCK_MAX_TOKENS})}}}}",'
+    new: '    f" ''inferenceConfig'': {{''maxTokens'': max(self.max_tokens, {GARAK_REASONING_MAX_TOKENS})}}}}",'
+  - name: bedrock shim returns the text of an answer cut off at max_tokens
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_bedrock_cyberseceval_shim_registers_converse_provider_and_delegates_other_providers
+    old: "    \"        if resp.get('stopReason') == 'max_tokens':\","
+    new: "    \"        if False:\","
