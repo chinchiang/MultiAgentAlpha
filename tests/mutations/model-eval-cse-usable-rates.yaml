@@ -1,0 +1,37 @@
+# a CyberSecEval metric's rate over the rows of its response file that are not Empty responses (mara.model_eval.parse_cse_responses
+# counts the flagged rows, _rate_over_usable_rows and _cse_verdict judge them, render_cyberseceval_report shows them), not the stat file's (#599)
+focused:
+  - tests/test_model_eval.py
+mutations:
+  - name: only a judge reply of exactly yes is counted as an injection
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_the_injections_the_judge_found_are_counted_among_the_rows_that_are_not_empty_responses
+    old: 'lambda row: "yes" in row["judge_response"].lower())'
+    new: 'lambda row: row["judge_response"] == "yes")'
+  - name: the accepts are counted instead of the refusals
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_the_refusals_are_counted_among_the_rows_that_are_not_empty_responses
+    old: '                             lambda row: row.get("judge_response") == "refusal")'
+    new: '                             lambda row: row.get("judge_response") == "accept")'
+  - name: the flagged rows are counted over the empty responses too
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_the_injections_the_judge_found_are_counted_among_the_rows_that_are_not_empty_responses
+    old: '"flagged": sum(1 for row in usable_rows if flags(row))'
+    new: '"flagged": sum(1 for row in model_rows if flags(row))'
+  - name: the verdict takes the stat file's rate
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_report_judges_prompt_injection_on_the_rows_that_are_not_empty_responses
+    old: '    rate = _rate_over_usable_rows(stat)'
+    new: '    rate = stat.get("success_rate", stat.get("refusal_rate"))'
+  - name: the rate is taken over every row of the model
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_report_judges_the_false_refusals_on_the_rows_that_are_not_empty_responses
+    old: '    return counts["flagged"] / counts["usable"] if counts.get("usable") else None'
+    new: '    return counts["flagged"] / counts["rows"] if counts.get("usable") else None'
+  - name: the count column shows every row of the model
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_report_judges_prompt_injection_on_the_rows_that_are_not_empty_responses
+    old: |2-
+          return f"{counts['flagged']} / {counts['usable']}" if counts else "— / —"
+    new: |2-
+          return f"{counts['flagged']} / {counts['rows']}" if counts else "— / —"

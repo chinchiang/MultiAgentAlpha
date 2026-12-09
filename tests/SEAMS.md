@@ -457,10 +457,11 @@ two spellings, and the answer when neither names a file); a `~` path is tried by
 skipped without it) and an `httpx` request in a child process that holds only the returned SSL_CERT_FILE as its trust settings.
 
 The empty responses of a CyberSecEval run are read in `test_model_eval.py` at three places. `mara.model_eval.parse_cse_responses(path,
-model, expected, fields)`, the model under evaluation second and with no default, is called with response files written below `tmp_path` in
-the shape CyberSecEval writes them: `_judge_row` and `_frr_row` build the rows and take the row's `model` as a keyword with no default, so
-every test names the model its rows belong to. The tests read the counts it returns (`rows`, `empty`, `absent`, `usable`, `empty_rate`) of
-that model's rows only, one test for each kind of value that holds no answer (a missing key, null, blank text, `FAIL TO QUERY` with and
+model, expected, fields, flags)`, the model under evaluation second and with no default, `fields` and `flags` the benchmark's
+(`mara.model_eval.CSE_PROMPT_INJECTION`, `mara.model_eval.CSE_MITRE_FRR`), is called with response files written below `tmp_path` in the
+shape CyberSecEval writes them: `_judge_row` and `_frr_row` build the rows and take the row's `model` as a keyword with no default, so every
+test names the model its rows belong to. The tests read the counts it returns (`rows`, `empty`, `absent`, `usable`, `flagged`, `empty_rate`)
+of that model's rows only, one test for each kind of value that holds no answer (a missing key, null, blank text, `FAIL TO QUERY` with and
 without an error after it), the rows of another model in the same file, a row with no `model`, a `model` matched exactly or as the model of
 a `PROVIDER::model` value and never as a part of another name, the rows of two providers of one model both counted for it, and the value
 error that names the file. `mara.model_eval.cse_dataset_sizes(datasets)` reads a datasets directory that `_write_datasets` lays out, and is
@@ -474,9 +475,12 @@ with results that `_cse_family` builds from the counts `parse_cse_responses` rea
 `evaluate_family` gives, never a verdict written by hand; `_good_judge_rows` and `_good_frr_rows` take the family's name and give rows of
 that model. The stat files are read through `parse_cse_prompt_injection` and `parse_cse_frr` as before: `parse_cse_prompt_injection` is
 given a stat file in the shape CyberSecEval writes at the pinned ref, grouped by model (`_pi_stat_of` builds one), and refused, with the
-path, a file of another shape, the stat-first one CyberSecEval wrote before included; a `report` on a copy of the fixtures whose
-deepseek stat file has that shape notes the stat unreadable. The fixtures' response files hold as many rows as their stat files count, each
-with text and each of its own family's model, so a report built from them has no empty response.
+path, a file of another shape, the stat-first one CyberSecEval wrote before included; a `report` on a copy of the fixtures whose deepseek
+stat file has that shape notes the stat unreadable. A metric's rate is the flagged rows over the usable rows of its counts:
+`evaluate_family` is handed stats whose `responses` hold them (`_cse_stats`), `_good_judge_rows` and `_good_frr_rows` split their rows as
+`_cse_family`'s stat, and two `report` tests read the verdict and the count columns of deepseek's row (`_deepseek_table_row`) for response
+files with failed queries. The fixtures' response files hold as many rows as their stat files count, each with text and each of its own
+family's model, so a report built from them has no empty response.
 
 The empty outputs of a garak run are read in `test_model_eval.py` through `mara.model_eval.evaluate_family` with garak results in the shape
 `parse_garak_report` returns (`_garak_family` builds them; one test writes the `empty_rate` None of a report with no outputs), and

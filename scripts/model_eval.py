@@ -119,7 +119,7 @@ def _read_benchmark(run_dir: Path, t: me.EvalTarget, bench: me.CseBenchmark, siz
     if not responses.is_file():
         return None, f"no CyberSecEval {bench.label} response file found ({bench.responses_file}), so its empty responses cannot be counted"
     try:
-        counts = me.parse_cse_responses(responses, t.model, sizes[bench.dataset] if sizes else bench.rows_of(stat), bench.fields)
+        counts = me.parse_cse_responses(responses, t.model, sizes[bench.dataset] if sizes else bench.rows_of(stat), bench.fields, bench.flags)
     except ValueError as e:
         return None, f"CyberSecEval {bench.label} responses unreadable: {e}"
     return {**stat, "empty_rate": counts["empty_rate"], "responses": counts}, None
