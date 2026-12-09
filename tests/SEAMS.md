@@ -398,25 +398,28 @@ with the hidden `--repo` pointing at a throwaway repository the test builds and 
 what it printed with `capsys`, and never patch anything: the script runs real git. Both scripts read the change through
 `scripts/change_lines.py` (its arguments, the merge base, the diff and the untracked files, the error a git failure
 prints, and the ending: each file not UTF-8 and the summary), so a change to that module reaches both test files, and
-either may be the one that catches a mutation of it. `scripts/change_counts.py` takes its arguments, the prefix of its
-git commands and the error a git failure prints, so a change of those reaches `test_change_counts.py` too, and
-`scripts/commit_counts.py` its arguments and that error, which reach `test_commit_counts.py`. `parse_args` gives
-`scripts/control_chars.py` alone its --file, read with no git and no repository: its tests write the files in
-`tmp_path`, and one runs the main of `scripts/line_width.py` and of `scripts/change_counts.py` to check that neither
-takes it and both still require --base, comparing the last line of argparse's error.
+either may be the one that catches a mutation of it. `scripts/gitleaks_ci.py --worktree` reads the change and the error
+a git failure prints through it too, so such a change reaches `test_gitleaks_ci.py` and `test_gitleaks_ci_output.py` as
+well. `scripts/change_counts.py` takes its arguments, the prefix of its git commands and the error a git failure prints,
+so a change of those reaches `test_change_counts.py` too, and `scripts/commit_counts.py` its arguments and that error,
+which reach `test_commit_counts.py`. `parse_args` gives `scripts/control_chars.py` alone its --file, read with no git
+and no repository: its tests write the files in `tmp_path`, and one runs the main of `scripts/line_width.py` and of
+`scripts/change_counts.py` to check that neither takes it and both still require --base, comparing the last line of
+argparse's error.
 
 `test_line_width.py`'s test of the Markdown files writes one file for each entry of the script's MARKDOWN (a file of
 `docs/agents/` standing for its glob) and two files the list does not name, written out in the test rather than read
 from the constant, so that it pins the list the owner fixed; it relies on what the script's docstring reads as a
 table row, and on the hits being printed sorted by path.
 
-Three tests run a script as check_local and CI do, as a child process. Two run `scripts/line_width.py` in a locale
-that is not UTF-8 (`_run_in_a_locale_that_is_not_utf8`):
+Three tests run a script as check_local and CI do, as a child process. Two run `scripts/line_width.py` in a locale that
+is not UTF-8 (`_run_in_a_locale_that_is_not_utf8`):
 `test_line_width.py::test_a_change_with_text_beyond_ascii_is_read_as_utf8_whatever_the_locale` and
 `test_line_width.py::test_a_python_file_whose_name_is_beyond_ascii_is_checked_too`. The third,
 `test_control_chars.py::test_it_runs_as_check_local_and_ci_run_it_from_any_directory`, runs `scripts/control_chars.py`
-from a directory that is not the checkout. Only these see the imports a script makes from beside it (`from
-change_lines import ...`); every other test imports the scripts with `scripts/` put on the import path.
+from a directory that is not the checkout. These, and the tests of `scripts/gitleaks_ci.py`, which run it as a child
+process too, see the imports a script makes from beside it (`from change_lines import ...`); every other test imports
+the scripts with `scripts/` put on the import path.
 
 ## The Evidence record (`src/mara/evidence.py`)
 
@@ -579,10 +582,12 @@ and `exit_code` on) and `_fake_scorecard` (`test_scorecard_ci.py`). Each records
 gives, or a default written out that equals the lock today (osv-scanner 2.5.1, trivy 0.74.0), so the pin check passes; a
 relock of either tool changes that default too. The tests of gitleaks itself run the locked binary and are skipped
 without it, so `test_gitleaks_ci_output.py` has a stand-in of its own, `_fake_gitleaks`, a Python script behind an sh
-(or .cmd) wrapper that answers `version` with the locked version. Each line a stand-in says begins in a way no line of
-the script's own begins (`zizmor said`, `osv-scanner said`), so a test picks out the lines the script printed of it by
-that beginning, and compares them, in order, with what the stand-in said; beside them, it reads the script's own lines
-it is about (the `ERROR:` line, a SARIF's error notifications).
+(or .cmd) wrapper that answers `version` with the locked version. Its `stdin` scans append what they read to the tool
+directory's stdin.txt, so the tests of `gitleaks_ci.py --worktree` read which lines the script sent; the test of what
+that mode finds and names runs the locked gitleaks in `test_gitleaks_ci.py`. Each line a stand-in says begins in a way
+no line of the script's own begins (`zizmor said`, `osv-scanner said`), so a test picks out the lines the script printed
+of it by that beginning, and compares them, in order, with what the stand-in said; beside them, it reads the script's
+own lines it is about (the `ERROR:` line, a SARIF's error notifications).
 
 `test_calibration_run.py` loads `scripts/calibration_run.py` as a module and drives its `main`. The children it starts
 run this checkout's mara on the same config `main` has already loaded with every policy checked, so a real
