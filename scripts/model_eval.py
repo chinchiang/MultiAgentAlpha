@@ -64,7 +64,29 @@ def cmd_plan(a: argparse.Namespace) -> int:
     return 0
 
 
+def _spawn_detached(a: argparse.Namespace) -> int:
+    """Start `model_eval.py run` detached from the current session so long runs outlive it, recording run.pid and run.log."""
+    a.out.mkdir(parents=True, exist_ok=True)
+    log_path = a.out / "run.log"
+    pid_path = a.out / "run.pid"
+    argv = [sys.executable, str(Path(__file__).resolve()), "--config", str(a.config), "run",
+            "--out", str(a.out), "--tool", a.tool]
+    if a.datasets:
+        argv += ["--datasets", a.datasets]
+    extra: dict[str, object] = (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "DETACHED_PROCESS", 0)}
+        if sys.platform == "win32" else {"start_new_session": True}
+    )
+    with open(log_path, "ab") as log:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **extra)  # type: ignore[arg-type]
+    pid_path.write_text(f"{proc.pid}\n", encoding="utf-8")
+    print(f"detached pid {proc.pid}; pid file: {pid_path}; log: {log_path}")
+    return 0
+
+
 def cmd_run(a: argparse.Namespace) -> int:
+    if getattr(a, "detach", False):
+        return _spawn_detached(a)
     cfg = load_config(a.config, a.workspace)
     a.out.mkdir(parents=True, exist_ok=True)
     plan, rc = me.invocations(me.targets_from_config(cfg), cfg.model_eval, a.out, a.datasets), 0
@@ -223,6 +245,8 @@ def main() -> int:
     s.add_argument("--out", type=Path, required=True)
     s.add_argument("--tool", choices=["garak", "cyberseceval", "all"], default="all")
     s.add_argument("--datasets", default="")
+    s.add_argument("--detach", action="store_true",
+                   help="start detached from this session (new session/process group), writing <out>/run.pid and <out>/run.log")
     s = sub.add_parser("report")
     s.add_argument("--run-dir", type=Path, required=True)
     s.add_argument("--date", type=dt.date.fromisoformat, default=dt.date.today())

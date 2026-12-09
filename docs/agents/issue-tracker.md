@@ -115,7 +115,9 @@ answers.
   on its return (`standards-report.md`, `spec-report.md`, or a later review's): without it, the session that takes the
   handoff up cannot tell whose files the review's directories hold.
 - A handoff names each background command still running (a `scripts/pr_checks.py` watching a pull request, a
-  `scripts/mutate.py`, a `scripts/check_local.py`) and the file its output goes to. The session that takes the handoff
+  `scripts/mutate.py`, a `scripts/check_local.py`, or a long `scripts/model_eval.py run`), the file its output goes to,
+  and whether it outlives the session that started it (detached in its own session/process group with its PID file, or
+  tied to the session and stopped when the session ends). The session that takes the handoff
   up reads that file, or the command's notification, before it starts the command again: a second `scripts/pr_checks.py`
   sent to the same file overwrites the first one's result, and `scripts/mutate.py` and `scripts/check_local.py` write
   each run to a directory of its own (`out/mutations/<UTC time>/`, `out/check-local/<UTC time>/`), where the run already
