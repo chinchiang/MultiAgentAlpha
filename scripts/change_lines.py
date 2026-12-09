@@ -1,6 +1,6 @@
-"""What a change adds, read once for the two checks of it: scripts/line_width.py and scripts/control_chars.py.
-scripts/change_counts.py, which reads each file of a change whole, takes its arguments, git_prefix and git_error;
-scripts/commit_counts.py takes its arguments and git_error, and refuses --worktree.
+"""What a change adds, read once for the three checks of it: scripts/line_width.py, scripts/control_chars.py and
+scripts/gitleaks_ci.py --worktree. scripts/change_counts.py, which reads each file of a change whole, takes its
+arguments, git_prefix and git_error; scripts/commit_counts.py takes its arguments and git_error, and refuses --worktree.
 
 A change is what the commits since the merge base of --base and --head add, or with --worktree what the working tree
 adds over that merge base: the tracked files, committed or not, and every untracked file git does not ignore, read as

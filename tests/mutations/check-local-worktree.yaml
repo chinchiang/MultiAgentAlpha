@@ -27,19 +27,19 @@ mutations:
     new: 'log = subprocess.run('
   - name: the worktree group leaves ruff out
     file: scripts/check_local.py
-    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_six_checks_of_the_working_tree
+    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
     old: 'WORKTREE_CHECKS = ("ruff", "lines-worktree",'
     new: 'WORKTREE_CHECKS = ("lines-worktree",'
   - name: the worktree group runs the checks of the branch's commits
     file: scripts/check_local.py
-    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_six_checks_of_the_working_tree
-    old: '"ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")'
-    new: '"ruff", "lines", "chars", "pytest-worktree", "pytest-worktree-311", "semgrep")'
+    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
+    old: '"ruff", "lines-worktree", "chars-worktree", "gitleaks-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")'
+    new: '"ruff", "lines", "chars", "gitleaks", "pytest-worktree", "pytest-worktree-311", "semgrep")'
   - name: the worktree group leaves pytest-worktree out
     file: scripts/check_local.py
-    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_six_checks_of_the_working_tree
-    old: '"chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")'
-    new: '"chars-worktree", "pytest-worktree-311", "semgrep")'
+    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
+    old: '"gitleaks-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")'
+    new: '"gitleaks-worktree", "pytest-worktree-311", "semgrep")'
   - name: pytest-worktree leaves the UTF-8 rule out
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_the_worktree_tests_include_the_rule_that_a_child_process_is_read_as_utf8
@@ -47,11 +47,11 @@ mutations:
     new: '"tests/test_seams.py")'
   - name: the worktree group leaves semgrep out
     file: scripts/check_local.py
-    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_six_checks_of_the_working_tree
+    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
     old: '"pytest-worktree-311", "semgrep")'
     new: '"pytest-worktree-311")'
   - name: the summary pads every name to 8 columns
     file: scripts/check_local.py
-    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_six_checks_of_the_working_tree
+    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
     old: 'width = max(8, *map(len, a.only))'
     new: 'width = 8'

@@ -1,0 +1,54 @@
+# check_local.py's gitleaks-worktree: scripts/gitleaks_ci.py --worktree scans what the working tree adds over the merge
+# base, each file's added lines through gitleaks stdin, and names a hit by its file and line (#604)
+focused:
+  - tests/test_gitleaks_ci.py
+  - tests/test_gitleaks_ci_output.py
+  - tests/test_check_local.py
+mutations:
+  - name: the worktree scan reads the commits, not the working tree
+    file: scripts/gitleaks_ci.py
+    caught_by: tests/test_gitleaks_ci_output.py::test_the_worktree_scan_sends_gitleaks_only_the_added_lines_of_each_file
+    old: '    ns = argparse.Namespace(repo=source, base=base, head="HEAD", worktree=True)'
+    new: '    ns = argparse.Namespace(repo=source, base=base, head="HEAD", worktree=False)'
+    error: FileNotFoundError
+  - name: the worktree scan sends each file whole, not its added lines
+    file: scripts/gitleaks_ci.py
+    caught_by: tests/test_gitleaks_ci_output.py::test_the_worktree_scan_sends_gitleaks_only_the_added_lines_of_each_file
+    old: 'input="".join(text + "\n" for _, text in lines)'
+    new: 'input=(source / path).read_text(encoding="utf-8")'
+  - name: a hit is named by its line among the added lines, not in its file
+    file: scripts/gitleaks_ci.py
+    caught_by: tests/test_gitleaks_ci.py::test_worktree_scans_what_the_working_tree_adds_and_names_each_file_and_line
+    old: "{path}:{numbers[line - 1]}"
+    new: "{path}:{line}"
+  - name: a crash of the worktree scan is taken for a clean one
+    file: scripts/gitleaks_ci.py
+    caught_by: tests/test_gitleaks_ci_output.py::test_a_crash_of_the_worktree_scan_prints_every_line_gitleaks_said_and_fails
+    old: '            if r.returncode not in (0, 2):'
+    new: '            if r.returncode not in (0, 2, 3):'
+  - name: check_local's gitleaks-worktree scans the commits
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_working_tree_gitleaks_scans_what_it_adds_over_the_merge_base_with_base
+    old: '"gitleaks_ci.py"), "--worktree", "--base", a.base,'
+    new: '"gitleaks_ci.py"), "--base", a.base,'
+  - name: a hit of the worktree scan exits clean
+    file: scripts/gitleaks_ci.py
+    caught_by: tests/test_gitleaks_ci.py::test_worktree_scans_what_the_working_tree_adds_and_names_each_file_and_line
+    old: |2-
+                  print("  " + h)
+              return 2
+          print("no leaks found")
+    new: |2-
+                  print("  " + h)
+              return 0
+          print("no leaks found")
+  - name: a git error of the worktree scan ends in a traceback
+    file: scripts/gitleaks_ci.py
+    caught_by: tests/test_gitleaks_ci_output.py::test_a_worktree_scan_whose_base_is_not_a_commit_says_so_as_the_other_worktree_checks_do
+    old: '        return git_error(e, ns)'
+    new: '        raise'
+  - name: a report that is not a list of hits is read as one
+    file: scripts/gitleaks_ci.py
+    caught_by: tests/test_gitleaks_ci_output.py::test_a_worktree_report_that_is_not_a_list_of_hits_is_refused_as_a_crash
+    old: '    if not isinstance(hits, list) or not all(isinstance(h, dict) for h in hits):'
+    new: '    if False:'

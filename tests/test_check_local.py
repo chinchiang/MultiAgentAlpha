@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from packaging.utils import canonicalize_name
@@ -183,7 +184,7 @@ def test_a_repeated_only_runs_every_check_it_names_once(tmp_path, monkeypatch):
 
 
 ALL_CHECKS = ["ruff", "lines", "chars", "counts", "mypy", "semgrep", "pytest", "gitleaks", "osv-runtime", "osv-model-eval", "osv-cyberseceval",
-              "osv-semgrep", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311"]
+              "osv-semgrep", "lines-worktree", "chars-worktree", "gitleaks-worktree", "pytest-worktree", "pytest-worktree-311"]
 
 
 def test_only_osv_runs_the_four_osv_scans(tmp_path, monkeypatch):
@@ -196,14 +197,14 @@ def test_only_osv_runs_the_four_osv_scans(tmp_path, monkeypatch):
     assert ran == ["osv-runtime", "osv-model-eval", "osv-cyberseceval", "osv-semgrep", "ruff"]
 
 
-def test_only_worktree_runs_the_six_checks_of_the_working_tree(tmp_path, monkeypatch, capsys):
-    """Before the first commit, in about two minutes: ruff, the width, control characters, mutation lists, SEAMS
-    pointers and the UTF-8 rule of the working tree, the last three again under CPython 3.11, then semgrep, which scans
-    the files as they are, untracked ones included, and takes longest. The summary pads every name to the longest it
-    runs, so the last lines of the logs start in one column."""
+def test_only_worktree_runs_the_seven_checks_of_the_working_tree(tmp_path, monkeypatch, capsys):
+    """Before the first commit, in about two minutes: ruff, the width, control characters, the hits of gitleaks in what
+    the working tree adds, mutation lists, SEAMS pointers and the UTF-8 rule of the working tree, the last three again
+    under CPython 3.11, then semgrep, which scans the files as they are, untracked ones included, and takes longest. The
+    summary pads every name to the longest it runs, so the last lines of the logs start in one column."""
     ran = _recording(monkeypatch, ALL_CHECKS)
     assert check_local.main(["--only", "worktree", "--logs", str(tmp_path)]) == 0
-    assert ran == ["ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep"]
+    assert ran == ["ruff", "lines-worktree", "chars-worktree", "gitleaks-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep"]
     summary = [line for line in capsys.readouterr().out.splitlines() if line.startswith("ok")]
     assert [line[:25] for line in summary] == [f"ok   {name:19} " for name in ran]
 
@@ -333,8 +334,16 @@ def test_help_states_the_worktree_check_count_accurately(capsys):
         check_local.main(["--help"])
     assert exc.value.code == 0
     out = capsys.readouterr().out
-    assert len(check_local.WORKTREE_CHECKS) == 6
-    assert "worktree: the six of the working tree" in out and "worktree: the five" not in out
+    assert len(check_local.WORKTREE_CHECKS) == 7
+    assert "worktree: the seven of the working tree" in out and "worktree: the six" not in out
+
+
+def test_the_working_tree_gitleaks_scans_what_it_adds_over_the_merge_base_with_base():
+    argv, env, first = check_local.CHECKS["gitleaks-worktree"](SimpleNamespace(base="origin/main", logs=Path("logs")))
+    assert argv[1:] == [str(check_local.ROOT / "scripts" / "gitleaks_ci.py"), "--worktree", "--base", "origin/main",
+                        "--source", str(check_local.ROOT)]
+    assert env == {} and first is None
+    assert "gitleaks" in check_local.COMMIT_CHECKS and "gitleaks" in check_local.DEFAULT_CHECKS, "the commit scan stays"
 
 
 def test_a_pin_the_environment_holds_at_another_version_or_not_at_all_is_drift(tmp_path):

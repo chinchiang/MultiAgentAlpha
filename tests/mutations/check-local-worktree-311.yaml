@@ -4,7 +4,7 @@ focused: [tests/test_check_local.py]
 mutations:
   - name: the worktree group leaves pytest-worktree-311 out
     file: scripts/check_local.py
-    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_six_checks_of_the_working_tree
+    caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
     old: '"pytest-worktree", "pytest-worktree-311", "semgrep")'
     new: '"pytest-worktree", "semgrep")'
   - name: pytest-worktree-311 runs this interpreter

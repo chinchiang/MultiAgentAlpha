@@ -42,6 +42,9 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
                   files it lists over the merge base with --base, committed or not and its untracked files included,
                   are within 150 columns
   chars-worktree  scripts/control_chars.py --worktree: the same lines hold no control character
+  gitleaks-worktree  scripts/gitleaks_ci.py --worktree: the locked gitleaks has no hit in the lines the working tree adds
+                  to any file over the merge base with --base, untracked files included (its scan_worktree says what it
+                  reads and what a hit asks); the commit scan gitleaks still runs at step 4
   pytest-worktree tests/test_mutation_lists.py (its docstring says what it checks), tests/test_seams.py (every pointer
                   of tests/SEAMS.md names something that is there) and tests/test_subprocess_encoding.py (a call that
                   reads a child process as text reads it as UTF-8)
@@ -204,6 +207,8 @@ CHECKS: dict[str, Check] = {
     "semgrep": lambda a: ([sys.executable, str(ROOT / "scripts" / "semgrep_ci.py"), "--target", ".", "--report",
                            str(a.logs / "semgrep.sarif"), "--triage", "tools/semgrep-triage.yaml",
                            "--timeout", str(SEMGREP_TIMEOUT)], {}, None),
+    "gitleaks-worktree": lambda a: ([sys.executable, str(ROOT / "scripts" / "gitleaks_ci.py"), "--worktree", "--base", a.base,
+                                     "--source", str(ROOT)], {}, None),
     "lines-worktree": lambda a: ([sys.executable, str(ROOT / "scripts" / "line_width.py"), "--base", a.base, "--worktree"], {}, None),
     "chars-worktree": lambda a: ([sys.executable, str(ROOT / "scripts" / "control_chars.py"), "--base", a.base, "--worktree"], {}, None),
     "pytest-worktree": lambda a: ([sys.executable, "-m", "pytest", "-q", *WORKTREE_TEST_FILES], {}, _clear_bytecode),
@@ -215,7 +220,7 @@ CHECKS: dict[str, Check] = {
 DEFAULT_CHECKS = ("ruff", "lines", "chars", "counts", "mypy", "semgrep", "pytest", "gitleaks")  # the osv scans need the network: by name
 OSV_CHECKS = tuple(OSV_SCANS)
 # the working tree, before a commit: by name
-WORKTREE_CHECKS = ("ruff", "lines-worktree", "chars-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")
+WORKTREE_CHECKS = ("ruff", "lines-worktree", "chars-worktree", "gitleaks-worktree", "pytest-worktree", "pytest-worktree-311", "semgrep")
 GROUPS = {"osv": OSV_CHECKS, "worktree": WORKTREE_CHECKS}
 
 
@@ -363,10 +368,10 @@ def _say(*parts: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", action="extend", nargs="+", choices=[*CHECKS, *GROUPS], default=None,
-                    help="the checks to run, the eight by default; osv: its four scans; worktree: the six of the working tree; repeats")
+                    help="the checks to run, the eight by default; osv: its four scans; worktree: the seven of the working tree; repeats")
     ap.add_argument("--base", default="origin/main",
-                    help="lines, chars, counts, gitleaks: the commits since the merge base with this; lines-worktree, chars-worktree: "
-                         "the working tree; the version warning: the change since the merge base with this")
+                    help="lines, chars, counts, gitleaks: the commits since the merge base with this; lines-worktree, chars-worktree, "
+                         "gitleaks-worktree: the working tree; the version warning: the change since the merge base with this")
     ap.add_argument("--python312", default=shutil.which("python3.12") or "python3.12", help="builds .venv-typecheck")
     ap.add_argument("--python311", default=None,
                     help="builds .venv-py311 for pytest-worktree-311 (default: python3.11 on PATH, else `uv python find 3.11`)")

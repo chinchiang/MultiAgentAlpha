@@ -34,8 +34,10 @@ A change that becomes a pull request goes through these steps in order. Each end
    changes)): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
    `scripts/line_width.py` lists (`lines-worktree`) and the control characters of those it adds to any text file
    (`chars-worktree`), over the merge base with `--base` (origin/main by default), committed or not, untracked files
-   included and those git ignores left out; `pytest-worktree`, which runs `tests/test_mutation_lists.py` (its docstring
-   says what it checks), `tests/test_seams.py` (every pointer of `tests/SEAMS.md` names something that is there) and
+   included and those git ignores left out; the hits of the locked gitleaks in the lines it adds to any text file (`gitleaks-worktree`,
+   whose `scripts/gitleaks_ci.py --worktree` says what it reads and what a hit asks); `pytest-worktree`, which runs
+   `tests/test_mutation_lists.py` (its docstring says what it checks), `tests/test_seams.py` (every pointer of
+   `tests/SEAMS.md` names something that is there) and
    `tests/test_subprocess_encoding.py` (a call that reads a child process as text reads it as UTF-8);
    `pytest-worktree-311`, the same three files under CPython 3.11, as CI's 3.11 job runs them, or a `skip` line when no
    3.11 is found (the script's docstring says where it looks); and semgrep, which scans the files as they are, untracked
@@ -43,8 +45,8 @@ A change that becomes a pull request goes through these steps in order. Each end
    file under `fixtures/` or `config/mara.mock.yaml` also runs the whole suite (`scripts/check_local.py --only pytest`,
    with the `HOME` `AGENTS.md` gives it) after `--only worktree` and before the review, as many tests read those files
    through the seeded review; a failure is fixed before the review. For every other change, the whole suite waits for
-   step 4; mypy and gitleaks always wait for step 4. Then run each mutation list the change adds or edits once,
-   `scripts/mutate.py <list> --focused-only`, one after the other and after `--only worktree` has ended (a mutation
+   step 4; mypy, and gitleaks over the commits, always wait for step 4. Then run each mutation list the change adds or
+   edits once, `scripts/mutate.py <list> --focused-only`, one after the other and after `--only worktree` has ended (a mutation
    edits the files the checks read), and read each `CAUGHT` line as step 4 says: where it failed, and its mark. The run
    ends on the line of totals `scripts/mutate.py`'s docstring gives, its marks counted there. A `caught_by` that misses
    its mutant, or a name that is not the fault its `new` makes, is fixed now, before the review, and not by a rebuild

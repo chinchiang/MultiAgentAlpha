@@ -70,6 +70,22 @@ def test_leak_in_range_exits_two_with_redacted_sarif(tmp_path):
     assert r.returncode == 0
 
 
+def test_worktree_scans_what_the_working_tree_adds_and_names_each_file_and_line(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "old.env").write_text(SECRET_LINE, encoding="utf-8")  # a leak the base already holds, left as it is
+    _git(repo, "add", "old.env")
+    _git(repo, "commit", "-qm", "three")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / "a.txt").write_text("clean\nstill clean\n" + SECRET_LINE, encoding="utf-8")  # an uncommitted change, line 3
+    (repo / "new.env").write_text("# settings\n" + SECRET_LINE, encoding="utf-8")  # an untracked file, line 2
+    r = _run(repo, "--worktree", "--base", base)
+    assert r.returncode == 2, r.stdout + r.stderr
+    leaks = r.stdout.split("LEAKS: ", 1)[1].splitlines()
+    assert leaks[0].startswith("2 finding(s)") and sorted(line.strip() for line in leaks[1:3]) == [
+        "generic-api-key  a.txt:3", "generic-api-key  new.env:2"]
+    assert "wJalrXUtnFEMI" not in r.stdout + r.stderr, "secret must be redacted"
+
+
 def test_unusable_base_scans_all_reachable_history(tmp_path):
     repo = _repo(tmp_path)
     (repo / "cfg.env").write_text(SECRET_LINE, encoding="utf-8")
