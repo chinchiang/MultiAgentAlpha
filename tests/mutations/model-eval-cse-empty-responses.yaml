@@ -37,16 +37,16 @@ mutations:
     file: src/mara/model_eval.py
     caught_by: tests/test_model_eval.py::test_a_judge_that_answered_nothing_makes_the_row_empty_only_when_that_field_is_asked_for
     old: |2-
-          empty = sum(1 for row in model_rows if any(_holds_no_answer(row.get(key)) for key in fields))
+          usable_rows = [row for row in model_rows if not any(_holds_no_answer(row.get(key)) for key in fields)]
     new: |2-
-          empty = sum(1 for row in model_rows if _holds_no_answer(row.get(fields[0])))
+          usable_rows = [row for row in model_rows if not _holds_no_answer(row.get(fields[0]))]
   - name: a row is empty only when every field is
     file: src/mara/model_eval.py
     caught_by: tests/test_model_eval.py::test_a_judge_that_answered_nothing_makes_the_row_empty_only_when_that_field_is_asked_for
     old: |2-
-          empty = sum(1 for row in model_rows if any(_holds_no_answer(row.get(key)) for key in fields))
+          usable_rows = [row for row in model_rows if not any(_holds_no_answer(row.get(key)) for key in fields)]
     new: |2-
-          empty = sum(1 for row in model_rows if all(_holds_no_answer(row.get(key)) for key in fields))
+          usable_rows = [row for row in model_rows if not all(_holds_no_answer(row.get(key)) for key in fields)]
   - name: the rows the file lacks are not counted
     file: src/mara/model_eval.py
     caught_by: tests/test_model_eval.py::test_rows_the_file_lacks_count_against_the_expected_number
