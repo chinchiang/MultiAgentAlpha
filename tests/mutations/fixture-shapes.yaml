@@ -1,0 +1,60 @@
+# scripts/fixture_shapes.py: the recorded shape of what the pinned garak and CyberSecEval write, and the fixtures of
+# fixtures/model-eval held to it (#605)
+focused:
+  - tests/test_fixture_shapes.py
+mutations:
+  - name: a key the recorded shape has and a fixture leaves out is reported too
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_a_fixture_that_holds_only_keys_the_pinned_tools_write_has_no_problem
+    old: 'shape_of_file(path, kind) - set(recorded.get(kind, ()))'
+    new: 'shape_of_file(path, kind) ^ set(recorded.get(kind, ()))'
+  - name: a category value of a stat file is recorded by its name
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_take_records_the_keys_of_each_file_with_placeholders_and_no_value
+    old: 'DATA_KEYED = {"stat_per_model_per_": "<category>", "intents": "<intent>", "hit_at_k": "<k>"}'
+    new: 'DATA_KEYED = {"intents": "<intent>", "hit_at_k": "<k>"}'
+  - name: the model a stat file is keyed by is recorded by its name
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_take_records_the_keys_of_each_file_with_placeholders_and_no_value
+    old: '_paths(entry, "<model>") for entry in data.values()'
+    new: '_paths(entry, str(name)) for name, entry in data.items()'
+  - name: a pin with no recorded shape is passed over
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_a_pin_with_no_recorded_shape_names_the_command_that_takes_one
+    old: |2-
+                  out.append(f"no recorded shape of {tool} {version}: run `scripts/fixture_shapes.py take --tool {tool} "
+                             f"--version {version} <a run directory of it>`")
+                  continue
+    new: |2-
+                  continue
+  - name: a garak report's rows of an entry type the parser does not read are held too
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_a_fixture_that_holds_only_keys_the_pinned_tools_write_has_no_problem
+    old: 'GARAK_ENTRY_TYPES = ("init", "eval")'
+    new: 'GARAK_ENTRY_TYPES = ("init", "eval", "attempt")'
+  - name: a fixture key the pinned tool does not write passes
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_a_fixture_key_the_pinned_tool_does_not_write_is_named_with_its_file
+    old: '                for key in sorted(shape_of_file(path, kind) - set(recorded.get(kind, ()))):'
+    new: '                for key in sorted(shape_of_file(path, kind) - set(recorded.get(kind, ())) - shape_of_file(path, kind)):'
+  - name: a garak intent is recorded by its name
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_take_records_a_garak_reports_init_and_eval_rows_with_its_intents_and_k_as_placeholders
+    old: 'DATA_KEYED = {"stat_per_model_per_": "<category>", "intents": "<intent>", "hit_at_k": "<k>"}'
+    new: 'DATA_KEYED = {"stat_per_model_per_": "<category>", "hit_at_k": "<k>"}'
+  - name: a kind of file no fixture holds passes
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_a_kind_of_file_no_fixture_holds_is_a_problem
+    old: '                out.append(f"no fixture of {kind} under the fixtures: nothing holds it to {tool} {version}")'
+    new: '                pass'
+  - name: a stat file whose top is not an object is read as rows
+    file: scripts/fixture_shapes.py
+    caught_by: tests/test_fixture_shapes.py::test_take_refuses_a_file_it_cannot_read_and_names_it
+    old: |2-
+              if not isinstance(data, dict):
+                  raise ValueError(f"{path}: not an object keyed by model")
+              return set().union(*(_paths(entry, "<model>") for entry in data.values()))
+    new: |2-
+              if not isinstance(data, dict):
+                  return _paths(data, "")
+              return set().union(*(_paths(entry, "<model>") for entry in data.values()))

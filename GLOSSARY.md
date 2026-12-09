@@ -417,6 +417,10 @@ on POSIX a gh a test reaches without naming its own is the guard's, which refuse
 guard's gh). What it removes and sets, and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
 _Avoid_: sandbox, environment scrub, isolation (the tool directory's isolation is another fixture)
 
+**Recorded shape**:
+The key paths of the files a pinned tool writes that the model-eval parsers read, taken from a run of that version and recorded per tool and version: keys and their nesting, never a value, a key under one DATA_KEYED names (scripts/fixture_shapes.py) written as a placeholder. The fixture files the model-eval parsers read hold no key path the recorded shape of the pinned version lacks.
+_Avoid_: key structure, recorded structure
+
 **Mutation list**:
 The file `tests/mutations/<name>.yaml`: the faults a behaviour change's tests were checked against, each an `old` text of the code and the `new` text that makes the fault its name says, and the test meant to catch it (`caught_by`; `tests/test_mutation_lists.py` fails on a mutation without one, and on two lists that make the same mutant), and, when its catch is meant to end in an exception other than an `AssertionError`, that exception (`error: FileNotFoundError`). `scripts/mutate.py` applies them one by one; the tests must fail on every one (the mutation is caught). A list whose mutations only a later Python catches says the Python it needs (`requires-python: ">=3.13"`, a specifier as `pyproject.toml`'s); `scripts/mutate.py` refuses to run it alone under another, and skips it under `--base`, unless `--python` names an interpreter that takes it (`docs/agents/pr-flow.md` step 4 builds one).
 _Avoid_: mutation file, fault list, mutant list (a mutant is one applied mutation)
