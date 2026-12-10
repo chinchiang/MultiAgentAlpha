@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from .. import exchange
 from ..audit import ReplyRecord
 from ..context.repo_map import RepoContext
@@ -68,11 +70,12 @@ CONTEXT_DIMENSIONS = ("architecture", "authn_authz")
 
 
 def review_dimension(provider: Provider, ctx: RepoContext, dimension: str, canary: base.Canary | None = None,
-                     context_view: ContextView | None = None) -> tuple[list[Finding], ReplyRecord]:
+                     context_view: ContextView | None = None, *,
+                     context_dimensions: Collection[str] = CONTEXT_DIMENSIONS) -> tuple[list[Finding], ReplyRecord]:
     """One reviewer exchange for `dimension` (base.extraction_exchange, a canary of its own unless one is given): the
     findings of its answer, every one with its quotes checked, and the reply record."""
     derived: tuple[exchange.Derived, ...] = ()
-    if context_view is not None and dimension in CONTEXT_DIMENSIONS:
+    if context_view is not None and dimension in context_dimensions:
         # the C4-lite view (assessment #19): boundaries a reviewer must reason about, derived
         # by a separate context agent and quote-verified. It is derived data: fenced like the repository
         derived = (context_view.derived(),)

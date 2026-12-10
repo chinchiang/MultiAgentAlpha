@@ -136,8 +136,8 @@ def render_markdown(r: ReviewReport) -> str:
     lines += ["", "## Model provenance (ML-BOM, G-7)", ""]
     if r.ml_bom:
         for name, b in r.ml_bom.items():
-            detail = f" {b.component}@{b.version} sha256 {b.sha256[:12]}" if b.status == "complete" else ""
-            lines.append(f"- {name} ({code(b.model_id)}): {b.status}{detail}")
+            detail = f" {literal(b.component)}@{literal(b.version)} sha256 {literal(b.sha256[:12])}" if b.status == "complete" else ""
+            lines.append(f"- {literal(name)} ({code(b.model_id)}): {literal(b.status)}{detail}")
     else:
         lines.append("_No self-hosted model in this configuration._")
     if r.ml_bom_signature is not None:
@@ -145,12 +145,13 @@ def render_markdown(r: ReviewReport) -> str:
     lines += ["", "## Model red-team evaluation (garak / CyberSecEval, G-8)", ""]
     if r.model_eval:
         for fam, e in r.model_eval.items():
-            lines.append(f"- {fam}: {e.status}" + (f" ({e.date}, {e.mode})" if e.date else " (no evaluation recorded)"))
+            when = f" ({literal(e.date)}, {literal(e.mode)})" if e.date else " (no evaluation recorded)"
+            lines.append(f"- {literal(fam)}: {literal(e.status)}{when}")
     else:
         lines.append("_No non-mock model family in this configuration._")
     lines += ["", "## Bias and integrity audit", ""]
     for k, v in r.bias_audit.items():
-        lines.append(f"- {k}: {v}")
+        lines.append(f"- {literal(str(k))}: {literal(str(v))}")
     return "\n".join(lines) + "\n"
 
 

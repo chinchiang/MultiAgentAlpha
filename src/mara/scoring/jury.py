@@ -61,7 +61,7 @@ class JuryScoring:
 
 
 def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResult], *,
-          jury: Jury, policy: OutcomePolicy, tool_path_prefix: str = "") -> JuryScoring:
+          jury: Jury, policy: OutcomePolicy, tool_path_prefix: str = "", internet_exposed: bool = True) -> JuryScoring:
     """`findings`, each found by its `finder_families` (a finding without any raises ValueError:
     mara.bias.diversity.finders_of), scored from the ballot round's `ballots` and the tool results
     (whose paths may lie below `tool_path_prefix`, the target's own path below the repository top level), by `jury`
@@ -122,7 +122,8 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         family_bands = [max((v.severity_band for v in fv if v.judge_family == fam), key=SEVERITY_ORDER.index) for fam in valid_families]
         operational = sorted(family_bands, key=SEVERITY_ORDER.index)[len(family_bands) // 2] if family_bands else None
         rt = ballots.redteam.get(f.id)
-        ssvc = ssvc_decision(severity=sev, exploitable=rt.exploitable if rt else "unknown", tier=tier)
+        ssvc = ssvc_decision(severity=sev, exploitable=rt.exploitable if rt else "unknown", tier=tier,
+                             internet_exposed=internet_exposed)
         outcome = decide(OutcomeSignals(tier=tier, score=weighted, severity=higher_severity(sev, operational),
                                         provenance_verified=prov_ok, skeptic_refuted=refuted, skeptic_abstained=unchallenged,
                                         quorum_ok=quorum_ok, passes_complete=len(fv) == len(raw_votes),

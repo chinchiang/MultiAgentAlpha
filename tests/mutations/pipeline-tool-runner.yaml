@@ -18,13 +18,13 @@ mutations:
   - name: no secret preflight in live mode with pre-recorded SARIF
     file: src/mara/pipeline.py
     caught_by: tests/test_security_regressions.py::test_prerecorded_secret_scan_cannot_authorize_live_egress
-    old: 'if provider_mode == "live" and sarif_dir:'
+    old: 'if provider_mode == "live" and prerecorded:'
     new: 'if False:'
   - name: the secret preflight in mock mode too
     file: src/mara/pipeline.py
     caught_by: 'tests/test_tool_evidence.py::test_a_review_takes_its_tool_runs_from_the_runner_it_is_given[pre-recorded SARIF, mock mode]'
-    old: 'if provider_mode == "live" and sarif_dir:'
-    new: 'if sarif_dir:'
+    old: 'if provider_mode == "live" and prerecorded:'
+    new: 'if prerecorded:'
   - name: the pre-recorded gitleaks kept beside the live one
     file: src/mara/pipeline.py
     caught_by: tests/test_security_regressions.py::test_prerecorded_secret_scan_cannot_authorize_live_egress
@@ -33,7 +33,7 @@ mutations:
   - name: pre-recorded SARIF ignored, the tools always run
     file: src/mara/pipeline.py
     caught_by: 'tests/test_tool_evidence.py::test_a_review_takes_its_tool_runs_from_the_runner_it_is_given[pre-recorded SARIF, mock mode]'
-    old: 'if sarif_dir and sarif_dir.is_dir():'
+    old: 'if prerecorded and sarif_dir is not None:'
     new: 'if False:'
   - name: the secret preflight writes into out/tools
     file: src/mara/pipeline.py

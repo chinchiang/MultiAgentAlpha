@@ -211,6 +211,9 @@ class _HfOnlyAuthRedirect(urllib.request.HTTPRedirectHandler):
         return new
 
 
+MAX_HTTP_BYTES = 10 * 1024 * 1024
+
+
 def _http_fetch(url: str, timeout: int = 60) -> tuple[bytes, dict]:
     req = urllib.request.Request(url, headers={"User-Agent": "mara-ml-bom/1"})
     token = os.environ.get(HF_TOKEN_ENV)
@@ -219,7 +222,13 @@ def _http_fetch(url: str, timeout: int = 60) -> tuple[bytes, dict]:
     opener = urllib.request.build_opener(_HfOnlyAuthRedirect)
     try:
         with opener.open(req, timeout=timeout) as r:
-            return r.read(), {k.lower(): v for k, v in r.headers.items()}
+            try:
+                body = r.read(MAX_HTTP_BYTES + 1)
+            except TypeError:
+                body = r.read()
+            if len(body) > MAX_HTTP_BYTES:
+                raise ValueError(f"{url}: response exceeds {MAX_HTTP_BYTES} bytes")
+            return body, {k.lower(): v for k, v in r.headers.items()}
     except urllib.error.HTTPError as e:
         raise ValueError(f"{url}: HTTP {e.code} ({'set ' + HF_TOKEN_ENV + ' for a gated repository' if e.code in (401, 403) else e.reason})") from e
     except urllib.error.URLError as e:
@@ -578,7 +587,9 @@ def verify_signature(cfg: MaraConfig, root: Path | str, runner=None) -> tuple[bo
 
 
 def cosign_sign_blob_cmd(bom_path: Path | str, bundle: Path | str, tools_dir: Path | str) -> list[str]:
-    exe = Path(tools_dir) / "bin" / "cosign"
+    base = Path(tools_dir) / "bin" / "cosign"
+    candidates = [base.with_suffix(".exe"), base.with_suffix(".cmd"), base.with_suffix(".bat"), base] if sys.platform == "win32" else [base]
+    exe = next((c for c in candidates if c.exists()), base)
     return [str(exe), "sign-blob", "--bundle", str(bundle), str(bom_path)]
 
 

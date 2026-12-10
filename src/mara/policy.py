@@ -234,8 +234,11 @@ def p6_psirt_scope(cfg: MaraConfig) -> PolicyResult:
     if not ps.enabled:
         return PolicyResult("P6", "psirt-scope", True, "PSIRT hand-off disabled (G-12 not yet wired; see governance check)")
     problems = []
-    if not ps.webhook_url.lower().startswith("https://"):
-        problems.append(f"webhook_url must be https:// (got {ps.webhook_url!r})")
+    parsed = urlparse(ps.webhook_url)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        problems.append(f"webhook_url must be https:// with a host (got {ps.webhook_url!r})")
+    elif parsed.username or parsed.password or parsed.query or parsed.fragment:
+        problems.append("webhook_url must not carry embedded credentials, query parameters or a fragment")
     if not ps.product.strip():
         problems.append("product identifier is empty")
     if not ps.token_env.strip():

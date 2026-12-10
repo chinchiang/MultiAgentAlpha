@@ -21,6 +21,7 @@ from ..context.repo_map import RepoContext, fence_safe, source_lines
 from ..exchange import (
     CANARY_PATH,
     COMMON_SYSTEM,
+    OK,
     PROVIDER_ERROR_RE,
     Canary,
     Derived,
@@ -121,7 +122,7 @@ def extraction_exchange(provider: Provider, ctx: RepoContext, *, role: Role, ask
         return ReplyRecord.of(outcome, role, provider.family.value, canary_echoes=int(echoed), canary_reports=reported,
                               invalid_items=invalid, voided=voided, counts={unverified_as: unverified})
 
-    if outcome.data is None or echoed:
+    if outcome.kind != OK or echoed:
         return None, record(voided=True)
     if not isinstance(data, dict):
         return None, record(invalid=1, voided=True)
