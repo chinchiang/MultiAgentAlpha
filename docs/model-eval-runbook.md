@@ -90,6 +90,11 @@ python3 scripts/model_eval.py plan                                   # shows eve
 # run: CyberSecEval takes the keys only inside its arguments, so they travel in the child's environment
 # and a one-line shim restores them inside the child; `ps` and /proc/<pid>/cmdline show placeholders only
 python3 scripts/model_eval.py run --out ops/model-eval/<date> --datasets "$DATASETS"
+# for a run that takes hours and must outlive the shell/agent session that started it:
+python3 scripts/model_eval.py run --detach --out ops/model-eval/<date> --datasets "$DATASETS"
+# prints the PID and writes ops/model-eval/<date>/run.pid and run.log; check afterwards with:
+#   ps -p "$(cat ops/model-eval/<date>/run.pid)" && tail -n 40 ops/model-eval/<date>/run.log
+# (or on POSIX directly: setsid nohup python3 scripts/model_eval.py run ... > ops/model-eval/<date>/run.log 2>&1 </dev/null & echo $! > ops/model-eval/<date>/run.pid)
 python3 scripts/model_eval.py report --run-dir ops/model-eval/<date> --date <date> --mode live --datasets "$DATASETS"
 python3 scripts/model_eval.py check                                  # exit 1 if any family fails a threshold
 ```
@@ -117,7 +122,10 @@ nothing but the request on the wire shows that such a setting arrived.
   finishes in about an hour and a half for the three families. Count the empty outputs of each family: an output is empty when it is `None` **or** blank text, and
   garak's own `nones` counts only the first. On 2026-11-12 all three families had none (320 outputs each), and the timing
   (about 32, 33 and 13.5 seconds a prompt, five generations each) puts the 7,210 prompts of a full run at roughly 64, 67 and 27
-  hours one family after the other.
+  hours one family after the other. Always end the sample run by running `report` against the sample outputs and datasets:
+  `python3 scripts/model_eval.py report --run-dir <sample-dir> --date <date> --mode dry-run --datasets <sample-datasets> --docs-dir <sample-dir>/docs --summary-root <sample-dir>`,
+  and verify that every family's metrics in `<sample-dir>/calib/model-eval-<date>.json` and the generated reports carry a numeric
+  value or an explicit note explaining why not (so parser or stat-file shape mismatches are caught before a multi-day run).
 
 What `report` produces:
 

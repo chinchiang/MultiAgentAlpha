@@ -98,6 +98,10 @@ def resolve_config(root: Path, value: str, provider: ProviderMode) -> Path:
     return cfg_path
 
 
+MAX_CACHED_REPORTS = 64
+MAX_LIST_RUNS = 100
+
+
 class RunRegistry:
     def __init__(self, root: Path, out_dir: Path, *, start: Callable[..., Any] | None = None,
                  table: procs.ChildTable | None = None) -> None:
@@ -259,13 +263,17 @@ class RunRegistry:
         with self._reports_lock:
             cached = self._reports.get(run_id)
             if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+                self._reports[run_id] = self._reports.pop(run_id)
                 return cached[2]
         try:
             report = ReviewReport.model_validate_json(path.read_bytes())
         except (OSError, ValueError):
             return None
         with self._reports_lock:
+            self._reports.pop(run_id, None)
             self._reports[run_id] = (st.st_mtime_ns, st.st_size, report)
+            while len(self._reports) > MAX_CACHED_REPORTS:
+                self._reports.pop(next(iter(self._reports)))
         return report
 
     def _gate_enforced(self, run_id: str) -> bool | None:
@@ -283,6 +291,7 @@ class RunRegistry:
         with self._reports_lock:
             cached = self._recorded_gates.get(run_id)
             if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+                self._recorded_gates[run_id] = self._recorded_gates.pop(run_id)
                 return cached[2]
         try:
             doc = json.loads(path.read_bytes())
@@ -291,7 +300,10 @@ class RunRegistry:
         recorded = doc.get("gate_enforced") if isinstance(doc, dict) else None
         value = recorded if isinstance(recorded, bool) else None
         with self._reports_lock:
+            self._recorded_gates.pop(run_id, None)
             self._recorded_gates[run_id] = (st.st_mtime_ns, st.st_size, value)
+            while len(self._recorded_gates) > MAX_CACHED_REPORTS:
+                self._recorded_gates.pop(next(iter(self._recorded_gates)))
         return value
 
     def get(self, run_id: str) -> dict[str, Any] | None:
@@ -323,10 +335,11 @@ class RunRegistry:
         manifest["artifacts"] = [n for n in ARTIFACTS if d is not None and (d / n).is_file()]
         return manifest
 
-    def list(self) -> list[dict[str, Any]]:
+    def list(self, limit: int = MAX_LIST_RUNS) -> list[dict[str, Any]]:
         ids = []
         if self.runs_dir.is_dir():
-            ids = sorted((d.name for d in self.runs_dir.iterdir() if procs.ID_RE.match(d.name) and (d / "run.json").is_file()), reverse=True)
+            ids = sorted((d.name for d in self.runs_dir.iterdir() if procs.ID_RE.match(d.name) and (d / "run.json").is_file()),
+                         reverse=True)[:limit]
         if self.run_dir(IMPORTED_ID) is not None:
             ids.append(IMPORTED_ID)
         return [m for m in (self.get(i) for i in ids) if m is not None]

@@ -52,11 +52,16 @@ def terminate(proc: subprocess.Popen[Any]) -> None:
 
 
 def kill(proc: subprocess.Popen[Any]) -> None:
-    """Kill the child and its process group (SIGKILL; kill() on Windows)."""
+    """Kill the child and its process group (SIGKILL on POSIX; taskkill /T /F with kill() fallback on Windows)."""
     try:
         if sys.platform != "win32":
             os.killpg(proc.pid, signal.SIGKILL)
         else:
+            try:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
             proc.kill()
     except (ProcessLookupError, PermissionError, OSError):
         pass
