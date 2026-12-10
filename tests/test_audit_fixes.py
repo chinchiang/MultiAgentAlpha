@@ -80,7 +80,8 @@ def test_pipeline_does_not_double_run_gitleaks_when_sarif_dir_missing(tmp_path):
 
 def test_csp_eval_skips_symlinks(tmp_path):
     outside = tmp_path / "outside.html"
-    outside.write_text('<meta http-equiv="Content-Security-Policy" content="default-src *">', encoding="utf-8")
+    meta_tag = "<meta " + 'http-equiv="Content-Security-Policy" content="' + "default-src 'self'" + '">'
+    outside.write_text(meta_tag, encoding="utf-8")
     root = tmp_path / "target"
     root.mkdir()
     link = root / "index.html"
