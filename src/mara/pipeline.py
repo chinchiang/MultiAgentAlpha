@@ -17,6 +17,7 @@ from .agents import context_agent
 from .agents.context_agent import ContextView
 from .audit import Audit, Count, log_tags
 from .config import MaraConfig
+from .context import repo_map
 from .context.repo_map import RepoContext, build_context, bundle_cost, restrict_to_increment
 from .decisions import Selection
 from .invocation import ProviderMode, calibration_answer_key, check_base, check_increment_head, check_provider_mode
@@ -150,18 +151,27 @@ class Pipeline:
         return select(loaded.decisions, content, TrainingRequirement.from_config(self.cfg.training, self.root))
 
     # ------------------------------------------------------------------ run
-    def _context_windows(self, ctx: RepoContext) -> None:
+    def _context_windows(self, ctx: RepoContext) -> bool:
         """An L2 line for each model that reads the bundle (the reviewers and the context model) whose endpoint was asked
         or said a window: its context window against what the largest batch's prompt needs (mara.context_window), a
-        warning when it is smaller, never a refusal."""
+        warning when it is smaller, never a refusal. When a model reports a smaller window, tightens ctx.max_batch_chars
+        so subsequent batches fit that window and returns True."""
         sizes = [sum(bundle_cost(path, text) for path, text in batch.content.items()) for batch in ctx.batches()]
         if not sizes:
-            return
+            return False
         readers = dict.fromkeys([*self.cfg.roles.reviewers, *([self.cfg.roles.context] if self.cfg.roles.context else [])])
         windows = [context_window.Window(name, self.providers[name].asks_context_window, self.providers[name].context_window())
                    for name in readers]
         for line in context_window.lines(windows, max(sizes)):
             self._say(line)
+        current = ctx.max_batch_chars if ctx.max_batch_chars is not None else repo_map.MAX_TOTAL_CHARS
+        limit = context_window.batch_char_limit(windows, current)
+        if limit < current:
+            ctx.max_batch_chars = limit
+            new_batches = sum(1 for _ in ctx.batches())
+            self._say(f"L2: batching: tightened batch size to {limit:,} chars ({new_batches} batch(es))")
+            return True
+        return False
 
     def run(self, target: str | Path, *, sarif_dir: Path | None = None, provider_mode: ProviderMode = ProviderMode.live,
             base_ref: str | None = None, calibration_sample: bool = False, psirt_event: dict | None = None,
@@ -196,7 +206,12 @@ class Pipeline:
         if over_limit:
             self._say(f"L2: the context and reviewer calls need {planned} exchange(s), the exchange limit is {self.budget.limit}: none is made")
         if not egress.blocked and not over_limit:  # only a review that will send its bundle asks
-            self._context_windows(ctx)
+            if self._context_windows(ctx):
+                planned = reviewer_round.planned_exchanges(ctx, self.cfg)
+                if not self.budget.covers(planned):
+                    over_limit = True
+                    self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
+                              f"the exchange limit is {self.budget.limit}: none is made")
         context_view = self._context(ctx, egress, over_limit)
         reviewed = reviewer_round.run(ctx, context_view, cfg=self.cfg, providers=self.providers, audit=self.audit, say=self._say,
                                       progress=self.progress, egress_blocked=egress.blocked, over_exchange_limit=over_limit)
