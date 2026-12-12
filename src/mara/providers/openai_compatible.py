@@ -34,6 +34,7 @@ the endpoint.
 
 from __future__ import annotations
 
+import math
 import os
 import random
 import ssl
@@ -96,7 +97,9 @@ def retry_delay(attempt: int, retry_after: str | None) -> float:
     """Seconds to wait after failed attempt `attempt` (1-based): Retry-After seconds if given, else backoff."""
     if retry_after is not None:
         try:
-            return min(max(float(retry_after), 0.0), RETRY_AFTER_CAP)
+            val = float(retry_after)
+            if math.isfinite(val):
+                return min(max(val, 0.0), RETRY_AFTER_CAP)
         except ValueError:
             pass  # an HTTP date or garbage: fall back to our own backoff
     return min(BACKOFF_BASE * 2 ** (attempt - 1) + random.random(), RETRY_AFTER_CAP)  # nosec B311 - jitter, not crypto
@@ -185,12 +188,15 @@ class OpenAICompatibleProvider(Provider):
             payload = r.json()
             choice = payload["choices"][0]
             message = choice["message"]
-        except (ValueError, KeyError, IndexError, TypeError):
+            usage = payload.get("usage")
+            if not (isinstance(choice, dict) and isinstance(message, dict) and (usage is None or isinstance(usage, dict))):
+                raise ValueError("malformed choice, message or usage")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             # error-shaped or non-JSON body behind a 2xx; the body itself never reaches a log or report
             raise RuntimeError("provider_malformed_payload") from None
         text = message.get("content") or ""
         finish = choice.get("finish_reason", "")
-        usage = payload.get("usage", {}) or {}
+        usage = usage or {}
         tokens: dict[str, Any] = {"input_tokens": usage.get("prompt_tokens") or 0, "output_tokens": usage.get("completion_tokens") or 0,
                   "served_model": str(payload.get("model") or "")[:200], "output_limit": max_tokens}
         if finish == "length":

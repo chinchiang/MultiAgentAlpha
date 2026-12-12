@@ -57,6 +57,11 @@ class _ContextItemRaw(BaseModel):
     line: int = Field(ge=1)
     quote: str = Field(min_length=3, max_length=400)
 
+    @field_validator("file")
+    @classmethod
+    def _one_path_form(cls, v: str) -> str:
+        return norm_path(v)
+
 
 class ContextItem(BaseModel):
     kind: str

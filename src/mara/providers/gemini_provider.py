@@ -87,9 +87,18 @@ class GeminiProvider(Provider):
             raise RuntimeError(f"provider_http_error:{r.status_code}")
         try:
             payload = r.json()
-            usage = payload.get("usageMetadata") or {}
-            candidates = payload.get("candidates") or []
-            blocked = (payload.get("promptFeedback") or {}).get("blockReason")
+            if not isinstance(payload, dict):
+                raise ValueError("payload must be an object")
+            usage = payload.get("usageMetadata")
+            candidates = payload.get("candidates")
+            prompt_fb = payload.get("promptFeedback")
+            if not ((usage is None or isinstance(usage, dict))
+                    and (candidates is None or isinstance(candidates, list))
+                    and (prompt_fb is None or isinstance(prompt_fb, dict))):
+                raise ValueError("malformed top-level fields")
+            usage = usage or {}
+            candidates = candidates or []
+            blocked = (prompt_fb or {}).get("blockReason")
         except (ValueError, AttributeError):
             raise RuntimeError("provider_malformed_payload") from None
         tokens: dict[str, Any] = {"input_tokens": usage.get("promptTokenCount") or 0,
@@ -100,10 +109,20 @@ class GeminiProvider(Provider):
             return RawReply(STOP_REFUSAL, **tokens)
         if not candidates:
             return RawReply(STOP_END, answer_text="", **tokens)
-        cand = candidates[0]
-        finish = cand.get("finishReason", "")
-        parts = (cand.get("content") or {}).get("parts") or []
-        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+        try:
+            cand = candidates[0]
+            if not isinstance(cand, dict):
+                raise ValueError("candidate must be an object")
+            finish = cand.get("finishReason", "")
+            content = cand.get("content")
+            if content is not None and not isinstance(content, dict):
+                raise ValueError("content must be an object")
+            parts = (content or {}).get("parts")
+            if parts is not None and not isinstance(parts, list):
+                raise ValueError("parts must be a list")
+            text = "".join(p.get("text", "") for p in (parts or []) if isinstance(p, dict) and not p.get("thought"))
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            raise RuntimeError("provider_malformed_payload") from None
         if finish == "MAX_TOKENS":
             # the output budget ran out (thinking models may spend it before any text): never a refusal
             return RawReply(STOP_MAX_TOKENS, answer_text=text, **tokens)
