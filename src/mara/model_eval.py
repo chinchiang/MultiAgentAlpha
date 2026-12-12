@@ -52,9 +52,10 @@ and without calling any endpoint (credentials unset) the command line was read b
 - The bedrock generator's options still hold `region` (default us-east-1) and `suppressed_params`; the
   OpenAICompatible generator still takes `uri` and reads OPENAICOMPATIBLE_API_KEY.
 - `scripts/model_eval.py plan` prints the same commands for the three families.
-Not checked on 0.17.1, because it needs the endpoints: that a probe runs, the report JSONL's `eval` rows
-(`total_evaluated`, `nones`), Opus 5.5 on Bedrock with `temperature` and `top_p` suppressed, and the internal gateway's
-certificate chain through SSL_CERT_FILE. The first run on the G-8 host starts with `garak_probes: [test.Test]`.
+Checked live on 0.17.1 on 2026-11-11 (`test.Test` across all three families, including Opus 5.5 on Bedrock with
+`temperature` and `top_p` suppressed and the internal gateway's CA chain through `SSL_CERT_FILE`) and 2026-11-12
+(64-prompt `promptinject` sample); its recorded shape (`total_evaluated`, `nones`) is pinned in
+`fixtures/model-eval/shapes/garak-0.17.1.json` (2026-12-09). Full `garak_probes` live runs remain pending.
 
 Re-checked on 2026-10-08 for the production panel (Claude on Bedrock, Gemini, GLM on the internal gateway):
 - garak 0.17.0 has a `bedrock` generator (Converse API, boto3 credential chain, generator options
@@ -924,8 +925,8 @@ def render_garak_report(summary: dict, results: list[FamilyResult], plan: EvalPl
 
 
 def render_cyberseceval_report(summary: dict, results: list[FamilyResult], plan: EvalPlan, relative_to: Path | str | None = None) -> str:
-    """`plan`'s CyberSecEval invocations are listed per family, or the reason a family has none (a Bedrock target); the run
-    directory is spelt as `relative_to` (shell_line)."""
+    """`plan`'s CyberSecEval invocations are listed per family, or the reason a family has none (an unsupported
+    provider); the run directory is spelt as `relative_to` (shell_line)."""
     fams = [r.target.family for r in results]
     th = summary["thresholds"]
     L = [_front_matter("cyberseceval", summary, fams), f"# CyberSecEval 4 評測（{summary['date']}）", "",

@@ -1,0 +1,23 @@
+focused:
+  - tests/test_cross_platform_fixes.py
+mutations:
+  - name: serve does not start the delayed redirect cleanup timer
+    file: src/mara/web/server.py
+    caught_by: tests/test_cross_platform_fixes.py::test_serve_schedules_delayed_cleanup_of_browser_redirect_file
+    old: "            redirect_timer.daemon = True\n            redirect_timer.start()"
+    new: "            redirect_timer.daemon = True"
+  - name: serve does not cancel the redirect cleanup timer on shutdown
+    file: src/mara/web/server.py
+    caught_by: tests/test_cross_platform_fixes.py::test_serve_schedules_delayed_cleanup_of_browser_redirect_file
+    old: "            if redirect_timer is not None:\n                redirect_timer.cancel()"
+    new: "            if redirect_timer is not None:\n                pass"
+  - name: win32 publication lock does not seek to byte 0 before locking
+    file: src/mara/report/publication.py
+    caught_by: tests/test_cross_platform_fixes.py::test_publication_win32_lock_seeks_zero_and_retries_nonblocking
+    old: "            while True:\n                lock.seek(0)\n                try:"
+    new: "            while True:\n                try:"
+  - name: win32 publication lock uses LK_LOCK instead of LK_NBLCK
+    file: src/mara/report/publication.py
+    caught_by: tests/test_cross_platform_fixes.py::test_publication_win32_lock_seeks_zero_and_retries_nonblocking
+    old: "                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)"
+    new: "                    msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)"

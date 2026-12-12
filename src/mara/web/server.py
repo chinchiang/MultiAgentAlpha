@@ -494,6 +494,9 @@ def _signals_ignored(previous: dict[int, Any]) -> Iterator[None]:
                 signal.signal(sig, handler)
 
 
+REDIRECT_TTL_SECONDS = 30.0
+
+
 def serve(*, host: str, port: int, root: Path, out_dir: Path, open_browser: bool, echo: Any = print) -> None:
     """Run until interrupted (Ctrl-C, SIGTERM, SIGHUP); then every child still running is stopped, and each run or job
     still running gets up to `procs.WAITER_JOIN_SECONDS` to be recorded: a stopped run cancelled, a stopped job with the
@@ -508,12 +511,16 @@ def serve(*, host: str, port: int, root: Path, out_dir: Path, open_browser: bool
             echo(f"stopped a {kind} an earlier server left running: {child_id}")
     previous = _stop_on_signals()
     redirect: Path | None = None
+    redirect_timer: threading.Timer | None = None
     try:
         if open_browser:
             import webbrowser
 
             redirect = open_file(httpd.out_dir, url, httpd.port)
             webbrowser.open(redirect.as_uri())
+            redirect_timer = threading.Timer(REDIRECT_TTL_SECONDS, redirect.unlink, kwargs={"missing_ok": True})
+            redirect_timer.daemon = True
+            redirect_timer.start()
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
@@ -521,5 +528,7 @@ def serve(*, host: str, port: int, root: Path, out_dir: Path, open_browser: bool
         with _signals_ignored(previous):  # a second signal must not cut the cleanup short
             echo("stopping: cancelling any running review and stopping any running job")
             httpd.close()
+            if redirect_timer is not None:
+                redirect_timer.cancel()
             if redirect is not None:
                 redirect.unlink(missing_ok=True)

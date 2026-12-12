@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -43,11 +44,18 @@ def _lock(out: Path) -> Iterator[None]:
 
         directory = out / LOCK_DIR
         directory.mkdir(exist_ok=True)
-        with (directory / "lock").open("ab") as lock:
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        with (directory / "lock").open("a+b") as lock:
+            while True:
+                lock.seek(0)
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.05)
             try:
                 yield
             finally:
+                lock.seek(0)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
     else:
         import fcntl
