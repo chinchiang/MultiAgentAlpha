@@ -219,9 +219,10 @@ def has_actions_inputs(target: Path) -> bool:
 def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, workspace: Workspace,
             in_country: bool = False, _neutral: dict[str, Path] | None = None) -> list[ToolRun]:
     """Run the deterministic tools over `target`, from the tool directory of `workspace`. `in_country` (a site other
-    than global, policy P9) runs osv-scanner against the workspace's offline OSV database (osv_db) and zizmor offline,
-    so that no tool sends anything of the target out of the country. Multiple tools run concurrently and their runs
-    are returned in the order of `wanted`."""
+    than global, policy P9) runs osv-scanner against the workspace's offline OSV database (osv_db), zizmor offline, and
+    semgrep with the pinned local rulesets only (setting aside MARA_SEMGREP_CONFIG), so that no tool sends anything of
+    the target out of the country. Multiple tools run concurrently and their runs are returned in the order of
+    `wanted`."""
     # tools run with cwd=target, so the report path must be absolute or it lands inside the target
     out_dir = out_dir.resolve()
     target = target.resolve()
@@ -260,11 +261,14 @@ def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, wo
                 # Pinned local rulesets (tools/versions.lock `semgrep-rules`) unless MARA_SEMGREP_CONFIG says
                 # otherwise; never `--config auto`, which turns metrics on and sends project identity to
                 # semgrep.dev (data-residency policy P5). Rule ids are normalised to the registry form.
-                from .semgrep_rules import default_configs, normalize_sarif, override_configs, scan_env
+                from .semgrep_rules import installed_rule_paths, normalize_sarif, override_configs, scan_env
                 from .semgrep_rules import scan_args as semgrep_args
 
-                configs = default_configs(workspace=workspace)
                 override = override_configs()
+                if in_country and override:
+                    _log.warning("semgrep: MARA_SEMGREP_CONFIG set aside, an in-country review uses the pinned local rules (P9)")
+                    override = []
+                configs = override or [str(p) for p in installed_rule_paths(workspace=workspace)]
                 if override:
                     # MARA_SEMGREP_CONFIG replaced the pinned rules: the run is still recorded, but never as pinned
                     from .semgrep_rules import unpinned_note

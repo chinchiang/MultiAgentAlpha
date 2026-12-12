@@ -465,6 +465,18 @@ def test_an_in_country_review_runs_zizmor_offline_and_without_the_token_whatever
     assert "MARA_ZIZMOR_ONLINE" in caplog.text, "the review says it set the variable aside"
 
 
+def test_an_in_country_review_runs_semgrep_with_pinned_rules_whatever_mara_semgrep_config_says(every_tool, monkeypatch, caplog):
+    target, out, _calls, ws = every_tool
+    monkeypatch.setenv("MARA_SEMGREP_CONFIG", "p/default")
+    argvs = _argvs(monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="mara.tools"):
+        [run] = runner.run_all(target, out, enabled=["semgrep"], workspace=ws, in_country=True)
+    assert run.ran
+    assert "p/default" not in argvs["semgrep"]
+    assert "UNPINNED" not in run.note
+    assert "MARA_SEMGREP_CONFIG" in caplog.text, "the review says it set the variable aside"
+
+
 def test_run_all_runs_multiple_tools_concurrently_and_preserves_order(every_tool, monkeypatch):
     import threading
 

@@ -78,7 +78,7 @@ class ModelSpec(BaseModel):
                 raise ValueError(f"model {self.name}: {field} is only valid with provider openai_compatible")
         if self.provider == "bedrock" and not self.region:
             raise ValueError(f"model {self.name}: provider bedrock needs region (e.g. ap-southeast-1)")
-        if self.provider in ("bedrock", "gemini") and self.base_url:
+        if self.provider in ("anthropic", "bedrock", "gemini") and self.base_url:
             raise ValueError(f"model {self.name}: provider {self.provider} takes no base_url; the vendor endpoint is fixed")
         if self.provider != "openai_compatible":
             return self

@@ -220,6 +220,7 @@ def test_p5_a_vendor_claim_on_an_openai_compatible_endpoint_needs_a_named_vendor
 def test_p2_rejects_non_openai_compatible_provider_for_deepseek():
     bad = _base()
     bad["models"][1]["provider"] = "anthropic"
+    bad["models"][1].pop("base_url", None)
     with pytest.raises(ValueError, match="P2"):
         MaraConfig.model_validate(bad)
 

@@ -527,3 +527,36 @@ def test_psirt_ops_cli_dry_run_status_record_and_close(tmp_path, monkeypatch):
     r = run("record", "--key", "nope", "--stage", "final_report", "--reference", "x")
     assert r.returncode == 2 and "no ledger item" in r.stderr
     assert pl.load_ledger(tmp_path / "ledger.json")["items"][key]["closed"]["reason"].startswith("PSIRT: false positive")
+
+
+def test_psirt_clients_ignore_proxy_environment_variables(monkeypatch):
+    """send_psirt and run_handshake build an explicit HTTPTransport so HTTP_PROXY/HTTPS_PROXY/ALL_PROXY cannot
+    divert a private or in-country PSIRT webhook through an external proxy (policy P9)."""
+    import mara.report.psirt_out as po
+
+    monkeypatch.setenv("PSIRT_WEBHOOK_TOKEN", "s3cret")
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.setenv(var, "http://proxy.invalid:8080")
+    mounts: list[dict] = []
+    real_client = httpx.Client
+
+    class _RecordingClient:
+        def __init__(self, **kw):
+            c = real_client(**kw)
+            try:
+                mounts.append(dict(c._mounts))
+            finally:
+                c.close()
+
+        def post(self, url, **kw):
+            return httpx.Response(200)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(po.httpx, "Client", _RecordingClient)
+    monkeypatch.setattr(pl.httpx, "Client", _RecordingClient)
+    cfg = _mock_cfg(webhook_url="https://psirt.example.internal/hook")
+    send_psirt([{"finding_id": "F-1", "dedupe_key": "k1"}], cfg)
+    pl.run_handshake(cfg)
+    assert mounts == [{}, {}]

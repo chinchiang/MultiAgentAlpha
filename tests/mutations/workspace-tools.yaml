@@ -94,12 +94,8 @@ mutations:
   - name: run_all scans with semgrep against the environment's rules
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_env.py::test_run_alls_semgrep_scan_uses_the_rules_of_the_workspace_given_not_of_MARA_TOOLS_DIR
-    old: '                configs = default_configs(workspace=workspace)
-
-      '
-    new: '                configs = default_configs(workspace=__import__("mara.workspace", fromlist=["Workspace"]).Workspace.from_env())
-
-      '
+    old: '                configs = override or [str(p) for p in installed_rule_paths(workspace=workspace)]'
+    new: '                configs = override or [str(p) for p in installed_rule_paths(workspace=__import__("mara.workspace", fromlist=["Workspace"]).Workspace.from_env())]'
   - name: run_all grades CSPs with the environment's driver
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_env.py::test_run_alls_csp_evaluator_step_uses_the_driver_of_the_workspace_given_not_of_MARA_TOOLS_DIR
