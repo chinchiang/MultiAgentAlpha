@@ -18,6 +18,7 @@ from typing import NamedTuple
 # a little under that, so the estimate errs high
 CHARS_PER_TOKEN = 2.8
 REPLY_TOKENS = 4096  # the least a reviewer's reply is left
+MIN_BATCH_CHARS = 8_000  # floor so a tiny window never collapses batches to zero
 
 
 def needed_tokens(batch_chars: int) -> int:
@@ -31,6 +32,16 @@ class Window(NamedTuple):
     model: str
     asked: bool  # its provider asks the endpoint (Provider.asks_context_window)
     loaded: int | None  # the window in tokens; None when it was not asked or did not say
+
+
+def batch_char_limit(windows: Sequence[Window], default_max: int) -> int:
+    """Maximum bundle characters per batch so every reporting model's context window holds the prompt plus REPLY_TOKENS,
+    clamped to [MIN_BATCH_CHARS, default_max]. Returns `default_max` when no model reports a smaller window."""
+    loaded = [w.loaded for w in windows if w.loaded is not None and w.loaded > 0]
+    if not loaded:
+        return default_max
+    budget = int(max(min(loaded) - REPLY_TOKENS, 0) * CHARS_PER_TOKEN)
+    return max(MIN_BATCH_CHARS, min(default_max, budget))
 
 
 def lines(windows: Sequence[Window], batch_chars: int) -> list[str]:

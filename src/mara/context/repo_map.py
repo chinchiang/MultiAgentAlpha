@@ -71,6 +71,20 @@ MANIFESTS = {
     "Cargo.toml",
     "Cargo.lock",
 }
+# Machine-generated lockfiles: deterministic L0 tools (osv-scanner, trivy, gitleaks) scan them directly on disk
+# regardless of MAX_FILE_BYTES. Small ones still enter the bundle; oversized ones are excluded as scanned by L0 so
+# real-world repositories with multi-megabyte lockfiles can still reach a complete review.
+LOCKFILES = {
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "poetry.lock",
+    "uv.lock",
+    "go.sum",
+    "Gemfile.lock",
+    "Cargo.lock",
+    "composer.lock",
+}
 # The path every exchange plants its canary at (mara.exchange.Canary). A target's own file of that name would sit in
 # the bundle beside the plant, and a finding that cites the path is set aside as a canary report: whatever the
 # target put there went unreviewed. Such a file is omitted, which leaves the coverage incomplete.
@@ -130,6 +144,7 @@ class RepoContext:
     changed: list[str] = field(default_factory=list)
     related: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
+    max_batch_chars: int | None = None
 
     @property
     def complete(self) -> bool:
@@ -152,10 +167,11 @@ class RepoContext:
 
     def batches(self):
         """Bound every reviewer request, retaining a manifest for the entire review."""
+        limit = self.max_batch_chars if self.max_batch_chars is not None else MAX_TOTAL_CHARS
         batch, size = {}, 0
         for path, text in self.content.items():
             cost = bundle_cost(path, text)
-            if batch and size + cost > MAX_TOTAL_CHARS:
+            if batch and size + cost > limit:
                 yield replace(self, content=batch)
                 batch, size = {}, 0
             batch[path] = text
@@ -507,7 +523,17 @@ _PY_IMPORT = re.compile(
     r"^[ \t]*(?:from[ \t]+([.\w]+)[ \t]+import[ \t]*(\([^)]*\)|[^\n#;]*)|import[ \t]+([\w.]+(?:[ \t]*,[ \t]*[\w.]+)*))", re.M)
 # JS/TS: only relative specifiers are resolvable inside the bundle; bare specifiers are node_modules
 _JS_IMPORT = re.compile(r"""(?:require\(\s*|from\s+|import\s+)['"](\.{1,2}/[^'"]+)['"]""")
-_JS_SUFFIXES = ("", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.jsx")
+_JS_EXTS = (".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
+_JS_SUFFIXES = ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts",
+                "/index.ts", "/index.tsx", "/index.js", "/index.jsx", "/index.mjs", "/index.mts")
+_GO_IMPORT_SINGLE = re.compile(r'^\s*import\s+(?:[A-Za-z_.\w]*\s+)?"([^"]+)"', re.M)
+_GO_IMPORT_BLOCK = re.compile(r"^\s*import\s*\(([^)]*)\)", re.M | re.S)
+_GO_QUOTED = re.compile(r'"([^"]+)"')
+_RUST_MOD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;", re.M)
+_RUST_USE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+(?:crate|super)::([A-Za-z_]\w*)", re.M)
+_JAVA_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([A-Za-z_][\w.]*)\s*;?", re.M)
+_C_INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
+_C_EXTS = (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp")
 
 
 def _py_module_names(rel: str) -> set[str]:
@@ -559,11 +585,61 @@ def _js_import_specs(rel: str, text: str) -> set[str]:
     return out
 
 
+def _go_import_specs(text: str) -> set[str]:
+    paths = set(_GO_IMPORT_SINGLE.findall(text))
+    for block in _GO_IMPORT_BLOCK.findall(text):
+        paths.update(_GO_QUOTED.findall(block))
+    return {f"go:{p.strip('/')}" for p in paths if "/" in p}
+
+
+def _rust_import_specs(rel: str, text: str) -> set[str]:
+    base = os.path.dirname(rel)
+    out: set[str] = set()
+    for name in _RUST_MOD.findall(text) + _RUST_USE.findall(text):
+        for prefix in (base, "src"):
+            for cand in (f"{name}.rs", f"{name}/mod.rs"):
+                joined = os.path.normpath(os.path.join(prefix, cand)).replace("\\", "/")
+                if not joined.startswith(".."):
+                    out.add(joined)
+    return out
+
+
+def _java_import_specs(text: str) -> set[str]:
+    out: set[str] = set()
+    for imp in _JAVA_IMPORT.findall(text):
+        parts = [p for p in imp.split(".") if p and p != "*"]
+        if len(parts) >= 2:
+            rel_path = "/".join(parts)
+            out.add(f"jvm:{rel_path}.java")
+            out.add(f"jvm:{rel_path}.kt")
+            out.add(f"jvm:{rel_path}.kts")
+    return out
+
+
+def _c_include_specs(rel: str, text: str) -> set[str]:
+    out: set[str] = set()
+    base = os.path.dirname(rel)
+    for inc in _C_INCLUDE.findall(text):
+        joined = os.path.normpath(os.path.join(base, inc)).replace("\\", "/")
+        if not joined.startswith(".."):
+            out.add(joined)
+        out.add(f"cinc:{inc.lstrip('./')}")
+    return out
+
+
 def _import_specs(rel: str, text: str) -> set[str]:
     if rel.endswith(".py"):
         return _py_import_specs(rel, text)
-    if rel.endswith((".js", ".ts", ".tsx", ".jsx")):
+    if rel.endswith(_JS_EXTS):
         return _js_import_specs(rel, text)
+    if rel.endswith(".go"):
+        return _go_import_specs(text)
+    if rel.endswith(".rs"):
+        return _rust_import_specs(rel, text)
+    if rel.endswith((".java", ".kt", ".kts")):
+        return _java_import_specs(text)
+    if rel.endswith(_C_EXTS):
+        return _c_include_specs(rel, text)
     return set()
 
 
@@ -595,7 +671,18 @@ def import_neighbours(ctx: RepoContext, changed: list[str]) -> list[str]:
         """`importer`'s import `spec` reaches bundle file `rel`. A package import also reaches the files below
         it when looking forward (context for the changed file); looking back, importing a package is no
         import of each of its submodules (`from app import helpers` does not use app/models.py)."""
-        if not importer.endswith(".py"):  # a resolved JS/TS path (one per candidate suffix): that file itself
+        if spec.startswith("go:"):
+            if not rel.endswith(".go"):
+                return False
+            pkg_dir = os.path.dirname(rel)
+            return bool(pkg_dir) and (spec[3:] == pkg_dir or spec[3:].endswith("/" + pkg_dir))
+        if spec.startswith("jvm:"):
+            suffix = spec[4:]
+            return rel == suffix or rel.endswith("/" + suffix)
+        if spec.startswith("cinc:"):
+            suffix = spec[5:]
+            return rel == suffix or rel.endswith("/" + suffix)
+        if not importer.endswith(".py"):  # resolved relative path (JS/TS, Rust, C/C++): that file itself
             return spec == rel
         return _module_matches(names_of[rel], spec) or (package and _in_package(rel, spec))
 
@@ -646,7 +733,8 @@ def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[
         if ctx.omitted.get(rel) != "repository_size_limit":
             continue
         try:
-            text = redact_secrets(_read_bounded(ctx.root, Path(rel)))
+            raw_text = _read_bounded(ctx.root, Path(rel))
+            text = redact_secrets(raw_text)
         except (OSError, ValueError, UnicodeError):
             ctx.omitted[rel] = "unreadable_unsafe_or_oversize"
             continue
@@ -654,6 +742,15 @@ def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[
             total += len(text)
             ctx.content[rel] = text
             del ctx.omitted[rel]
+            if text != raw_text and rel not in ctx.redacted:
+                ctx.redacted.append(rel)
+            for pat, fmt in _ENTRY_PATTERNS:
+                for m in pat.finditer(text):
+                    route = m.group(pat.groups)
+                    if _ROUTE.fullmatch(route):
+                        ctx.entry_points.append(fmt.format(route))
+                    else:
+                        ctx.entry_points_skipped += 1
     for rel in changed:
         if rel not in ctx.content and rel not in ctx.excluded and rel not in ctx.omitted:
             ctx.omitted[rel] = "changed_file_not_in_bundle"
@@ -730,6 +827,9 @@ def build_context(root: str | Path) -> RepoContext:
         # are there so that the common ones cannot be
         if not known and (data is None or not looks_like_text(data)):
             ctx.excluded[rel] = "unsupported_format"
+            continue
+        if data is not None and len(data) > MAX_FILE_BYTES and p.name in LOCKFILES and looks_like_text(data):
+            ctx.excluded[rel] = "oversize_lockfile_scanned_by_l0"
             continue
         try:
             if data is None or len(data) > MAX_FILE_BYTES:
