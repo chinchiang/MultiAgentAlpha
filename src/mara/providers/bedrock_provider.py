@@ -30,6 +30,13 @@ from .anthropic_provider import MAX_TOKENS, AnthropicProvider, thinking_for
 from .base import STOP_END, STOP_MAX_TOKENS, RawReply
 
 SUBMIT_TOOL = "submit_result"
+_BOTOCORE_CONNECTION_ERRORS = frozenset({
+    "EndpointConnectionError",
+    "ConnectTimeoutError",
+    "ReadTimeoutError",
+    "ConnectionClosedError",
+    "ProxyConnectionError",
+})
 TOOL_INSTRUCTION = (f"Deliver your answer by calling the {SUBMIT_TOOL} tool exactly once. Its input is the complete JSON "
                     "object the instructions above describe. Do not put the answer in plain text.")
 
@@ -61,6 +68,8 @@ class BedrockProvider(AnthropicProvider):
             # TokenRetrievalError, UnauthorizedSSOTokenError ...); their messages may name the profile or the
             # cache path, so only the code leaves this layer
             if type(e).__module__.startswith("botocore"):
+                if type(e).__name__ in _BOTOCORE_CONNECTION_ERRORS:
+                    raise RuntimeError("provider_connection_failed") from None
                 raise RuntimeError("provider_auth_failed") from None
             raise
 

@@ -195,8 +195,10 @@ class ChildTable:
         code = proc.wait()
         with self.lock:
             child = self._children[(name, child_id)]
-            on_exit(child_id, code, child.stopped)
-            child.proc = None
+            try:
+                on_exit(child_id, code, child.stopped)
+            finally:
+                child.proc = None
 
     def running(self, name: str, child_id: str) -> bool:
         with self.lock:
@@ -211,7 +213,7 @@ class ChildTable:
             child = self._children.get((name, child_id))
             if child is None:
                 return "unknown"
-            to_stop = child.proc if child.proc is not None and child.proc.poll() is None else None
+            to_stop = child.proc if child.proc is not None and not child.stopped and child.proc.poll() is None else None
             if to_stop is not None:
                 child.stopped = True
         if to_stop is not None:

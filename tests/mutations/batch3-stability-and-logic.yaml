@@ -1,0 +1,38 @@
+focused:
+  - tests/test_batch3_stability_and_logic.py
+mutations:
+  - name: GeminiProvider does not URL-encode spec.model in the request path
+    file: src/mara/providers/gemini_provider.py
+    caught_by: tests/test_batch3_stability_and_logic.py::test_gemini_provider_url_encodes_model_id
+    old: "        path = f\"/models/{quote(self.spec.model, safe='')}:generateContent\""
+    new: "        path = f\"/models/{self.spec.model}:generateContent\""
+  - name: BedrockProvider maps botocore network errors to provider_auth_failed
+    file: src/mara/providers/bedrock_provider.py
+    caught_by: tests/test_batch3_stability_and_logic.py::test_bedrock_provider_maps_botocore_network_errors_to_connection_failed
+    old: "                if type(e).__name__ in _BOTOCORE_CONNECTION_ERRORS:"
+    new: "                if False:"
+  - name: reviewer_round verifies provenance only against the single batch
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_batch3_stability_and_logic.py::test_reviewer_round_verifies_cross_batch_context_view_provenance
+    old: "                                          context_dimensions=cfg.context_dimensions, verify_ctx=ctx)"
+    new: "                                          context_dimensions=cfg.context_dimensions)"
+  - name: review_dimension ignores verify_ctx and checks only the batch
+    file: src/mara/agents/reviewer.py
+    caught_by: tests/test_batch3_stability_and_logic.py::test_reviewer_round_verifies_cross_batch_context_view_provenance
+    old: "                    p.verified = base.verify_quote(verify_ctx or ctx, p.file, p.line, p.quote)"
+    new: "                    p.verified = base.verify_quote(ctx, p.file, p.line, p.quote)"
+  - name: ChildTable._wait leaves child.proc set when on_exit raises
+    file: src/mara/web/procs.py
+    caught_by: tests/test_batch3_stability_and_logic.py::test_child_table_wait_clears_proc_on_on_exit_error_and_stop_is_idempotent
+    old: "            try:\n                on_exit(child_id, code, child.stopped)\n            finally:\n                child.proc = None"
+    new: "            on_exit(child_id, code, child.stopped)\n            child.proc = None"
+  - name: ChildTable.stop stops an already-stopped child a second time
+    file: src/mara/web/procs.py
+    caught_by: tests/test_batch3_stability_and_logic.py::test_child_table_wait_clears_proc_on_on_exit_error_and_stop_is_idempotent
+    old: "            to_stop = child.proc if child.proc is not None and not child.stopped and child.proc.poll() is None else None"
+    new: "            to_stop = child.proc if child.proc is not None and child.proc.poll() is None else None"
+  - name: JobRegistry.cancel does not clear _timed_out before stopping
+    file: src/mara/web/jobs.py
+    caught_by: tests/test_batch3_stability_and_logic.py::test_job_registry_cancel_wins_over_concurrent_timeout
+    old: "        with self._lock:\n            self._timed_out.discard(job_id)\n        if not procs.ID_RE.match(job_id)"
+    new: "        if not procs.ID_RE.match(job_id)"

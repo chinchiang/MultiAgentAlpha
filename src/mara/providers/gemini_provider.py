@@ -25,6 +25,7 @@ import os
 import time
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -69,7 +70,7 @@ class GeminiProvider(Provider):
             "generationConfig": {"temperature": 0.0, "maxOutputTokens": max_tokens,
                                  "responseMimeType": "application/json", "responseJsonSchema": schema},
         }
-        path = f"/models/{self.spec.model}:generateContent"
+        path = f"/models/{quote(self.spec.model, safe='')}:generateContent"
         for attempt in range(1, self.max_attempts + 1):
             last = attempt == self.max_attempts
             try:
