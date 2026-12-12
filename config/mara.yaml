@@ -79,6 +79,7 @@ allow_source_code_to_non_on_prem: false
 #   P6 psirt-scope      when the PSIRT hand-off is enabled: https webhook, product set, token from env, tiers within A/B, severities within Critical/High
 #   P7 ml-bom           when ml_bom.required: every self-hosted model has a complete CycloneDX ML-BOM component (safetensors hashes, licence, source, signature)
 #   P8 unsupervised-reject  gate.unsupervised_reject_allowed=true only while calib/latest.json records a passing Alternative Annotator Test (live, < 90 days); false queues every rejected or dropped finding for its rejection review
+#   P9 in-country       when site: prc, every non-mock model is openai_compatible on a private host, ticketing is none, and PSIRT stays on a private host
 anthropic_covered_models_authorized: false
 anthropic_covered_models_authorization_ref: ""
 reduced_panel_reason: ""

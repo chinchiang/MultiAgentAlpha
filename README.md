@@ -363,10 +363,10 @@ the approval recorded in `retention_approval_ref`; any other retained model stil
 PRC-affiliated: policy P2 holds it to on-prem endpoints and refuses its vendor APIs (bigmodel.cn,
 z.ai) exactly like DeepSeek's. No model id in the file is provisional any more: the Gemini and GLM ids were
 checked against their endpoints' model lists on 2026-10-07 (the comments next to them record it), and all three
-models answered in the live calibration of 2026-10-08. Check a new id the same way before its first live run. G-8 runs garak against all three families
-(Claude through garak's `bedrock` generator, Gemini and GLM through OpenAI-compatible endpoints) and
-CyberSecEval against Gemini and GLM; CyberSecEval has no Bedrock provider (see G-8 below). See the report, Part VIII, for the
-site-by-site deployment pattern and the separate handling of 上海／重慶.
+models answered in the live calibrations of 2026-10-08 and 2026-12-08. Check a new id the same way before its first
+live run. G-8 runs garak and CyberSecEval against all three families (Claude through garak's `bedrock` generator and
+MARA's boto3 Converse shim for CyberSecEval, Gemini and GLM through OpenAI-compatible endpoints; see G-8 below). See
+the report, Part VIII, for the site-by-site deployment pattern and the separate handling of 上海／重慶.
 
 The organisation's private DNS zones go in `private_dns_suffixes` (`.corp.example`), which P2 and P5
 then treat like `.internal`; a zone needs two labels and lower case, so `.com` or a single label is
@@ -597,12 +597,9 @@ no longer hides a crashed or leaking gitleaks run behind `continue-on-error` (`.
 allowlists exact known synthetic values; all fixture paths remain scanned). Since 2026-09-13 the scan
 itself is `scripts/gitleaks_ci.py` with the gitleaks pinned in `tools/versions.lock` (PR: the PR's
 commits; push: every new commit), not gitleaks-action, so no action downloads its own tool and the
-L0 job needs no `pull-requests` permission. `docs/actions-inventory-2026-10-12.md` is the latest dated inventory:
-four workflows as of its date, all rated None and every `uses:` pinned to a SHA that still matches its tag comment
-(several actions have newer releases, listed in its section 3, for Dependabot to bump), with no zizmor finding on
-them (the 2026-10-03 `bot-conditions` finding is gone since the Dependabot guard). `osv-watch.yml` was added
-2026-10-29 as a fifth workflow, so there are five now; a re-run of the inventory covers it. The seeded fixtures keep
-their deliberate gaps and stay Critical.
+L0 job needs no `pull-requests` permission. `docs/actions-inventory-2026-12-12.md` is the latest dated inventory: five workflows (including `osv-watch.yml`, added
+2026-10-29), all rated None and every `uses:` pinned to a SHA. The seeded fixtures keep their deliberate gaps and stay
+Critical.
 
 ## Pinned, verified L0 tools (Appendix E, prompt 7)
 
@@ -854,8 +851,9 @@ matter (`mode: live`, families covering the config, within 90 days). garak reach
 Gemini through its OpenAI-compatible endpoint; CyberSecEval reaches Gemini the same way (its own GOOGLEGENAI
 provider would put the key in the URL) and GLM with `SSL_CERT_FILE` set to the public roots plus `ca_bundle`; when
 `model_eval.judge_ca_bundle` names the CA of the CyberSecEval judge's endpoint, every family's run gets it in that file too.
-CyberSecEval at the pinned ref has no Bedrock provider: `plan` lists that as skipped, `run` exits 1 and the
-anthropic family's two CyberSecEval metrics stay missing, so G-8 stays red for it until there is a route.
+CyberSecEval at the pinned ref has no built-in Bedrock provider, so MARA registers a boto3 Converse shim at run time
+(`_BEDROCK_SHIM`, `CSE_BEDROCK_MAX_TOKENS = 16384`) for Claude on Bedrock; full live garak and CyberSecEval runs across
+all three families have not yet been completed, so G-8 stays red until they are recorded.
 `fixtures/model-eval/` holds synthetic outputs for the parser tests. The first live calibration ran on
 2026-10-08 (about four hours for the five samples); a truncation is never a canary echo, because three of
 GLM's four echoes in that run were truncated calls quoting a canary report that never closed. A reply that
@@ -1038,13 +1036,11 @@ training/          AI-literacy curriculum, quiz and register (G-13)
 
 Prototype. The CVSS 4.0 calculator is verified against FIRST's reference implementation; the
 weighted score, tiering and blinding logic are unit-tested. The live providers have been exercised against
-the production panel (Claude on Bedrock, Gemini, self-hosted GLM): the first live review and live
-calibration ran on 2026-10-07 and 2026-10-08 (`docs/calibration-2026-10-08.md`, G-9). The vote weights in
-`config/mara.yaml` are still 1.0: that calibration suggested weights from 51 labels, too few to adopt, and
-a decision to adopt them waits for a second live period and human adjudications (`docs/assessment-2026-10-12.md`,
-question 59). Since exchange version 2 (currently `mara.exchange.EXCHANGE_VERSION`, 6) the refusal, invalid and
-truncation counts are not comparable with that first period (recorded under version 1), so the next live calibration
-sets a new baseline. Since v0.9.0 reviews can also be started and
-read from the local workbench (`mara serve`); its end-to-end tests and browser walkthrough use the mock providers.
-A live review started from the page runs the same `mara review` command, but none has yet been run against the
-production panel.
+the production panel (Claude on Bedrock, Gemini, self-hosted GLM): live calibrations ran on 2026-10-08
+(`docs/calibration-2026-10-08.md`, exchange version 1) and 2026-12-08 (`docs/calibration-2026-12-08.md`, G-9,
+`mara.exchange.EXCHANGE_VERSION` 6, setting the current baseline). The vote weights in `config/mara.yaml` are still
+1.0: both calibrations ran on 51 synthetic labels without human adjudications, and adopting suggested weights waits for
+human decisions and review of the 2026-12-08 reliability signals (`docs/assessment-2026-10-12.md`, question 59). Since
+v0.9.0 reviews can also be started and read from the local workbench (`mara serve`); its end-to-end tests and browser
+walkthrough use the mock providers. A live review started from the page runs the same `mara review` command, but none
+has yet been run against the production panel.

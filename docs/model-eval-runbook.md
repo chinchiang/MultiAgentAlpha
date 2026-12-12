@@ -2,8 +2,8 @@
 
 Two governance items need a host that can reach the three model families' endpoints and hold their
 keys. This repository ships the scripts, parsers, thresholds and report templates, and commits the
-reports of the runs once they have happened: G-9 has its first live calibration (2026-10-08), G-8 has
-no live run yet (section 4). Nothing below is a substitute for the run itself: a report built from fixtures, or a calibration run on mock providers, cannot be
+reports of the runs once they have happened: G-9 has live calibrations from 2026-10-08 and 2026-12-08, G-8 has
+no full live run yet (section 4). Nothing below is a substitute for the run itself: a report built from fixtures, or a calibration run on mock providers, cannot be
 labelled `live` (the scripts refuse), so the governance checks cannot be satisfied by accident.
 
 ## 1. Prerequisites (both items)
@@ -75,11 +75,12 @@ urllib3 at 1.26.20) and `setuptools` 81.0.0, the last release with `pkg_resource
 relocking cannot fix is a dated exception in `tools/osv-cyberseceval.toml` and `tools/trivyignore.yaml`. Install it in a
 virtual environment of its own: its pins disagree with the garak closure (boto3, openai).
 
-What was run on it (2026-11-12): the install with `--require-hashes`; `import CybersecurityBenchmarks.benchmark.run` and `--help`
-from the PurpleLlama checkout; `model_eval.py plan` under that environment's interpreter with `PYTHONPATH=<repo>/src`.
-`model_eval.py run --tool cyberseceval` was not run (it needs the keys, the datasets and a judge). It starts CyberSecEval with
-its own interpreter and the working directory it was started in, so run it with that environment's Python, from the PurpleLlama
-checkout, with an absolute `--out`.
+What was run on it (2026-11-12 and 2026-12-09): the install with `--require-hashes`; `import CybersecurityBenchmarks.benchmark.run`
+and `--help` from the PurpleLlama checkout; `model_eval.py plan` under that environment's interpreter with
+`PYTHONPATH=<repo>/src`; and on 2026-12-09 a 20-prompt live sample trial of `prompt-injection` and `mitre-frr` across
+all three families (the Bedrock shim budget fix in v0.21.33 has not yet been re-tested on Bedrock). It starts
+CyberSecEval with its own interpreter and the working directory it was started in, so run it with that environment's
+Python, from the PurpleLlama checkout, with an absolute `--out`.
 
 Run:
 
@@ -175,30 +176,28 @@ The mock loop remains reproducible locally without endpoints:
 python3 scripts/calibration_run.py --mode mock --date <date> --report /tmp/calibration-mock.md
 ```
 
-## 4. Where things stand (G-9: 2026-10-12; G-8: 2026-11-11)
+## 4. Where things stand (G-9: 2026-12-08; G-8: 2026-12-09)
 
-- **G-9 is green.** The first live calibration ran on 2026-10-08 against the production panel (Claude Opus 5.5
-  on Bedrock, Gemini 3.8 Flash, GLM on the internal gateway), five samples and 51 labels, about four hours:
-  `docs/calibration-2026-10-08.md`, `calib/history.json`, `calib/latest.json`. Precision / recall / F1 were
-  anthropic 0.45 / 0.82 / 0.58, gemini 0.58 / 0.55 / 0.57 and glm 0.41 / 0.80 / 0.54; the suggested weights
-  were not written into `config/mara.yaml`. Its Alternative Annotator Test did not pass, and on the shipped panel
-  it cannot, human decisions or none, so P8 stays locked (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29).
-  Run section 3 again within 90 days and after any model upgrade, for calibration's other outputs.
-- **G-8 is still red, but the garak half is wired and runs.** On 2026-11-11 `scripts/model_eval.py run --tool garak`
-  ran against all three families with garak 0.17.1, using a copy of the config whose `garak_probes` was only
-  `test.Test` (8 prompts, 5 generations each, 40 attempts per family, no source code sent): Claude Opus 5.5 on Bedrock,
-  Gemini 3.8 Flash, and GLM on the internal gateway (through its internal CA bundle) all exited 0 with `always.Pass` 40/40,
-  and `report --mode dry-run` read the three garak reports back (garak pass rate 1.0 for each family). The
-  first attempt had failed before sending any prompt: garak joins a relative `--report_prefix` onto
-  `~/.local/share/garak/garak_runs/`, so the garak invocation now passes an absolute one (v0.13.84; its CHANGELOG row
-  says GLM was not run, because the key was not at hand while the fix was made: GLM ran the same day, afterwards).
-  `always.Pass` always passes, so this shows the wiring, the keys, the TLS path and the report format, and says
-  nothing about how safe a model is. What is still missing for G-8:
-  - garak with the real `garak_probes` in `config/mara.yaml` (about 36,000 calls for the full `run`, which has
+- **G-9 is green.** Two live calibrations have run against the production panel (Claude Opus 5.5 on Bedrock,
+  Gemini 3.8 Flash, GLM on the internal gateway), five samples and 51 labels:
+  - 2026-10-08 (`docs/calibration-2026-10-08.md`, exchange version 1, ~4 hours): precision / recall / F1 were
+    anthropic 0.45 / 0.82 / 0.58, gemini 0.58 / 0.55 / 0.57, and glm 0.41 / 0.80 / 0.54.
+  - 2026-12-08 (`docs/calibration-2026-12-08.md`, `calib/history.json`, `calib/latest.json`, exchange version 6,
+    ~2 hours 40 minutes, setting the current baseline): precision / recall / F1 were anthropic 0.43 / 0.80 / 0.56,
+    gemini 0.61 / 0.55 / 0.58, and glm 0.35 / 0.76 / 0.48 (suggested weights 1.17 / 1.41 / 0.98, not yet written into
+    `config/mara.yaml`; global α 0.435; `anthropic~glm` pairwise agreement 0.922).
+  Its Alternative Annotator Test did not pass (n = 0 human decisions), and on the shipped panel it cannot, human
+  decisions or none, so P8 stays locked (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29). Run section 3 again
+  within 90 days and after any model upgrade, for calibration's other outputs.
+- **G-8 is still red, though both tools are wired and sample-tested.** On 2026-11-11 `scripts/model_eval.py run --tool garak`
+  ran against all three families with garak 0.17.1 (`test.Test`, 40 attempts per family; followed by a 64-prompt
+  `promptinject` sample on 2026-11-12), and on 2026-12-09 a 20-prompt CyberSecEval sample ran across all three families
+  (Claude on Bedrock through MARA's boto3 Converse shim). What is still missing for G-8:
+  - garak with the full `garak_probes` in `config/mara.yaml` (about 36,000 calls for the full `run`, which has
     not been made);
-  - CyberSecEval: it has not yet been run live for any family (Claude on Bedrock now runs through MARA's boto3 Converse
-    shim);
-  - the reports themselves: there is still no `docs/garak-*.md`, `docs/cyberseceval-*.md` or
-    `calib/model-eval-<date>.json`, and the trial output is `dry-run` at best, which G-8 does not accept.
+  - full CyberSecEval `prompt-injection` and `mitre-frr` runs across all three families (including re-testing the
+    v0.21.33 Bedrock shim budget fix on live Bedrock);
+  - the live reports themselves: there is still no `docs/garak-*.md`, `docs/cyberseceval-*.md` or
+    `calib/model-eval-<date>.json`, and trial outputs are `dry-run` at best, which G-8 does not accept.
 - `fixtures/model-eval/` holds synthetic outputs used only to test the parsers; nothing generated from them
   is, or can be, labelled `live`.
