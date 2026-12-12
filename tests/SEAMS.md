@@ -95,8 +95,10 @@ agents call `complete` with keywords and the prompt the tests inspect is `user`;
 `system`, which the reviewer agent sends as the common system prompt followed by its own instructions
 (`mara.exchange.call`). The entry points the tests call directly, each with such a provider:
 
-- `reviewer.review_dimension(provider, ctx, dimension, canary=None, context_view=None)`: tests hand in an
-  `exchange.Canary()` of their own, to know the token a canary echo would carry.
+- `reviewer.review_dimension(provider, ctx, dimension, canary=None, context_view=None, *, context_dimensions=CONTEXT_DIMENSIONS,
+  verify_ctx=None)`: tests hand in an `exchange.Canary()` of their own, to know the token a canary echo would carry;
+  `reviewer_round._review` passes each batch as `ctx` and the full context as `verify_ctx`, which every quote is verified
+  against (`test_batch3_stability_and_logic.py`).
 - `context_agent.run_context_agent(provider, ctx)`
 - `skeptic.run_skeptic(provider, ctx, findings)`, `redteam.run_redteam(provider, ctx, findings)`,
   `judge.run_judge(provider, batch, pass_id)`
@@ -118,8 +120,10 @@ Studio's /api/v0/models at the server's root), and `budget.Limited` through it. 
 provider's `context_window` of a `Pipeline` with monkeypatch before `run` (the mock config sets no exchange limit, so no
 `budget.Limited` wraps them; the review with `max_exchanges: 0` is wrapped and asks nothing), reads the `L2: context
 window:` lines of `Pipeline.log`, and computes the largest batch with `build_context` and `bundle_cost` as
-`Pipeline._context_windows` does; the providers' `asks_context_window` is left as each class sets it;
-`mara.context_window.needed_tokens` and `lines` are read at their interface.
+`Pipeline._context_windows` does (which returns `bool` and tightens `RepoContext.max_batch_chars` when a model's context
+window requires smaller batches, `test_arch_lockfile_multilang_batching.py`); the providers' `asks_context_window` is
+left as each class sets it; `mara.context_window.needed_tokens`, `batch_char_limit` and `lines` are read at their
+interface.
 
 ## The workbench (`src/mara/web/`)
 
@@ -234,10 +238,10 @@ session fail or pass.
   and `verify_signature`, `mara.decisions.read_backlog`, `TrainingRequirement.from_config_file` and `from_config`, and
   `mara.invocation.calibration_answer_key` and `check_calibration_sample`. A test that left it out passes the repository
   (`Workspace` of it, or its path), which is what the working directory was. `test_policy.py`, `test_ml_bom.py`.
-- `MaraConfig` reads no workspace when it is built: its validator runs P1 to P6 only (`mara.policy.config_policies`),
+- `MaraConfig` reads no workspace when it is built: its validator runs P1 to P6 and P9 (`mara.policy.config_policies`),
   and `mara.config.load_config` runs P7 and P8 once the config is built. A test that needs P7 or P8 to refuse a config
   writes it to a file and loads it with `load_config` in a workspace of its own; one that builds a config with
-  `model_validate` meets P1 to P6 only.
+  `model_validate` meets P1 to P6 and P9 only.
   `test_policy.py::test_a_config_is_built_without_reading_a_workspace_and_its_workspace_refuses_it_when_it_loads`.
 - `mara.policy.check_config_file(path, workspace)` reports the policies of a config file with P7 and P8 read from that
   workspace; `mara.web.env.configs(root)` passes the workspace it lists, so a test of the environment page puts the
@@ -262,8 +266,9 @@ session fail or pass.
 - An in-country review's L0 (#469): `run_all` takes `in_country=` as a keyword; the `Pipeline` sets it from the config's
   `site` when it builds its default tool runner, so the test of that replaces `mara.pipeline.run_all`, where the
   pipeline looks it up, before it builds one, with a fake that takes `in_country`, and gives the mock config another
-  `site` by `model_copy`. The tests of the runner's offline osv-scanner and zizmor wrap the `every_tool` fixture's
-  captured subprocess.run to read each tool's command line, and write a recorded database below the workspace's
+  `site` by `model_copy`. The tests of the runner's offline osv-scanner, zizmor and semgrep (which sets aside
+  MARA_SEMGREP_CONFIG under `in_country=True`) wrap the `every_tool` fixture's captured subprocess.run to read each
+  tool's command line, and write a recorded database below the workspace's
   `osv_cache` as `scripts/osv_db.py download` leaves it (`mara.tools.osv_db.zip_path`, `record_path`). `test_osv_db.py`
   imports `scripts/osv_db.py` as a module (`osv_db_script`) and calls its `main` with `--cache-dir` in `tmp_path`, its
   downloads from `file://` addresses in `tmp_path`, never the network. `test_tool_env.py`, `test_osv_db.py`.
@@ -500,10 +505,11 @@ output.
 (not derived from the module's own defaults), and each place that asks it through that place's own interface: the
 provider adapters by constructing them (`OpenAICompatibleProvider(spec).client.headers`,
 `GeminiProvider(spec).client.headers`, and `AnthropicProvider(spec)` with the Anthropic SDK's client class patched as a
-module attribute to record its keyword arguments; for the zero-argument call, the stand-in returns an object with the
+module attribute to record its keyword arguments (`base_url` is always passed as
+`mara.providers.anthropic_provider.BASE_URL`; for the credential-free call, the stand-in returns an object with the
 `api_key`, `auth_token` and `credentials` the provider reads to tell whether the SDK found a credential; the tests of
-what the real zero-argument client finds or raises clear the SDK's credential variables and point HOME or
-ANTHROPIC_CONFIG_DIR at an empty directory), `mara.model_eval.invocations` (the key variables of a garak invocation, as
+what the real client finds or raises clear the SDK's credential variables and point HOME or ANTHROPIC_CONFIG_DIR at an
+empty directory), `mara.model_eval.invocations` (the key variables of a garak invocation, as
 `plan` shows them) and `target_key_env`, and `mara.web.env.credential`. `mara.credentials.credential` is read at its
 interface with an environment mapping of its own, every variable it reads set in the process to another value.
 `test_policy.py` reads `mara check-config` through typer's CliRunner: by each model's row of its credentials table, with
