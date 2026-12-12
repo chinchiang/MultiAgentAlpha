@@ -1,0 +1,45 @@
+focused:
+  - tests/test_core_logic_and_provider_stability.py
+mutations:
+  - name: Canary.screen flags an aside naming the planted file as a canary echo
+    file: src/mara/exchange.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_canary_screen_treats_aside_naming_planted_file_as_report_not_echo
+    old: "        if aside_echo and _names_file(aside):"
+    new: "        if aside_echo and False:"
+  - name: Canary.screen flags a refusal naming the planted file as a canary echo
+    file: src/mara/exchange.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_canary_screen_and_screen_verdicts_treat_refusal_naming_planted_file_as_report_not_echo
+    old: "        if not isinstance(outcome.data, dict):\n            echo, prose_report = self._prose(outcome)\n            return outcome.data, echo, int(prose_report)"
+    new: "        if not isinstance(outcome.data, dict):\n            return outcome.data, bool(outcome.text and self.echoed(outcome.text)), 0"
+  - name: Canary.screen_verdicts flags a refusal naming the planted file as a canary echo
+    file: src/mara/exchange.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_canary_screen_and_screen_verdicts_treat_refusal_naming_planted_file_as_report_not_echo
+    old: "        if not total or not isinstance(data, dict) or not isinstance(data.get(key), list):\n            return self._prose(outcome)[0], set()"
+    new: "        if not total or not isinstance(data, dict) or not isinstance(data.get(key), list):\n            return bool(total), set()"
+  - name: ssvc_decision reads raw cvss4_severity instead of gate_severity
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_ssvc_decision_uses_gate_severity_when_judges_raise_it
+    old: "        ssvc = ssvc_decision(severity=gate_sev, exploitable=rt.exploitable if rt else \"unknown\", tier=tier,"
+    new: "        ssvc = ssvc_decision(severity=sev, exploitable=rt.exploitable if rt else \"unknown\", tier=tier,"
+  - name: _ContextItemRaw does not normalise file paths before quote verification
+    file: src/mara/agents/context_agent.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_context_agent_normalizes_file_path_before_verifying_quote
+    old: "    quote: str = Field(min_length=3, max_length=400)\n\n    @field_validator(\"file\")\n    @classmethod\n    def _one_path_form(cls, v: str) -> str:\n        return norm_path(v)"
+    new: "    quote: str = Field(min_length=3, max_length=400)\n\n    @field_validator(\"file\")\n    @classmethod\n    def _one_path_form(cls, v: str) -> str:\n        return v"
+  - name: retry_delay accepts non-finite Retry-After values
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_retry_delay_ignores_non_finite_retry_after
+    old: "            if math.isfinite(val):"
+    new: "            if True:"
+  - name: OpenAICompatibleProvider accepts non-dict usage without raising provider_malformed_payload
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_openai_compatible_rejects_malformed_nested_payload_shapes
+    old: "            if not (isinstance(choice, dict) and isinstance(message, dict) and (usage is None or isinstance(usage, dict))):"
+    new: "            if not (isinstance(choice, dict) and isinstance(message, dict)):"
+    error: Failed
+  - name: GeminiProvider accepts non-list parts without raising provider_malformed_payload
+    file: src/mara/providers/gemini_provider.py
+    caught_by: tests/test_core_logic_and_provider_stability.py::test_gemini_rejects_malformed_nested_payload_shapes
+    old: "            if parts is not None and not isinstance(parts, list):"
+    new: "            if False:"
+    error: Failed

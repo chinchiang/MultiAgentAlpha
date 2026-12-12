@@ -85,8 +85,8 @@ mutations:
   - name: the tier C rule reads the vector's severity
     file: src/mara/scoring/jury.py
     caught_by: tests/test_gate_severity.py::test_a_tier_c_finding_the_judges_call_critical_goes_to_a_human_although_its_vector_is_medium
-    old: 'severity=higher_severity(sev, operational),'
-    new: 'severity=sev,'
+    old: 'outcome = decide(OutcomeSignals(tier=tier, score=weighted, severity=gate_sev,'
+    new: 'outcome = decide(OutcomeSignals(tier=tier, score=weighted, severity=sev,'
   - name: the PSIRT trigger reads the vector's severity
     file: src/mara/report/psirt_out.py
     caught_by: tests/test_gate_severity.py::test_the_psirt_trigger_reads_the_gate_severity

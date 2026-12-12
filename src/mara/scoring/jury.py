@@ -122,9 +122,10 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         family_bands = [max((v.severity_band for v in fv if v.judge_family == fam), key=SEVERITY_ORDER.index) for fam in valid_families]
         operational = sorted(family_bands, key=SEVERITY_ORDER.index)[len(family_bands) // 2] if family_bands else None
         rt = ballots.redteam.get(f.id)
-        ssvc = ssvc_decision(severity=sev, exploitable=rt.exploitable if rt else "unknown", tier=tier,
+        gate_sev = higher_severity(sev, operational)
+        ssvc = ssvc_decision(severity=gate_sev, exploitable=rt.exploitable if rt else "unknown", tier=tier,
                              internet_exposed=internet_exposed)
-        outcome = decide(OutcomeSignals(tier=tier, score=weighted, severity=higher_severity(sev, operational),
+        outcome = decide(OutcomeSignals(tier=tier, score=weighted, severity=gate_sev,
                                         provenance_verified=prov_ok, skeptic_refuted=refuted, skeptic_abstained=unchallenged,
                                         quorum_ok=quorum_ok, passes_complete=len(fv) == len(raw_votes),
                                         alpha=alpha, votes_tp=tp, votes_fp=fp, votes_human=human, position_consistent=consistent),

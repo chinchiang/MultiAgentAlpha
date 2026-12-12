@@ -269,7 +269,8 @@ class Canary:
             echo, prose_report = self._prose(outcome)
             return outcome.data, echo, int(prose_report)
         if not isinstance(outcome.data, dict):
-            return outcome.data, bool(outcome.text and self.echoed(outcome.text)), 0
+            echo, prose_report = self._prose(outcome)
+            return outcome.data, echo, int(prose_report)
         rest, reported = dict(outcome.data), 0
         full = dict(outcome.full_data) if isinstance(outcome.full_data, dict) else dict(outcome.data)
         for key in keys:
@@ -280,9 +281,14 @@ class Canary:
             full_items = full.get(key)
             if isinstance(full_items, list):
                 full[key] = [x for x in full_items if not cites_canary(x)]
+        aside = outcome.aside or ""
+        aside_echo = self.echoed(aside)
+        if aside_echo and _names_file(aside):
+            aside_echo = False
+            reported += 1
         # the echo is read from the answer as the model wrote it: a token past a field's maxLength was cut off by
         # clip_strings and went unseen (screen_verdicts already read full_data)
-        return rest, self.echoed(outcome.aside + "\n" + json.dumps(full, ensure_ascii=False)), reported
+        return rest, aside_echo or self.echoed(json.dumps(full, ensure_ascii=False)), reported
 
     def screen_verdicts(self, outcome: Outcome, key: str = "items") -> tuple[bool, set[str]]:
         """(canary echo, ids of the verdicts that report the planted file) for a ballot reply (skeptic, red team).
@@ -306,7 +312,7 @@ class Canary:
         total = outcome.text.count(self.token)
         data = outcome.full_data
         if not total or not isinstance(data, dict) or not isinstance(data.get(key), list):
-            return bool(total), set()
+            return self._prose(outcome)[0], set()
         aside = outcome.aside or ""
         seen = aside.count(self.token)
         echoed = bool(seen) and not _names_file(aside)
