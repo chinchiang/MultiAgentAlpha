@@ -1,0 +1,38 @@
+focused:
+  - tests/test_arch_lockfile_multilang_batching.py
+mutations:
+  - name: oversize lockfile is omitted instead of excluded as scanned by L0
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_arch_lockfile_multilang_batching.py::test_oversize_lockfile_is_excluded_for_l0_and_keeps_coverage_complete
+    old: "        if data is not None and len(data) > MAX_FILE_BYTES and p.name in LOCKFILES and looks_like_text(data):"
+    new: "        if False:"
+  - name: _import_specs ignores Go files
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_arch_lockfile_multilang_batching.py::test_import_neighbours_supports_mjs_go_rust_java_and_c_cpp
+    old: "    if rel.endswith(\".go\"):\n        return _go_import_specs(text)"
+    new: "    if rel.endswith(\".go\"):\n        return set()"
+  - name: _import_specs ignores Rust files
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_arch_lockfile_multilang_batching.py::test_import_neighbours_supports_mjs_go_rust_java_and_c_cpp
+    old: "    if rel.endswith(\".rs\"):\n        return _rust_import_specs(rel, text)"
+    new: "    if rel.endswith(\".rs\"):\n        return set()"
+  - name: _import_specs ignores Java/Kotlin files
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_arch_lockfile_multilang_batching.py::test_import_neighbours_supports_mjs_go_rust_java_and_c_cpp
+    old: "    if rel.endswith((\".java\", \".kt\", \".kts\")):\n        return _java_import_specs(text)"
+    new: "    if rel.endswith((\".java\", \".kt\", \".kts\")):\n        return set()"
+  - name: _import_specs ignores C/C++ files
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_arch_lockfile_multilang_batching.py::test_import_neighbours_supports_mjs_go_rust_java_and_c_cpp
+    old: "    if rel.endswith(_C_EXTS):\n        return _c_include_specs(rel, text)"
+    new: "    if rel.endswith(_C_EXTS):\n        return set()"
+  - name: batch_char_limit ignores small windows and returns default_max
+    file: src/mara/context_window.py
+    caught_by: tests/test_arch_lockfile_multilang_batching.py::test_context_window_batch_char_limit_scales_down_for_small_windows
+    old: "    return max(MIN_BATCH_CHARS, min(default_max, budget))"
+    new: "    return default_max"
+  - name: Pipeline._context_windows does not tighten ctx.max_batch_chars
+    file: src/mara/pipeline.py
+    caught_by: tests/test_arch_lockfile_multilang_batching.py::test_pipeline_tightens_batch_size_when_model_reports_smaller_context_window
+    old: "        if limit < current:\n            ctx.max_batch_chars = limit"
+    new: "        if False:\n            ctx.max_batch_chars = limit"
