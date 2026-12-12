@@ -75,13 +75,14 @@ def test_a_self_hosted_endpoint_is_not_sent_the_anthropic_key(monkeypatch):
 def test_the_anthropic_adapter_reads_its_default_or_the_named_variable(monkeypatch):
     import anthropic
 
-    from mara.providers.anthropic_provider import AnthropicProvider
+    from mara.providers.anthropic_provider import BASE_URL, AnthropicProvider
 
     seen: list[dict] = []
 
-    def client(**kw):  # the zero-argument client stands for one that found an `ant auth login` profile
+    def client(**kw):  # the client with no api_key stands for one that found an `ant auth login` profile
         seen.append(kw)
-        return types.SimpleNamespace(api_key=kw.get("api_key"), auth_token=None, credentials=None if kw else "a profile")
+        return types.SimpleNamespace(api_key=kw.get("api_key"), auth_token=None,
+                                     credentials=None if "api_key" in kw else "a profile")
 
     monkeypatch.setattr(anthropic, "Anthropic", client)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "default-key")
@@ -89,8 +90,12 @@ def test_the_anthropic_adapter_reads_its_default_or_the_named_variable(monkeypat
     AnthropicProvider(_anthropic_spec())
     AnthropicProvider(_anthropic_spec(api_key_env="TEAM_ANTHROPIC_KEY"))
     monkeypatch.delenv("ANTHROPIC_API_KEY")
-    AnthropicProvider(_anthropic_spec())  # nothing set: the zero-argument client, which finds the profile itself
-    assert seen == [{"api_key": "default-key"}, {"api_key": "team-key"}, {}]
+    AnthropicProvider(_anthropic_spec())  # nothing set: the SDK finds the profile itself
+    assert seen == [
+        {"api_key": "default-key", "base_url": BASE_URL},
+        {"api_key": "team-key", "base_url": BASE_URL},
+        {"base_url": BASE_URL},
+    ]
 
 
 

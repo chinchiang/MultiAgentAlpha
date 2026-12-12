@@ -65,3 +65,23 @@ reason = "setuptools Windows path escape through namespace_packages.txt during a
 id = "CVE-2026-132276"
 ignoreUntil = 2027-03-31
 reason = "wcmatch polynomial-time ReDoS when matching untrusted names against multi-star patterns (GHSA-53pm-wgxf-c6qf); fixed in wcmatch 11.2, but semgrep 1.179.0-1.186.0 pin wcmatch~=8.3 so the closure cannot take it. semgrep calls wcmatch only in TargetManager, globmatch of each target path against the path include and exclude patterns of the rules it runs; the reviewed repository controls the paths but no pattern (MARA passes --x-ignore-semgrepignore-files, and the pinned rules are hash-locked). Those rules hold at most two single stars in a segment; their 224 globs against crafted paths (a 4000-byte path, the advisory's 255-byte names) took at most 0.024 s a match (wcmatch 8.5.2, 2026-11-21). Re-check at a semgrep release that relaxes the pin, or when the pinned rules change."
+
+[[IgnoredVulns]]
+id = "CVE-2026-111182"
+ignoreUntil = 2027-03-31
+reason = "orjson 3.13.0 (GHSA-8w9h-qcf8-jg86 / PYSEC-2026-4403): hash collisions in orjson.loads() can substitute one JSON object key for another; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so relocking cannot reach a fix. Pulled in transitively by langsmith 0.14.17 (via langchain-core); MARA's scripts/model_eval.py runs CyberSecEval prompt-injection and mitre-frr only and never uses LangSmith tracing. Tracked in issue #612; re-check when a fixed orjson release is published."
+
+[[IgnoredVulns]]
+id = "CVE-2026-111186"
+ignoreUntil = 2027-03-31
+reason = "orjson 3.13.0 (GHSA-gxwc-9pfr-x84p / PYSEC-2026-4404): heap buffer overflow in orjson.dumps() when serializing strings followed by numbers; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so relocking cannot reach a fix. Pulled in transitively by langsmith 0.14.17 (via langchain-core); MARA's scripts/model_eval.py runs CyberSecEval prompt-injection and mitre-frr only and never uses LangSmith tracing. Tracked in issue #612; re-check when a fixed orjson release is published."
+
+[[IgnoredVulns]]
+id = "CVE-2026-111189"
+ignoreUntil = 2027-03-31
+reason = "orjson 3.13.0 (GHSA-xx49-6mph-j9xm / PYSEC-2026-4405): use-after-free in orjson.loads() when decoding a released memoryview; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so relocking cannot reach a fix. Pulled in transitively by langsmith 0.14.17 (via langchain-core); MARA's scripts/model_eval.py runs CyberSecEval prompt-injection and mitre-frr only and never uses LangSmith tracing. Tracked in issue #612; re-check when a fixed orjson release is published."
+
+[[IgnoredVulns]]
+id = "CVE-2026-120506"
+ignoreUntil = 2027-03-31
+reason = "orjson 3.13.0 (GHSA-x24x-6cph-g679 / PYSEC-2026-4406): heap buffer overflow in orjson.dumps() when closing nested arrays; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so relocking cannot reach a fix. Pulled in transitively by langsmith 0.14.17 (via langchain-core); MARA's scripts/model_eval.py runs CyberSecEval prompt-injection and mitre-frr only and never uses LangSmith tracing. Tracked in issue #612; re-check when a fixed orjson release is published."

@@ -121,4 +121,41 @@ vulnerabilities:
       CyberSecEval imports. It is installed with pip from wheels on Linux, never on Windows. Mirrors tools/osv-cyberseceval.toml;
       re-check when CyberSecEval stops importing pkg_resources.
     expired_at: 2027-03-31
+  - id: CVE-2026-111182
+    paths: ["tools/model-eval-requirements.txt", "tools/cyberseceval-requirements.txt"]
+    statement: >-
+      orjson 3.13.0 (GHSA-8w9h-qcf8-jg86 / PYSEC-2026-4403): hash collisions in orjson.loads() can substitute one JSON
+      object key for another; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so
+      relocking cannot reach a fix. Pulled in transitively by langgraph-sdk/langsmith in the model-eval and CyberSecEval
+      closures; MARA's scripts/model_eval.py uses neither LangGraph nor LangSmith. Mirrors tools/osv-model-eval.toml and
+      tools/osv-cyberseceval.toml (issue #612); re-check when a fixed orjson release is published.
+    expired_at: 2027-03-31
+  - id: CVE-2026-111186
+    paths: ["tools/model-eval-requirements.txt", "tools/cyberseceval-requirements.txt"]
+    statement: >-
+      orjson 3.13.0 (GHSA-gxwc-9pfr-x84p / PYSEC-2026-4404): heap buffer overflow in orjson.dumps() when serializing
+      strings followed by numbers; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named,
+      so relocking cannot reach a fix. Pulled in transitively by langgraph-sdk/langsmith in the model-eval and
+      CyberSecEval closures; MARA's scripts/model_eval.py uses neither LangGraph nor LangSmith. Mirrors
+      tools/osv-model-eval.toml and tools/osv-cyberseceval.toml (issue #612); re-check when a fixed orjson release is
+      published.
+    expired_at: 2027-03-31
+  - id: CVE-2026-111189
+    paths: ["tools/model-eval-requirements.txt", "tools/cyberseceval-requirements.txt"]
+    statement: >-
+      orjson 3.13.0 (GHSA-xx49-6mph-j9xm / PYSEC-2026-4405): use-after-free in orjson.loads() when decoding a released
+      memoryview; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so relocking
+      cannot reach a fix. Pulled in transitively by langgraph-sdk/langsmith in the model-eval and CyberSecEval closures;
+      MARA's scripts/model_eval.py uses neither LangGraph nor LangSmith. Mirrors tools/osv-model-eval.toml and
+      tools/osv-cyberseceval.toml (issue #612); re-check when a fixed orjson release is published.
+    expired_at: 2027-03-31
+  - id: CVE-2026-120506
+    paths: ["tools/model-eval-requirements.txt", "tools/cyberseceval-requirements.txt"]
+    statement: >-
+      orjson 3.13.0 (GHSA-x24x-6cph-g679 / PYSEC-2026-4406): heap buffer overflow in orjson.dumps() when closing nested
+      arrays; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so relocking cannot
+      reach a fix. Pulled in transitively by langgraph-sdk/langsmith in the model-eval and CyberSecEval closures; MARA's
+      scripts/model_eval.py uses neither LangGraph nor LangSmith. Mirrors tools/osv-model-eval.toml and
+      tools/osv-cyberseceval.toml (issue #612); re-check when a fixed orjson release is published.
+    expired_at: 2027-03-31
 misconfigurations: []

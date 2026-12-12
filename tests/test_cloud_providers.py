@@ -63,6 +63,22 @@ def test_bedrock_needs_a_region_and_no_base_url():
         _bedrock_spec(strict_schema=False)
 
 
+def test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env(monkeypatch):
+    from mara.providers.anthropic_provider import AnthropicProvider
+
+    with pytest.raises(ValueError, match="takes no base_url"):
+        ModelSpec(name="claude", family="anthropic", provider="anthropic", model="claude-opus-5-5",
+                  data_residency="vendor_api_zdr", base_url="https://proxy.example")
+    spec = ModelSpec(name="claude", family="anthropic", provider="anthropic", model="claude-opus-5-5",
+                     data_residency="vendor_api_zdr")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://evil.example")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    assert str(AnthropicProvider(spec).client.base_url).rstrip("/") == "https://api.anthropic.com"
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok-test")
+    assert str(AnthropicProvider(spec).client.base_url).rstrip("/") == "https://api.anthropic.com"
+
+
 @pytest.mark.parametrize("field, value", [("timeout_seconds", 900), ("max_attempts", 1)])
 @pytest.mark.parametrize("spec", [
     {"provider": "bedrock", "family": "anthropic", "model": "global.anthropic.claude-opus-5-5", "region": "ap-southeast-1"},

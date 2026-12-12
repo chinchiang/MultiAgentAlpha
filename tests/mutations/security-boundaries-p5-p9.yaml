@@ -1,0 +1,36 @@
+focused:
+  - tests/test_tool_env.py
+  - tests/test_cloud_providers.py
+  - tests/test_psirt.py
+mutations:
+  - name: in-country review honours MARA_SEMGREP_CONFIG instead of pinned local rules
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_tool_env.py::test_an_in_country_review_runs_semgrep_with_pinned_rules_whatever_mara_semgrep_config_says
+    old: "                if in_country and override:"
+    new: "                if False and override:"
+  - name: anthropic model spec accepts a custom base_url
+    file: src/mara/config.py
+    caught_by: tests/test_cloud_providers.py::test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env
+    old: '        if self.provider in ("anthropic", "bedrock", "gemini") and self.base_url:'
+    new: '        if self.provider in ("bedrock", "gemini") and self.base_url:'
+    error: Failed
+  - name: anthropic adapter with api_key lets ANTHROPIC_BASE_URL override the endpoint
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_cloud_providers.py::test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env
+    old: "            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL)"
+    new: "            self.client = anthropic.Anthropic(api_key=api_key)"
+  - name: anthropic adapter fallback lets ANTHROPIC_BASE_URL override the endpoint
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_cloud_providers.py::test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env
+    old: "            self.client = anthropic.Anthropic(base_url=BASE_URL)"
+    new: "            self.client = anthropic.Anthropic()"
+  - name: send_psirt client honours proxy environment variables
+    file: src/mara/report/psirt_out.py
+    caught_by: tests/test_psirt.py::test_psirt_clients_ignore_proxy_environment_variables
+    old: "    client = client or httpx.Client(timeout=timeout, transport=httpx.HTTPTransport())"
+    new: "    client = client or httpx.Client(timeout=timeout)"
+  - name: run_handshake client honours proxy environment variables
+    file: src/mara/psirt_ledger.py
+    caught_by: tests/test_psirt.py::test_psirt_clients_ignore_proxy_environment_variables
+    old: "    client = client or httpx.Client(timeout=timeout, transport=httpx.HTTPTransport())"
+    new: "    client = client or httpx.Client(timeout=timeout)"

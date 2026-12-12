@@ -39,6 +39,8 @@ from .base import STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL, Provider, ProviderCon
 # source: 16k leaves too little room after thinking at effort high. Streaming keeps a large cap
 # clear of HTTP timeouts.
 MAX_TOKENS = 64000
+# Fixed vendor endpoint (policy P5): passed explicitly so ANTHROPIC_BASE_URL cannot divert source code or keys.
+BASE_URL = "https://api.anthropic.com"
 # Claude models without adaptive thinking or the effort parameter (Bedrock ValidationException "adaptive thinking is not
 # supported on this model" / "does not support the effort parameter", Haiku 4.5 and Sonnet 4.5, 2026-10-08): extended
 # thinking with an explicit budget, and no effort.
@@ -62,14 +64,14 @@ class AnthropicProvider(Provider):
         name = key_env(spec.provider, spec.api_key_env)
         api_key = os.environ.get(name) if name else None
         if api_key:
-            self.client = anthropic.Anthropic(api_key=api_key)
+            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL)
             return
         if spec.api_key_env:  # never the zero-argument client: it would take ANTHROPIC_API_KEY or a profile, another key
             raise ProviderConfigError(f"model {spec.name}: api_key_env {name} holds no key (unset or empty): export it, "
                                       "or remove api_key_env to use ANTHROPIC_API_KEY or an `ant auth login` profile")
         # The zero-argument client resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
         try:
-            self.client = anthropic.Anthropic()
+            self.client = anthropic.Anthropic(base_url=BASE_URL)
         except anthropic.CredentialsError as e:  # a credential it cannot set up: no profile where ANTHROPIC_CONFIG_DIR points, say
             raise ProviderConfigError(f"model {spec.name}: {e}") from None
         if not (self.client.api_key or self.client.auth_token or self.client.credentials):

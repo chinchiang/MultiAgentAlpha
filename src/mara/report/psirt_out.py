@@ -162,7 +162,9 @@ def send_psirt(payloads: list[dict], cfg: MaraConfig, *, client: httpx.Client | 
                 legacy = line_dedupe_key(payload.get("product", ""), target, loc.get("file", ""), loc.get("line", 0), payload.get("cwe", ""))
                 migrate_key(ledger, legacy, payload.get("dedupe_key", ""))
     own = client is None
-    client = client or httpx.Client(timeout=timeout)
+    # Explicit transport disables HTTP_PROXY/HTTPS_PROXY/ALL_PROXY (an in-country PSIRT webhook must not divert
+    # through an external proxy, policy P9) while keeping SSL_CERT_FILE/SSL_CERT_DIR for internal CAs.
+    client = client or httpx.Client(timeout=timeout, transport=httpx.HTTPTransport())
     results = []
     try:
         for payload in payloads:

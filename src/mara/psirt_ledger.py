@@ -295,7 +295,8 @@ def run_handshake(cfg: MaraConfig, *, client: httpx.Client | None = None, timeou
         raise RuntimeError(f"PSIRT token environment variable {ps.token_env} is not set; refusing to send")
     payload = handshake_payload(cfg, now)
     own = client is None
-    client = client or httpx.Client(timeout=timeout)
+    # Explicit transport disables HTTP_PROXY/HTTPS_PROXY/ALL_PROXY (policy P9) while keeping SSL_CERT_FILE/SSL_CERT_DIR.
+    client = client or httpx.Client(timeout=timeout, transport=httpx.HTTPTransport())
     try:
         r = client.post(
             ps.webhook_url,
