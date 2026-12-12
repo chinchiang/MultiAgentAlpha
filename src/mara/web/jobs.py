@@ -105,15 +105,21 @@ class JobRegistry:
 
     def _time_out(self, job_id: str) -> None:
         """Stop a job that ran for its kind's timeout; its exit is then recorded timed_out."""
-        with self._lock:
-            self._timed_out.add(job_id)
-        if self.children.stop(job_id) != "stopped":  # it exited by itself meanwhile: recorded as it ended
+        with self.children.table.lock:
+            child = self.children.table._children.get((self.children.name, job_id))
+            if child is None or not child.waiter.is_alive() or child.stopped:
+                return
+            with self._lock:
+                self._timed_out.add(job_id)
+        if self.children.stop(job_id) != "stopped":  # it exited or was cancelled meanwhile: recorded as it ended
             with self._lock:
                 self._timed_out.discard(job_id)
 
     def cancel(self, job_id: str) -> dict[str, Any]:
         """Stop a running job and its process group, as a review is cancelled (RunRegistry.cancel); a job that is not
         running, or that exited by itself meanwhile, is refused with job_not_running (409)."""
+        with self._lock:
+            self._timed_out.discard(job_id)
         if not procs.ID_RE.match(job_id) or self.children.stop(job_id) != "stopped":
             raise LaunchError("job_not_running", f"job {job_id} is not running", status=409)
         return self.get(job_id) or {"id": job_id, "status": "cancelled"}

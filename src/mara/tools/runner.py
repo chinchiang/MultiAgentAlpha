@@ -22,6 +22,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -96,18 +97,24 @@ def installed_version(tool: str, *, workspace: Workspace) -> str | None:
     return entry.get("version") if entry else None
 
 _HASHED: dict[tuple[str, int, int], str] = {}  # a binary's SHA-256 by its path, modification time and size: read once
+_HASHED_LOCK = threading.Lock()
 
 
 def _sha256(path: Path) -> str:
     st = path.stat()
     key = (str(path), st.st_mtime_ns, st.st_size)
-    if key not in _HASHED:
-        h = hashlib.sha256()
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-        _HASHED[key] = h.hexdigest()
-    return _HASHED[key]
+    with _HASHED_LOCK:
+        cached = _HASHED.get(key)
+    if cached is not None:
+        return cached
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    digest = h.hexdigest()
+    with _HASHED_LOCK:
+        _HASHED[key] = digest
+    return digest
 
 
 def installed_file_problem(tool: str, exe: Path, entry: dict | None, kind: str) -> str | None:

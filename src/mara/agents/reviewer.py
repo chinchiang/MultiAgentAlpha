@@ -71,7 +71,8 @@ CONTEXT_DIMENSIONS = ("architecture", "authn_authz")
 
 def review_dimension(provider: Provider, ctx: RepoContext, dimension: str, canary: base.Canary | None = None,
                      context_view: ContextView | None = None, *,
-                     context_dimensions: Collection[str] = CONTEXT_DIMENSIONS) -> tuple[list[Finding], ReplyRecord]:
+                     context_dimensions: Collection[str] = CONTEXT_DIMENSIONS,
+                     verify_ctx: RepoContext | None = None) -> tuple[list[Finding], ReplyRecord]:
     """One reviewer exchange for `dimension` (base.extraction_exchange, a canary of its own unless one is given): the
     findings of its answer, every one with its quotes checked, and the reply record."""
     derived: tuple[exchange.Derived, ...] = ()
@@ -89,7 +90,7 @@ def review_dimension(provider: Provider, ctx: RepoContext, dimension: str, canar
             try:
                 prov = [Provenance(**p) for p in raw["provenance"]]
                 for p in prov:
-                    p.verified = base.verify_quote(ctx, p.file, p.line, p.quote)
+                    p.verified = base.verify_quote(verify_ctx or ctx, p.file, p.line, p.quote)
                 if not all(p.verified for p in prov):
                     unverified += 1
                 f = Finding(
