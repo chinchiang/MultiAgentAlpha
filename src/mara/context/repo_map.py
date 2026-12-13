@@ -335,32 +335,40 @@ GIT_TIMEOUT = 60
 # that program, with the review's environment, provider keys included.
 #   - core.fsmonitor and core.hooksPath name programs git runs with no transport (on an index read, on a ref update);
 #     they are set to a non-program so the target's cannot run.
-#   - protocol.allow=never denies every transport git might open. This is the one setting that closes a whole family
-#     rather than a named key: remote.<name>.uploadpack, core.sshCommand, url.<base>.insteadOf=ext::…, core.gitProxy
-#     and the git:// proxy all take effect only when git opens a transport, and the dangerous one needs no special
-#     command: a partial-clone (promisor) target whose object is missing makes an ordinary read-only call (rev-parse,
-#     ls-files) lazily fetch it and run the target's upload-pack program. None of the review's own git calls opens a
-#     transport, so denying every one costs nothing here; a missing object is left unresolved, which the callers treat
-#     as "git cannot answer".
 # The remaining program-naming settings (filter.<name>.clean/smudge via .gitattributes, diff.<driver>.textconv,
 # diff.external) fire only when git materialises a blob's content (checkout, archive, a content diff, git log -p). The
 # calls here and the scanners' own are metadata only (merge-base, diff --name-only, rev-parse, ls-files, and semgrep's
 # git ls-files; gitleaks runs in `dir` mode, not over history), so none of those settings is reached. A git command
 # that materialises content, were one added, would need them neutralised too; this is not a list of every setting that
 # names a program.
-GIT_SAFE_CONFIG = {"core.fsmonitor": "false", "core.hooksPath": os.devnull, "protocol.allow": "never"}
+GIT_SAFE_CONFIG = {"core.fsmonitor": "false", "core.hooksPath": os.devnull}
+# Variables that close the transports, set beside GIT_SAFE_CONFIG. remote.<name>.uploadpack, core.sshCommand,
+# url.<base>.insteadOf=ext::…, core.gitProxy and the git:// proxy all take effect only when git opens a transport, and
+# the dangerous one needs no special command: a partial-clone (promisor) target whose object is missing makes an
+# ordinary read-only call (rev-parse, ls-files) lazily fetch it and run the target's upload-pack program. None of the
+# review's own git calls opens a transport, so denying every one costs nothing here; a missing object is left
+# unresolved, which the callers treat as "git cannot answer".
+#   - GIT_ALLOW_PROTOCOL=none allows no transport. No one config setting can do this: protocol.allow is only the default
+#     for a protocol with no protocol.<name>.allow of its own, so the target's protocol.file.allow=always or
+#     protocol.ext.allow=always would outrank protocol.allow=never. GIT_ALLOW_PROTOCOL outranks every protocol.*
+#     setting.
+#   - GIT_NO_LAZY_FETCH=1 stops the lazy fetch itself, whatever transport is allowed (git 2.45 and later; an earlier git
+#     ignores it, and GIT_ALLOW_PROTOCOL still holds).
+GIT_SAFE_VARS = {"GIT_ALLOW_PROTOCOL": "none", "GIT_NO_LAZY_FETCH": "1"}
 
 
 def git_safe_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
-    """GIT_SAFE_CONFIG as the GIT_CONFIG_COUNT / GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n variables git reads it from,
-    numbered after the settings `env` already gives that way (a host that passes `safe.directory` so, as containers
-    do, keeps it); among settings of one key git takes the last, so these still outrank what `env` holds. A count in
-    `env` that is not a number is replaced: git itself refuses to run with one."""
+    """The variables to lay over `env` for a git that runs in the target: GIT_SAFE_VARS as they are, and GIT_SAFE_CONFIG
+    as the GIT_CONFIG_COUNT / GIT_CONFIG_KEY_n / GIT_CONFIG_VALUE_n variables git reads it from. The settings are
+    numbered after those `env` already gives that way (a host that passes `safe.directory` so, as containers do, keeps
+    it); among settings of one key git takes the last, so these still outrank what `env` holds. A count in `env` that
+    is not a number is replaced: git itself refuses to run with one. `env` is only read for its count; the caller lays
+    the result over it."""
     try:
         first = max(0, int((env or {}).get("GIT_CONFIG_COUNT", "0")))
     except ValueError:
         first = 0
-    out = {"GIT_CONFIG_COUNT": str(first + len(GIT_SAFE_CONFIG))}
+    out = {**GIT_SAFE_VARS, "GIT_CONFIG_COUNT": str(first + len(GIT_SAFE_CONFIG))}
     for i, (key, value) in enumerate(GIT_SAFE_CONFIG.items(), first):
         out[f"GIT_CONFIG_KEY_{i}"] = key
         out[f"GIT_CONFIG_VALUE_{i}"] = value
@@ -370,7 +378,8 @@ def git_safe_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
 def _run_git(root: Path, *args: str, text: bool = True) -> subprocess.CompletedProcess | None:
     """git in `root`, or None when it does not finish in GIT_TIMEOUT or cannot start. Text output is
     UTF-8 (what git writes), not the locale code page: on a cp950 host a non-ASCII path came back
-    garbled or failed to decode. It runs under GIT_SAFE_CONFIG, whatever the config of `root` says."""
+    garbled or failed to decode. It runs under GIT_SAFE_CONFIG and GIT_SAFE_VARS, whatever the config of `root`
+    says."""
     env = {**os.environ, **git_safe_env(os.environ)}
     try:
         if text:

@@ -9,13 +9,23 @@ mutations:
   - name: the fsmonitor setting left to the target
     file: src/mara/context/repo_map.py
     caught_by: tests/test_git_subprocess_bounds.py::test_a_program_the_targets_git_config_names_is_not_run
-    old: 'GIT_SAFE_CONFIG = {"core.fsmonitor": "false", "core.hooksPath": os.devnull, "protocol.allow": "never"}'
-    new: 'GIT_SAFE_CONFIG = {"core.hooksPath": os.devnull, "protocol.allow": "never"}'
-  - name: the transport denial left to the target
+    old: 'GIT_SAFE_CONFIG = {"core.fsmonitor": "false", "core.hooksPath": os.devnull}'
+    new: 'GIT_SAFE_CONFIG = {"core.hooksPath": os.devnull}'
+  - name: the transport variables left out of the git environment
     file: src/mara/context/repo_map.py
     caught_by: tests/test_git_subprocess_bounds.py::test_a_transport_program_the_targets_git_config_names_is_not_run
-    old: 'GIT_SAFE_CONFIG = {"core.fsmonitor": "false", "core.hooksPath": os.devnull, "protocol.allow": "never"}'
-    new: 'GIT_SAFE_CONFIG = {"core.fsmonitor": "false", "core.hooksPath": os.devnull}'
+    old: '    out = {**GIT_SAFE_VARS, "GIT_CONFIG_COUNT": str(first + len(GIT_SAFE_CONFIG))}'
+    new: '    out = {"GIT_CONFIG_COUNT": str(first + len(GIT_SAFE_CONFIG))}'
+  - name: the transports left to the target's protocol settings
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_git_subprocess_bounds.py::test_a_transport_the_targets_git_config_allows_by_name_is_not_opened
+    old: 'GIT_SAFE_VARS = {"GIT_ALLOW_PROTOCOL": "none", "GIT_NO_LAZY_FETCH": "1"}'
+    new: 'GIT_SAFE_VARS = {"GIT_NO_LAZY_FETCH": "1"}'
+  - name: the lazy fetch left on
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_git_subprocess_bounds.py::test_a_lazy_fetch_does_not_run_even_where_a_transport_is_allowed
+    old: 'GIT_SAFE_VARS = {"GIT_ALLOW_PROTOCOL": "none", "GIT_NO_LAZY_FETCH": "1"}'
+    new: 'GIT_SAFE_VARS = {"GIT_ALLOW_PROTOCOL": "none"}'
   - name: a tool's environment carries no git settings
     file: src/mara/tools/runner.py
     caught_by: tests/test_git_subprocess_bounds.py::test_a_tool_runs_git_under_the_same_settings
