@@ -271,6 +271,7 @@
  "hreason.majority_needs_human": "評審多數認為需人工",
  "hreason.position_inconsistent": "正反序結論不一致",
  "hreason.skeptic_abstained": "Skeptic 未表態",
+ "hreason.canary_spliced": "除程式碼外還引用了植入的 canary 檔：請人工判讀",
  "hreason.skeptic_refuted_jury_overrode": "Skeptic 否證但評審團推翻",
  "hreason.tier_c_high": "C 級且嚴重度達門檻",
  "hreason.unresolved_human_review": "尚待人工裁決",

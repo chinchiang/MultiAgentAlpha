@@ -271,6 +271,7 @@
  "hreason.majority_needs_human": "the judge majority says a human must decide",
  "hreason.position_inconsistent": "the forward and reverse passes disagree",
  "hreason.skeptic_abstained": "the skeptic abstained",
+ "hreason.canary_spliced": "cited the planted canary file beside the code: read it yourself",
  "hreason.skeptic_refuted_jury_overrode": "refuted by the skeptic, overridden by the jury",
  "hreason.tier_c_high": "tier C at High or above",
  "hreason.unresolved_human_review": "awaiting human review",

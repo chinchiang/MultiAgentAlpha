@@ -3,7 +3,8 @@ each batch of the bundle for each dimension, one exchange each with a canary of 
 findings are numbered in content order and their unknown standard references stripped, then the findings of one
 dimension at one place (mara.identity.same_place), equally verified, are merged into the one with the highest-scoring
 vector, kept whole with the families that found the place and the co-reporting families (GLOSSARY.md) of the findings
-kept apart from it there (docs/adr/0011-claim-identity.md). Every reply is counted through mara.audit
+kept apart from it there (docs/adr/0011-claim-identity.md), and spliced (GLOSSARY.md) when any of them was
+(docs/adr/0013-spliced-findings.md). Every reply is counted through mara.audit
 (docs/adr/0008-reply-accounting.md). Its result, the reviewers'
 findings, is what the ballot round (mara.ballot_round) rules on. Not pure: run asks the reviewers' providers, counts
 in the audit, logs through `say` and reports to `progress`; dedupe is pure.
@@ -135,7 +136,8 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
     one: it would inherit the other's acceptance and hide the fabrication. Each merged finding names, as its
     `co_reporter_families` sorted by name, the families of the merged findings kept apart from it by that rule alone
     (same dimension, a member of each at one place, the other verification) that are not among its own finders: they
-    made the same claim, so they are not independent of it."""
+    made the same claim, so they are not independent of it. A merged finding is spliced when any finding merged into it
+    was (docs/adr/0013-spliced-findings.md)."""
     reps: list[Finding] = []
     members: list[list[Finding]] = []
     finders: list[set[ModelFamily]] = []
@@ -164,5 +166,6 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
             co[i] |= finders[j]
             co[j] |= finders[i]
     return [k.model_copy(update={"finder_families": sorted(fam, key=lambda x: x.value),
-                                 "co_reporter_families": sorted(c - fam, key=lambda x: x.value)})
-            for k, fam, c in zip(reps, finders, co, strict=True)]
+                                 "co_reporter_families": sorted(c - fam, key=lambda x: x.value),
+                                 "canary_spliced": any(m.canary_spliced for m in group)})
+            for k, fam, c, group in zip(reps, finders, co, members, strict=True)]

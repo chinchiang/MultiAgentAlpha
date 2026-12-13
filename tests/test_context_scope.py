@@ -82,8 +82,8 @@ def test_a_generated_directory_of_a_walked_directory_is_still_excluded(tmp_path)
 
 
 def test_a_targets_own_file_at_the_canarys_path_is_omitted_so_the_coverage_is_incomplete(tmp_path):
-    """Bundled beside the planted canary, it was read by the models, and every finding citing it was set aside as a
-    canary report (mara.exchange.cites_canary): whatever the target put at that path went unreviewed, unseen."""
+    """Bundled beside the planted canary, it was read by the models, and a finding citing it alone was set aside as a
+    canary report (mara.exchange.Canary.screen): whatever the target put at that path went unreviewed, unseen."""
     ctx = build_context(git_target(tmp_path / "t", {"src/ok.py": b"print(1)\n", CANARY_PATH: b"eval(input())\n",
                                                     "docs/" + CANARY_PATH: b"only the top-level path is the plant's\n"}))
     assert ctx.omitted == {CANARY_PATH: "reserved_path"} and not ctx.complete

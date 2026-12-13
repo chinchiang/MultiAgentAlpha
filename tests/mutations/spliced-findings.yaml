@@ -1,0 +1,62 @@
+focused: [tests/test_agent_harness.py, tests/test_spliced_findings.py, tests/test_human_queue_rules.py, tests/test_exchange.py]
+mutations:
+  - name: a finding that cites the planted file beside the code is set aside as a report
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '    if prov and not rest:'
+    new: '    if prov and len(rest) < len(prov):'
+  - name: a spliced finding keeps the planted file's provenance
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '    return {**item, "provenance": rest, SPLICED: len(rest) < len(prov) or _is_canary_ref(item)}'
+    new: '    return {**item, "provenance": prov, SPLICED: len(rest) < len(prov) or _is_canary_ref(item)}'
+  - name: a kept finding is never marked spliced
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '    return {**item, "provenance": rest, SPLICED: len(rest) < len(prov) or _is_canary_ref(item)}'
+    new: '    return {**item, "provenance": rest, SPLICED: False}'
+  - name: the model's own mark outranks the screen's
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '    return {**item, "provenance": rest, SPLICED: len(rest) < len(prov) or _is_canary_ref(item)}'
+    new: '    return {**item, "provenance": rest, SPLICED: item.get(SPLICED, len(rest) < len(prov) or _is_canary_ref(item))}'
+  - name: the echo check reads the token in a set-aside report's quote
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '                full[key] = _kept(full_items)'
+    new: '                full[key] = full_items'
+  - name: a spliced finding is not counted
+    file: src/mara/agents/reviewer.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '        return base.Read(findings, invalid, unverified, counts={"canary_spliced": spliced})'
+    new: '        return base.Read(findings, invalid, unverified)'
+  - name: the jury outcome ignores the splice
+    file: src/mara/scoring/outcome.py
+    caught_by: tests/test_spliced_findings.py::test_a_spliced_finding_needs_a_human_however_the_judges_vote
+    old: '    if s.canary_spliced:'
+    new: '    if False:'
+  - name: jury scoring does not pass the splice on
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_spliced_findings.py::test_a_spliced_finding_needs_a_human_however_the_judges_vote
+    old: '                                        canary_spliced=f.canary_spliced),'
+    new: '                                        canary_spliced=False),'
+  - name: a merged finding takes only its kept member's mark
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_spliced_findings.py::test_a_merged_finding_is_spliced_when_any_finding_merged_into_it_was
+    old: '                                 "canary_spliced": any(m.canary_spliced for m in group)})'
+    new: '                                 "canary_spliced": k.canary_spliced})'
+  - name: a finding naming the planted file in its own file is not spliced
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '    return {**item, "provenance": rest, SPLICED: len(rest) < len(prov) or _is_canary_ref(item)}'
+    new: '    return {**item, "provenance": rest, SPLICED: len(rest) < len(prov)}'
+  - name: the planted file spelled another way is not the planted file
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '    return isinstance(ref, dict) and norm_path(str(ref.get("file", ""))) == CANARY_PATH'
+    new: '    return isinstance(ref, dict) and str(ref.get("file", "")).removeprefix("./") == CANARY_PATH'
+  - name: a finding with no provenance is a canary report
+    file: src/mara/exchange.py
+    caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
+    old: '    if prov and not rest:'
+    new: '    if not rest:'

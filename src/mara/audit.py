@@ -85,7 +85,10 @@ ROLES: Mapping[Role, RoleCounters] = {
                              unparseable="reviewer_unparseable_replies", invalid="invalid_findings_dropped",
                              window_truncations="reviewer_window_truncations",
                              canary=CanaryCounters("canary_echoes", "canary_reports"),
-                             local={"unverified_quotes": ("findings_with_unverified_quotes", False)}),
+                             local={"unverified_quotes": ("findings_with_unverified_quotes", False),
+                                    # the finding's human reason keeps the review incomplete, not this count
+                                    # (docs/adr/0013-spliced-findings.md)
+                                    "canary_spliced": ("findings_canary_spliced", False)}),
     "context": RoleCounters(role_type="extraction", calls="context_calls", refusals="context_refusals",
                             truncations="context_truncations", errors="context_errors",
                             unparseable="context_unparseable_replies", invalid="context_invalid_items",

@@ -1,9 +1,9 @@
-"""Jury scoring (GLOSSARY.md: jury, jury signals, co-reporting family): each finding's jury signals measured from its
-ballots, its finders, the tool results and the jury, its jury outcome decided from them by mara.scoring.outcome.decide,
-and the jury's agreement over the whole review (docs/adr/0005-jury-outcome.md, docs/adr/0011-claim-identity.md). Pure:
-nothing is read from disk and nothing is written to the audit. The rows it returns hold the jury outcome as the jury
-concluded it; the pipeline has them finished by the usable decisions and the blocking reasons (mara.settlement) and
-writes the audit from what it returns."""
+"""Jury scoring (GLOSSARY.md: jury, jury signals, co-reporting family, spliced finding): each finding's jury signals
+measured from its ballots, its finders, the tool results and the jury, its jury outcome decided from them by
+mara.scoring.outcome.decide, and the jury's agreement over the whole review (docs/adr/0005-jury-outcome.md,
+docs/adr/0011-claim-identity.md, docs/adr/0013-spliced-findings.md). Pure: nothing is read from disk and nothing is
+written to the audit. The rows it returns hold the jury outcome as the jury concluded it; the pipeline has them finished
+by the usable decisions and the blocking reasons (mara.settlement) and writes the audit from what it returns."""
 
 from __future__ import annotations
 
@@ -130,7 +130,8 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         outcome = decide(OutcomeSignals(tier=tier, score=weighted, severity=gate_sev,
                                         provenance_verified=prov_ok, skeptic_refuted=refuted, skeptic_abstained=unchallenged,
                                         quorum_ok=quorum_ok, passes_complete=len(fv) == len(raw_votes),
-                                        alpha=alpha, votes_tp=tp, votes_fp=fp, votes_human=human, position_consistent=consistent),
+                                        alpha=alpha, votes_tp=tp, votes_fp=fp, votes_human=human, position_consistent=consistent,
+                                        canary_spliced=f.canary_spliced),
                          policy)
         rows.append(
             ConsensusResult(

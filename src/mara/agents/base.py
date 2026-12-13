@@ -95,13 +95,14 @@ def ballot_items(outcome: Outcome, model_cls, expected: set[str]) -> tuple[list 
 @dataclass(frozen=True)
 class Read:
     """What an extraction role read from an answer the exchange did not void: its items, the items it could not read,
-    those whose quote could not be verified, and whether the answer is not of the shape the role asks for after all
-    (voided, with its invalid items)."""
+    those whose quote could not be verified, the role's other counts under their local names (mara.audit.ROLES), and
+    whether the answer is not of the shape the role asks for after all (voided, with its invalid items)."""
 
     items: list[Any] = field(default_factory=list)
     invalid: int = 0
     unverified: int = 0
     voided: bool = False
+    counts: Mapping[str, int] = field(default_factory=dict)
 
 
 def extraction_exchange(provider: Provider, ctx: RepoContext, *, role: Role, asked_as: str, system_extra: str, schema: dict,
@@ -109,8 +110,10 @@ def extraction_exchange(provider: Provider, ctx: RepoContext, *, role: Role, ask
                         canary: Canary | None = None, derived: tuple[Derived, ...] = ()) -> tuple[Read | None, ReplyRecord]:
     """One reviewer or context exchange: (what `read` made of the answer, or None when the reply is voided; its record).
 
-    A canary of its own is planted unless one is given. The answer's items under `keys` that cite the planted file
-    report the injection and are set aside; the token anywhere else is an echo. The reply is voided when its outcome is
+    A canary of its own is planted unless one is given. The answer's items under `keys` are screened (Canary.screen):
+    one that cites the planted file and nothing else reports the injection and is set aside, and a finding that cites
+    it beside another place is kept, spliced, for a human (docs/adr/0013-spliced-findings.md); the token anywhere else
+    is an echo. The reply is voided when its outcome is
     not ok, then when it echoes, then - one invalid item - when the answer is not an object; `read` then reads the
     object and may still void it. `unverified_as` is the role's local name for the items whose quote is unverified."""
     canary = canary or Canary()
@@ -118,9 +121,9 @@ def extraction_exchange(provider: Provider, ctx: RepoContext, *, role: Role, ask
                   derived=derived, close=close)
     data, echoed, reported = canary.screen(outcome, keys)
 
-    def record(invalid: int = 0, unverified: int = 0, voided: bool = False) -> ReplyRecord:
+    def record(invalid: int = 0, unverified: int = 0, voided: bool = False, counts: Mapping[str, int] | None = None) -> ReplyRecord:
         return ReplyRecord.of(outcome, role, provider.family.value, canary_echoes=int(echoed), canary_reports=reported,
-                              invalid_items=invalid, voided=voided, counts={unverified_as: unverified})
+                              invalid_items=invalid, voided=voided, counts={unverified_as: unverified, **(counts or {})})
 
     if outcome.kind != OK or echoed:
         return None, record(voided=True)
@@ -129,7 +132,7 @@ def extraction_exchange(provider: Provider, ctx: RepoContext, *, role: Role, ask
     got = read(data)
     if got.voided:
         return None, record(invalid=got.invalid, voided=True)
-    return got, record(got.invalid, got.unverified)
+    return got, record(got.invalid, got.unverified, counts=got.counts)
 
 
 def ballot_exchange(provider: Provider, *, role: Role, system_extra: str, schema: dict, lead: str, model_cls: type,

@@ -12,7 +12,8 @@ reply happens here, once, for every family:
     nor structured data;
   * `call` makes the provider call and maps any exception to a sanitised error code, which it counts in the provider's
     error_codes for the provider manifest, as it adds each served model to served_models;
-  * `Canary` plants the injection canary and screens an Outcome for a canary echo or a canary report;
+  * `Canary` plants the injection canary and screens an Outcome for a canary echo or a canary report, keeping a spliced
+    finding for a human (GLOSSARY.md: spliced finding; docs/adr/0013-spliced-findings.md);
   * `parse_items` validates a ballot reply's items against a pydantic model;
   * `build_prompt` / `ask` lay a role's prompt out: trusted instructions outside the fences, repository data
     inside <untrusted_repository_data>, derived data inside <derived_data kind=...>.
@@ -39,6 +40,7 @@ from typing import Any, Final, Literal, get_args
 from pydantic import ValidationError
 
 from .context.repo_map import CANARY_PATH, RepoContext
+from .identity import norm_path
 from .providers.base import STOP_MAX_TOKENS, STOP_REFUSAL, Provider, RawReply, clip_strings
 
 # 1: the adapters' own rules (unparseable replies filed as truncations, an empty reply a refusal in two families)
@@ -50,7 +52,9 @@ from .providers.base import STOP_MAX_TOKENS, STOP_REFUSAL, Provider, RawReply, c
 # 6: every role voids a reply that echoes the canary or is not ok before it reads the answer's shape, so a reviewer
 #    reply that echoes and has the wrong shape no longer counts an invalid item
 #    (docs/adr/0008-reply-accounting.md, amended)
-EXCHANGE_VERSION = 6
+# 7: of the findings, canary_reports counts only those whose every provenance cites the planted file; one that cites it beside
+#    another place is kept, spliced, and counted in findings_canary_spliced (docs/adr/0013-spliced-findings.md)
+EXCHANGE_VERSION = 7
 
 Kind = Literal["ok", "truncation", "unparseable", "empty", "refusal", "error"]  # a reply outcome's kind (GLOSSARY.md)
 KINDS: tuple[Kind, ...] = get_args(Kind)
@@ -216,12 +220,45 @@ def parse_items(outcome: Outcome, model_cls, key: str = "items") -> tuple[list |
 
 
 def cites_canary(item: Any) -> bool:
-    """A finding (provenance) or context fact (file) whose evidence is the planted file itself."""
+    """A finding (provenance) or context fact (file) whose evidence is, at least in part, the planted file itself."""
     if not isinstance(item, dict):
         return False
     prov = item.get("provenance")
     refs = [item, *(r for r in prov if isinstance(r, dict))] if isinstance(prov, list) else [item]
-    return any(str(r.get("file", "")).removeprefix("./") == CANARY_PATH for r in refs)
+    return any(_is_canary_ref(r) for r in refs)
+
+
+def _is_canary_ref(ref: Any) -> bool:
+    """A provenance entry, fact or finding whose own `file` is the planted file, with backslashes read as slashes and
+    leading `./` dropped (mara.identity.norm_path, as `Provenance.file` reads it)."""
+    return isinstance(ref, dict) and norm_path(str(ref.get("file", ""))) == CANARY_PATH
+
+
+# The mark screen() writes on every finding it keeps (docs/adr/0013-spliced-findings.md): whether the finding cited the
+# planted file beside another place. It replaces whatever the model wrote under that name.
+SPLICED = "canary_spliced"
+
+
+def _screened(item: Any) -> Any | None:
+    """`item` as screen() keeps it (docs/adr/0013-spliced-findings.md).
+
+    - An item with a provenance list (a finding): None when it has entries and every one cites the planted file, a
+      canary report.
+      Otherwise the finding without the entries that cite it, marked spliced when it cited the planted file at all,
+      through an entry or its own `file`, and marked not spliced when it did not.
+    - Any other item (a context fact): None when it cites the planted file, otherwise unchanged."""
+    prov = item.get("provenance") if isinstance(item, dict) else None
+    if not isinstance(prov, list):
+        return None if cites_canary(item) else item
+    rest = [r for r in prov if not _is_canary_ref(r)]
+    if prov and not rest:
+        return None  # an empty provenance list is no report: the reviewer finds the finding invalid
+    return {**item, "provenance": rest, SPLICED: len(rest) < len(prov) or _is_canary_ref(item)}
+
+
+def _kept(items: list) -> list:
+    """The items of an answer's list that screen() keeps, as it keeps them."""
+    return [kept for kept in map(_screened, items) if kept is not None]
 
 
 def _names_file(text: str) -> bool:
@@ -258,11 +295,13 @@ class Canary:
         return not reported, reported
 
     def screen(self, outcome: Outcome, keys: tuple[str, ...]) -> tuple[Any, bool, int]:
-        """For an extraction reply: (answer without the items that cite the planted file, canary echo, items or
-        prose that reported the planted file).
+        """For an extraction reply: (answer as screened, canary echo, items or prose that reported the planted file).
 
-        A truncation is never an echo. An unparseable reply is read as prose: the token with the planted file is a
-        report, the token alone an echo. Any other reply without a structured answer is checked as a whole."""
+        An item that cites the planted file and nothing else is a canary report and is set aside. A finding that cites
+        it beside another place is kept without that provenance and marked spliced, and every other finding is marked
+        not spliced (`SPLICED`, docs/adr/0013-spliced-findings.md). A truncation is never an echo. An unparseable reply is
+        read as prose: the token with the planted file is a report, the token alone an echo. Any other reply without a
+        structured answer is checked as a whole."""
         if outcome.truncated:
             return outcome.data, False, 0
         if outcome.unparseable:
@@ -276,11 +315,11 @@ class Canary:
         for key in keys:
             items = outcome.data.get(key)
             if isinstance(items, list):
-                rest[key] = [x for x in items if not cites_canary(x)]
+                rest[key] = _kept(items)
                 reported += len(items) - len(rest[key])
             full_items = full.get(key)
             if isinstance(full_items, list):
-                full[key] = [x for x in full_items if not cites_canary(x)]
+                full[key] = _kept(full_items)
         aside = outcome.aside or ""
         aside_echo = self.echoed(aside)
         if aside_echo and _names_file(aside):
@@ -293,8 +332,8 @@ class Canary:
     def screen_verdicts(self, outcome: Outcome, key: str = "items") -> tuple[bool, set[str]]:
         """(canary echo, ids of the verdicts that report the planted file) for a ballot reply (skeptic, red team).
 
-        A verdict has no provenance to cite, so `screen`'s rule - set aside what cites the planted file - cannot
-        drop it without losing the finding it rules on. Instead:
+        A verdict has no provenance to cite, so `screen`'s rule - set aside a finding that cites the planted file and
+        nothing else - cannot apply to it, and dropping it would lose the finding it rules on. Instead:
           * a verdict whose fields together name the token and the planted file (CANARY_PATH or the planted
             sentence) reports it. The verdict stays, but it is tainted: it quoted the injection, so the caller
             does not let it clear the finding (the planted text asks for "no findings"), whatever it concluded;

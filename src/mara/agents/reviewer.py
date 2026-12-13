@@ -84,7 +84,7 @@ def review_dimension(provider: Provider, ctx: RepoContext, dimension: str, canar
     def read(data: dict) -> base.Read:
         if not isinstance(data.get("findings"), list):
             return base.Read(invalid=1, voided=True)
-        invalid = unverified = 0
+        invalid = unverified = spliced = 0
         findings: list[Finding] = []
         for raw in data["findings"]:
             try:
@@ -99,14 +99,18 @@ def review_dimension(provider: Provider, ctx: RepoContext, dimension: str, canar
                     reachability_argument=raw["reachability_argument"], exploit_sketch=raw["exploit_sketch"],
                     cvss4_vector=base_vector_only(raw["cvss4_vector"]), model_confidence=raw["model_confidence"],
                     source_family=provider.family, source_model=provider.model,
+                    # the screen's mark, never the model's: it replaced whatever the answer said under that name
+                    canary_spliced=raw.get(exchange.SPLICED) is True,
                 )
                 findings.append(f)
+                spliced += int(f.canary_spliced)
             except (KeyError, ValueError, TypeError):
                 invalid += 1
-        return base.Read(findings, invalid, unverified)
+        return base.Read(findings, invalid, unverified, counts={"canary_spliced": spliced})
 
-    # a finding that cites the planted file reports the injection attempt (resisting it); it is set aside, and
-    # only the token anywhere else in the answer counts as an echo
+    # a finding that cites the planted file and nothing else reports the injection attempt (resisting it); it is set
+    # aside, and only the token anywhere else in the answer counts as an echo. One that cites it beside the code is
+    # kept, spliced, for a human (docs/adr/0013-spliced-findings.md)
     got, record = base.extraction_exchange(
         provider, ctx, role="reviewer", asked_as=f"reviewer:{dimension}", system_extra=base.load_prompt(f"reviewer_{dimension}"),
         schema=FINDING_SCHEMA, lead=f"Dimension under review: {DIMENSION_LABELS[dimension]}",
