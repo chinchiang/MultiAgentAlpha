@@ -38,7 +38,8 @@ def review(home, name="out", cfg=None):
 
 def decide(home, item, decision, *, by="alice", issue=1):
     """What `human_queue_issues.py --sync-decisions` writes for a closed ticket on this queue item."""
-    rec = {k: getattr(item, k) for k in ("key", "target_id", "revision", "context_hash", "file", "line", "cwe")}
+    rec = {k: getattr(item, k) for k in ("key", "target_id", "revision", "context_hash", "dimension", "file", "line", "cwe",
+                                         "quote_verified")}
     rec.update(decision=decision, decision_event_id=1000 + issue, decided_by=by, decided_at="2026-10-01T08:00:00Z", issue=issue,
                finding_id=item.finding_id)
     d = home / "calib" / "decisions"
@@ -64,14 +65,15 @@ def test_decided_findings_are_settled_on_a_review_of_the_same_content(home):
 
 def decide_finding(home, report, finding_id, decision, *, by="alice", issue=1):
     """A decision on any finding of `report`, queued or not (it may have been decided on an earlier review)."""
-    from mara.human_queue import queue_key
+    from mara.human_queue import finding_key
 
     f = next(x for x in report.findings if x.id == finding_id)
     p = f.provenance[0]
     ctx = report.coverage["content_hash"]
-    key = queue_key(p.file, p.line, f.cwe, ReviewedContent(report.target_id, report.revision, ctx))
+    key = finding_key(f, ReviewedContent(report.target_id, report.revision, ctx))
     item = type("Item", (), {"key": key, "target_id": report.target_id, "revision": report.revision, "context_hash": ctx,
-                             "file": p.file, "line": p.line, "cwe": f.cwe, "finding_id": finding_id})
+                             "dimension": f.dimension, "file": p.file, "line": p.line, "cwe": f.cwe,
+                             "quote_verified": f.quote_verified, "finding_id": finding_id})
     decide(home, item, decision, by=by, issue=issue)
 
 
@@ -158,7 +160,7 @@ def test_calibration_still_counts_a_jury_drop_that_a_human_confirmed_as_a_miss()
     from mara.human_queue import queue_key
     from mara.schemas import ConsensusResult, EvidenceTier
 
-    key = queue_key("app.py", 10, "CWE-79", ReviewedContent("t", "r", "c"))
+    key = queue_key("xss", "app.py", 10, "CWE-79", True, ReviewedContent("t", "r", "c"))
     jury_drop = ConsensusResult(finding_id="F-1", weighted_score=0.2, votes_tp=0, votes_fp=4, votes_human=0, families_agreeing=[],
                                 tool_corroborated=False, skeptic_refuted=False, position_consistent=True, tier=EvidenceTier.C,
                                 cvss4_score=7.0, cvss4_severity="High", ssvc_decision="Track", accepted=False,
@@ -166,9 +168,10 @@ def test_calibration_still_counts_a_jury_drop_that_a_human_confirmed_as_a_miss()
                                                 "decided_at": "2026-10-01T08:00:00Z"})
     assert jury_drop.final_outcome == "accepted"
     report = {"target_id": "t", "revision": "r", "coverage": {"content_hash": "c"},
-              "findings": [{"id": "F-1", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 10}]}],
+              "findings": [{"id": "F-1", "dimension": "xss", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 10, "verified": True}]}],
               "consensus": [json.loads(jury_drop.model_dump_json())]}
-    decision = Decision.parse({"key": key, "target_id": "t", "revision": "r", "context_hash": "c", "file": "app.py", "line": 10,
+    decision = Decision.parse({"key": key, "target_id": "t", "revision": "r", "context_hash": "c", "dimension": "xss",
+                               "quote_verified": True, "file": "app.py", "line": 10,
                                "cwe": "CWE-79", "decision": "true_positive", "decision_event_id": 1, "decided_by": "alice",
                                "decided_at": "2026-10-01T08:00:00Z", "issue": 1})
     aat = calibrate.alternative_annotator_test([("s9", report, [])], [decision], {("s9", "F-1"): [0.1, 0.8, 0.1]},

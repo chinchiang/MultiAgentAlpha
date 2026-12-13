@@ -126,7 +126,7 @@ _中文_: 受審內容
 _Avoid_: review identity, context identity, report identity
 
 **Queue key**:
-The identity of one place in one reviewed content that a decision binds to: the reviewed content, and the file, line and weakness of the finding. A decision under one queue key never settles a finding under another.
+The identity of one claim in one reviewed content that a decision binds to: the reviewed content, and the finding's dimension, the file and line of its first provenance, its weakness, and whether its quote is verified. Two findings of one review never share a v3 queue key, and a decision under one queue key never settles a finding under another. When a part of the reviewed content is unknown, a finding's key is the legacy key of its place, which binds no decision. A v2 key, of the reviewed content, file, line and weakness alone, names a place rather than a claim: a decision under one answers its ticket and is never usable (docs/adr/0011-claim-identity.md).
 _Avoid_: finding id (a finding's id is only unique within one review), fingerprint
 
 **Decision**:
@@ -143,7 +143,7 @@ A decision on the same reviewed content as a given review, so it speaks about ex
 _Avoid_: matching decision, applied decision
 
 **Usable decision**:
-A well-formed, bound decision with no contradicting decision on its key, made by a trained adjudicator whenever training is required; the only kind of decision that counts as ground truth (calibration labels, the Alternative Annotator Test, false-positive rates). A decision that is well-formed but not usable still answers its ticket: no new ticket is filed for its key.
+A well-formed, bound decision under a v3 queue key (not a v2 key) with no contradicting decision on its key, made by a trained adjudicator whenever training is required; the only kind of decision that counts as ground truth (calibration labels, the Alternative Annotator Test, false-positive rates). A decision that is well-formed but not usable still answers its ticket: no new ticket is filed for its key.
 _中文_: 可用裁決
 _Avoid_: valid decision (ambiguous between well-formed and usable)
 
@@ -151,6 +151,11 @@ _Avoid_: valid decision (ambiguous between well-formed and usable)
 The judges of a review as their votes are counted: one judge family each, the weight each family's vote carries, the discount on a vote from a family among the finding's finders, and how many families independent of its finders a finding needs for a quorum.
 _中文_: 評審團
 _Avoid_: panel (see Panel: every model the config names, reviewers included), judges (the judges are the models; the jury is how their votes count)
+
+**Co-reporting family**:
+A family that reported the same weakness at the same place, in the same dimension, as a finding, in a finding the reviewer round kept apart from it because one quote is verified and the other is not. For who judges the finding it counts as a finder: it is not independent of the finding, its vote carries the self-family discount, and the skeptic and red team are picked outside it. It is not a finder for what reads how many families support the finding: finder corroboration, the agreeing families of evidence tier B, and the families the human queue says found it.
+_中文_: 同處回報家族
+_Avoid_: finder (a finder's finding is the one merged; a co-reporting family's is kept apart), co-finder
 
 **Finder corroboration**:
 How a finding that two or more families found reaches its quorum on fewer independent judges than the jury asks for, when the config turns it on: every judge family independent of its finders, at least one, voted true positive in both passes, no family that found it voted, and a skeptic outside its finders neither refuted it nor abstained. It can only complete a quorum for acceptance; anything else leaves the finding to a human. The consensus row records it and the Markdown report says so on the finding; the audit counts the quorums met this way, which is more than the findings accepted when one of them needs a human for another reason (an unverified quote).

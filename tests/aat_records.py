@@ -21,7 +21,9 @@ def aat_run(sample, findings, consensus=()):
 
 
 def aat_decision(file, line, cwe, decision, trained=True):
-    return Decision.parse({"key": queue_key(file, line, cwe, ReviewedContent("target-s9", "rev", "ctx")),
+    """A decision on the claim aat_finding makes at `file`:`line` (an xss finding whose quote is verified)."""
+    return Decision.parse({"key": queue_key("xss", file, line, cwe, True, ReviewedContent("target-s9", "rev", "ctx")),
+                           "dimension": "xss", "quote_verified": True,
                            "decision": decision, "file": file, "line": line, "cwe": cwe, "issue": line,
                            "decided_by": "alice" if trained else "mallory", "decided_at": "2026-10-01T08:00:00Z",
                            "target_id": "target-s9", "revision": "rev", "context_hash": "ctx", "decision_event_id": line})
@@ -40,7 +42,7 @@ def aat_posterior(sample, fid, argmax):
 
 
 def aat_finding(i, cwe="CWE-79"):
-    return {"id": f"F-{i}", "cwe": cwe, "provenance": [{"file": "app.py", "line": i * 10}]}
+    return {"id": f"F-{i}", "dimension": "xss", "cwe": cwe, "provenance": [{"file": "app.py", "line": i * 10, "verified": True}]}
 
 
 def _row(i, state):

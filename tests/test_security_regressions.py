@@ -392,7 +392,7 @@ def test_l3_prefers_a_family_outside_every_finder_and_audits_the_fallback(tmp_pa
     assert not panel.audit["skeptic_same_family"] and not panel.audit["redteam_same_family"]
     panel.run(RepoContext(root=tmp_path), found_by([f], ModelFamily.ANTHROPIC, ModelFamily.NEMOTRON, ModelFamily.DEEPSEEK))
     assert panel.audit["skeptic_same_family"] == 1 and panel.audit["redteam_same_family"] == 1
-    assert any("no skeptic outside the finder families" in line for line in panel.log)
+    assert any("no skeptic outside the finder and co-reporting families" in line for line in panel.log)
 
 
 def test_missing_config_is_a_usage_error_not_a_traceback(tmp_path, monkeypatch):
@@ -773,7 +773,7 @@ def test_provider_errors_block_the_gate_and_are_not_counted_as_refusals(tmp_path
 
 
 def test_queue_identity_separates_targets_and_revisions():
-    keys = {queue_key("app.py", 1, "CWE-89", ReviewedContent(t, r, "ctx"))
+    keys = {queue_key("vulnerabilities", "app.py", 1, "CWE-89", True, ReviewedContent(t, r, "ctx"))
             for t in ("repo-a", "repo-b") for r in ("rev1", "rev2")}
     assert len(keys) == 4
 
@@ -972,7 +972,8 @@ def test_cross_target_and_legacy_decisions_never_apply():
     from mara.decisions import Decision, TrainingRequirement, select
 
     assert isinstance(Decision.parse(decision), str), "a record without a key is not a decision"
-    decision.update(key=queue_key("app.py", 1, "CWE-89", ReviewedContent("target-a", "rev", "ctx")),
+    decision.update(key=queue_key("vulnerabilities", "app.py", 1, "CWE-89", True, ReviewedContent("target-a", "rev", "ctx")),
+                    dimension="vulnerabilities", quote_verified=True,
                     decided_by="alice", decided_at="2026-10-01T08:00:00Z")
     parsed = Decision.parse(decision)
     anyone = TrainingRequirement(required=False)

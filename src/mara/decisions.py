@@ -5,9 +5,10 @@ closed ticket into calib/decisions/<key>.json by scripts/human_queue_issues.py -
 This module defines that record and the two levels of trust in it (docs/adr/0002-usable-decisions.md):
 
 - well-formed: the record is consistent with itself (a ruling, a decision event, and a key that is
-  both its file name and the v2 queue key of its own fields). A well-formed decision answers its
-  ticket: the key is not queued again.
-- usable: well-formed, bound to the review it is compared with (the same reviewed content,
+  both its file name and the queue key of its own fields: the v3 key of its claim, or the v2 key of
+  its place for a record made before claim identity, docs/adr/0011-claim-identity.md). A well-formed
+  decision answers its ticket: the key is not queued again.
+- usable: well-formed, under a v3 key, bound to the review it is compared with (the same reviewed content,
   mara.reviewed_content), not contradicted on its key, and - whenever training is required - made by an
   adjudicator holding a valid training record on the decision day. Only a usable decision is
   ground truth: calibration labels, the Alternative Annotator Test, false-positive rates.
@@ -24,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .human_queue import queue_key
+from .human_queue import queue_key, v2_key
 from .reviewed_content import ReviewedContent
 from .training import Register, is_trained
 
@@ -36,8 +37,8 @@ BACKLOG_FILE = "backlog.json"
 
 # fields the rule reads; everything else a record carries (url, finding_id, decision_label, the sync's
 # training snapshot) travels along unchanged
-_CORE = ("key", "target_id", "revision", "context_hash", "file", "line", "cwe", "decision", "decision_event_id",
-         "decided_by", "decided_at", "issue")
+_CORE = ("key", "target_id", "revision", "context_hash", "dimension", "file", "line", "cwe", "quote_verified", "decision",
+         "decision_event_id", "decided_by", "decided_at", "issue")
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,8 @@ class Decision:
     decided_by: str
     decided_at: str
     issue: int | None = None
+    dimension: str | None = None  # None, with quote_verified, for a decision under the v2 key of its place
+    quote_verified: bool | None = None
     extra: dict = field(default_factory=dict, compare=False, hash=False)
 
     @classmethod
@@ -76,13 +79,24 @@ class Decision:
             return "line or decided_at is unreadable"
         if line < 1:
             return "line is not a positive number"
-        if r["key"] != queue_key(r["file"], line, r["cwe"], ReviewedContent.of_record(r)):
-            return "key is not the v2 queue key of the record's own fields"
+        content = ReviewedContent.of_record(r)
+        if r["key"].startswith("v2-"):
+            if r["key"] != v2_key(r["file"], line, r["cwe"], content):
+                return "key is not the v2 queue key of the record's own fields"
+            dimension, verified = None, None
+        else:
+            dimension, verified = r.get("dimension"), r.get("quote_verified")
+            if not isinstance(dimension, str) or not dimension.strip():
+                return "dimension is missing or empty"
+            if not isinstance(verified, bool):
+                return "quote_verified is missing or not true or false"
+            if r["key"] != queue_key(dimension, r["file"], line, r["cwe"], verified, content):
+                return "key is not the v3 queue key of the record's own fields"
         issue = r.get("issue")
         return cls(key=r["key"], target_id=r["target_id"], revision=r["revision"], context_hash=r["context_hash"],
                    file=r["file"], line=line, cwe=r["cwe"], decision=r["decision"], decision_event_id=r["decision_event_id"],
                    decided_by=r["decided_by"], decided_at=r["decided_at"], issue=issue if isinstance(issue, int) else None,
-                   extra={k: v for k, v in r.items() if k not in _CORE})
+                   dimension=dimension, quote_verified=verified, extra={k: v for k, v in r.items() if k not in _CORE})
 
     def to_record(self) -> dict:
         core = {"key": self.key, "target_id": self.target_id, "revision": self.revision, "context_hash": self.context_hash,
@@ -90,6 +104,8 @@ class Decision:
                 "decision_event_id": self.decision_event_id, "decided_by": self.decided_by, "decided_at": self.decided_at}
         if self.issue is not None:
             core["issue"] = self.issue
+        if self.dimension is not None:
+            core["dimension"], core["quote_verified"] = self.dimension, self.quote_verified
         return {**self.extra, **core}
 
     @property
@@ -219,13 +235,16 @@ class Selection:
 def select(decisions: list[Decision], content: ReviewedContent | None, training: TrainingRequirement) -> Selection:
     """The usable decisions for a review of `content`, and every other decision with why it is not usable: 'unbound'
     (another reviewed content, or none: a report whose reviewed content is not known binds no decision,
-    ReviewedContent.of_report), then 'untrained', then 'contradictory' (the remaining decisions on a key disagree; all of
-    them are excluded). Agreeing records of one key count once."""
+    ReviewedContent.of_report), then 'legacy_key' (a decision under the v2 key of its place, which names no claim:
+    docs/adr/0011-claim-identity.md), then 'untrained', then 'contradictory' (the remaining decisions on a key disagree;
+    all of them are excluded). Agreeing records of one key count once."""
     sel = Selection([], [])
     candidates: dict[str, list[Decision]] = {}
     for d in decisions:
         if content is None or d.content != content:
             sel.excluded.append((d, "unbound"))
+        elif d.dimension is None:
+            sel.excluded.append((d, "legacy_key"))
         elif not training.satisfied_by(d):
             sel.excluded.append((d, "untrained"))
         else:

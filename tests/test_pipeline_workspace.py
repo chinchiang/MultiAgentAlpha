@@ -41,7 +41,7 @@ def _decided(workspace: Path, tmp_path: Path, monkeypatch) -> int:
     d = workspace / "calib" / "decisions"
     d.mkdir(parents=True, exist_ok=True)
     for n, item in enumerate(first.human_queue, 1):
-        rec = {k: getattr(item, k) for k in ("key", "target_id", "revision", "context_hash", "file", "line", "cwe")}
+        rec = {k: getattr(item, k) for k in ("key", "target_id", "revision", "context_hash", "dimension", "file", "line", "cwe", "quote_verified")}
         rec.update(decision="false_positive", decision_event_id=1000 + n, decided_by="alice", decided_at="2026-10-01T08:00:00Z",
                    issue=n, finding_id=item.finding_id)
         (d / f"{item.key}.json").write_text(json.dumps(rec), encoding="utf-8")

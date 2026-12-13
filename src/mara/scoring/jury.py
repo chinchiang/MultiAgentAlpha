@@ -1,8 +1,9 @@
-"""Jury scoring (GLOSSARY.md: jury, jury signals): each finding's jury signals measured from its ballots, its finders, the
-tool results and the jury, its jury outcome decided from them by mara.scoring.outcome.decide, and the jury's agreement
-over the whole review (docs/adr/0005-jury-outcome.md). Pure: nothing is read from disk and nothing is written to the
-audit. The rows it returns hold the jury outcome as the jury concluded it; the pipeline has them finished by the usable
-decisions and the blocking reasons (mara.settlement) and writes the audit from what it returns."""
+"""Jury scoring (GLOSSARY.md: jury, jury signals, co-reporting family): each finding's jury signals measured from its
+ballots, its finders, the tool results and the jury, its jury outcome decided from them by mara.scoring.outcome.decide,
+and the jury's agreement over the whole review (docs/adr/0005-jury-outcome.md, docs/adr/0011-claim-identity.md). Pure:
+nothing is read from disk and nothing is written to the audit. The rows it returns hold the jury outcome as the jury
+concluded it; the pipeline has them finished by the usable decisions and the blocking reasons (mara.settlement) and
+writes the audit from what it returns."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ..bias.diversity import finders_of, pairwise_family_agreement
+from ..bias.diversity import not_independent_of, pairwise_family_agreement
 from ..schemas import SEVERITY_ORDER, ConsensusResult, Finding, JudgeVote, ModelFamily, higher_severity
 from ..tools.evidence import corroborates
 from ..tools.sarif import ToolResult
@@ -62,11 +63,11 @@ class JuryScoring:
 
 def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResult], *,
           jury: Jury, policy: OutcomePolicy, tool_path_prefix: str = "", internet_exposed: bool = True) -> JuryScoring:
-    """`findings`, each found by its `finder_families` (a finding without any raises ValueError:
-    mara.bias.diversity.finders_of), scored from the ballot round's `ballots` and the tool results
+    """`findings`, each found by its `finder_families` and not independent of its `co_reporter_families` either (a
+    finding without finders raises ValueError: mara.bias.diversity.not_independent_of), scored from the ballot round's `ballots` and the tool results
     (whose paths may lie below `tool_path_prefix`, the target's own path below the repository top level), by `jury`
     under `policy`."""
-    finders = finders_of(findings)
+    not_independent = not_independent_of(findings)
     by_finding: dict[str, list[JudgeVote]] = defaultdict(list)
     for v in ballots.votes:
         by_finding[v.finding_id].append(v)
@@ -76,8 +77,8 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         raw_votes = by_finding.get(f.id, [])
         counts = Counter((v.judge_family, v.pass_id) for v in raw_votes)
         valid_families = {fam for fam in jury.weights if counts[(fam, "forward")] == counts[(fam, "reverse")] == 1}
-        fv = [v.model_copy(update={"self_family": v.judge_family in finders[f.id]}) for v in raw_votes if v.judge_family in valid_families]
-        independent = valid_families - finders[f.id]
+        fv = [v.model_copy(update={"self_family": v.judge_family in not_independent[f.id]}) for v in raw_votes if v.judge_family in valid_families]
+        independent = valid_families - not_independent[f.id]
 
         weighted, tp, fp, human, agreeing, consistent = weighted_consensus(fv, jury.weights, jury.self_judge_discount)
         flips += int(not consistent and bool(fv))
@@ -86,21 +87,22 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         refuted = bool(sk and sk.verdict == "refuted")
         unchallenged = f.id in ballots.unchallenged
         # Finder corroboration (GLOSSARY.md): the families that found it stand in for the judges it is short of, when
-        # every seat independent of them voted, in both passes, that it is a true positive, no other vote is in its
-        # score, and a skeptic outside its finders neither refuted it nor abstained. It can only complete a quorum
-        # for acceptance: a vote against, a pass that is missing or a family of its finders voting leaves it short.
-        seats = set(jury.weights) - finders[f.id]
+        # every seat independent of it (of its finders and co-reporting families) voted, in both passes, that it is a
+        # true positive, no other vote is in its score, and a skeptic independent of it neither refuted it nor
+        # abstained. It can only complete a quorum for acceptance: a vote against, a pass that is missing or a vote of
+        # a family not independent of it leaves it short. The families standing in are its finders alone.
+        seats = set(jury.weights) - not_independent[f.id]
         by_finders = (
-            corroborable(len(finders[f.id]), len(seats), jury.min_independent_judges, jury.finder_corroboration)
+            corroborable(len(f.finder_families), len(seats), jury.min_independent_judges, jury.finder_corroboration)
             and valid_families == seats
             and all(v.verdict == "true_positive" for v in fv)
-            and sk is not None and sk.source_family not in finders[f.id] and not refuted and not unchallenged
+            and sk is not None and sk.source_family not in not_independent[f.id] and not refuted and not unchallenged
             and weighted >= policy.accept_threshold
         )
         quorum_ok = len(independent) >= jury.min_independent_judges or by_finders
-        prov_ok = bool(f.provenance) and all(p.verified for p in f.provenance)
+        prov_ok = f.quote_verified
         corroborated = corroborates(f, tool_results, tool_path_prefix)
-        fams = set(agreeing) | (finders[f.id] if weighted >= policy.accept_threshold else set())
+        fams = set(agreeing) | (set(f.finder_families) if weighted >= policy.accept_threshold else set())
         if corroborated:
             fams.add(ModelFamily.TOOL)
         tier = assign_tier(

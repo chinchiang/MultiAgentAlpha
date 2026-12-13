@@ -336,8 +336,8 @@ def test_aat_binds_one_decision_to_one_finding_by_key():
     import calibrate
 
     # the old +-3-line match let the line-10 decision count for the line-12 finding as well
-    findings = [{"id": "F-1", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 10}]},
-                {"id": "F-2", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 12}]}]
+    findings = [{"id": "F-1", "dimension": "xss", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 10, "verified": True}]},
+                {"id": "F-2", "dimension": "xss", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 12, "verified": True}]}]
     post = dict([aat_posterior("s9", "F-1", 0), aat_posterior("s9", "F-2", 0)])
     aat = calibrate.alternative_annotator_test([aat_run("s9", findings)], [aat_decision("app.py", 10, "CWE-79", "true_positive")], post,
                                                trained_register())
@@ -350,7 +350,7 @@ def test_aat_binds_one_decision_to_one_finding_by_key():
 def test_aat_ignores_untrained_adjudicators():
     import calibrate
 
-    findings = [{"id": "F-1", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 26}]}]
+    findings = [{"id": "F-1", "dimension": "xss", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 26, "verified": True}]}]
     untrained = aat_decision("app.py", 26, "CWE-79", "true_positive", trained=False)
     post = {aat_posterior("s9", "F-1", 1)[0]: aat_posterior("s9", "F-1", 1)[1]}
     aat = calibrate.alternative_annotator_test([aat_run("s9", findings)], [untrained], post, trained_register())
@@ -364,7 +364,7 @@ def test_aat_ignores_untrained_adjudicators():
 def test_aat_disagreement_fails_and_empty_decisions_report_why():
     import calibrate
 
-    findings = [{"id": "F-1", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 26}]}]
+    findings = [{"id": "F-1", "dimension": "xss", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": 26, "verified": True}]}]
     decisions = [aat_decision("app.py", 26, "CWE-79", "true_positive")]
     post = {aat_posterior("s9", "F-1", 1)[0]: aat_posterior("s9", "F-1", 1)[1]}  # pipeline says false_positive, human said tp
     aat = calibrate.alternative_annotator_test([aat_run("s9", findings)], decisions, post, trained_register())

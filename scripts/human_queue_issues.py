@@ -47,7 +47,7 @@ from mara.training import is_trained, load_register  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
 
 MARKER = "<!-- mara-hq:{key} -->"
-MARKER_RE = re.compile(r"<!-- mara-hq:(v2-[0-9a-f]{24}|[0-9a-f]{12}) -->")
+MARKER_RE = re.compile(r"<!-- mara-hq:(v[23]-[0-9a-f]{24}|[0-9a-f]{12}) -->")
 DECISION_LABELS = {"decision:true-positive": "true_positive", "decision:false-positive": "false_positive"}
 
 
@@ -116,7 +116,8 @@ def closed_keys(repo: str, label: str) -> dict[str, int]:
 
 
 def ticket_body(item: dict, target: str) -> str:
-    meta = {k: item.get(k) for k in ("key", "target_id", "revision", "context_hash", "finding_id", "file", "line", "cwe")}
+    meta = {k: item.get(k) for k in ("key", "target_id", "revision", "context_hash", "finding_id", "dimension", "file", "line",
+                                     "cwe", "quote_verified")}
     encoded = base64.urlsafe_b64encode(json.dumps(meta, ensure_ascii=False).encode()).decode()
     marker = MARKER.format(key=item["key"])
     def safe(value):
@@ -193,9 +194,15 @@ def create_tickets(queue_path: Path, repo: str, label: str, dry_run: bool, decis
 
 
 def valid_identity(item: dict) -> bool:
-    if not all(item.get(k) for k in ("target_id", "revision", "context_hash", "file", "line", "cwe")):
+    """Whether a queue item (or a ticket's mara-meta block) holds a v3 queue key that is the key of its own claim fields
+    (docs/adr/0011-claim-identity.md): an item of a queue written before claim identity, which holds a v2 key and no
+    claim fields, files no ticket."""
+    if not all(item.get(k) for k in ("target_id", "revision", "context_hash", "dimension", "file", "line", "cwe")):
         return False
-    return item.get("key") == queue_key(item["file"], int(item["line"]), item["cwe"], ReviewedContent.of_record(item))
+    if not isinstance(item.get("quote_verified"), bool):
+        return False
+    return item.get("key") == queue_key(item["dimension"], item["file"], int(item["line"]), item["cwe"], item["quote_verified"],
+                                        ReviewedContent.of_record(item))
 
 
 def decision_event(repo: str, number: int, label: str) -> dict | None:
@@ -281,7 +288,10 @@ def sync_decisions(repo: str, label: str, decisions_dir: Path, backlog_file: Pat
         try:
             meta = json.loads(base64.urlsafe_b64decode(metadata.group(1)))
             decision_day = dt.datetime.fromisoformat(event["created_at"].replace("Z", "+00:00")).date()
-            if not valid_identity(meta) or meta["key"] != m.group(1):
+            # a ticket filed under a v2 key still yields its record, well-formed and never usable (Decision.parse
+            # checks the key against its place; docs/adr/0011-claim-identity.md)
+            legacy = isinstance(meta.get("key"), str) and meta["key"].startswith("v2-")
+            if not (valid_identity(meta) or legacy) or meta["key"] != m.group(1):
                 unrecorded.append(f"#{issue['number']}: mara-meta identity does not match the ticket key")
                 continue
         except (ValueError, TypeError, KeyError, AttributeError):

@@ -1,0 +1,73 @@
+focused: [tests/test_claim_identity.py, tests/test_finder_families.py, tests/test_queue_key.py, tests/test_decisions.py, tests/test_human_queue_rules.py,
+          tests/test_reviewer_round.py, tests/test_finder_corroboration.py, tests/test_jury_quorum.py]
+mutations:
+  - name: the queue key without the dimension
+    file: src/mara/human_queue.py
+    caught_by: tests/test_claim_identity.py::test_two_findings_the_reviewer_round_keeps_never_share_a_queue_key
+    old: '    identity = json.dumps([content.target_id, content.revision, content.content_hash, dimension, norm_path(file), line,'
+    new: '    identity = json.dumps([content.target_id, content.revision, content.content_hash, "", norm_path(file), line,'
+  - name: the queue key without the quote's verification
+    file: src/mara/human_queue.py
+    caught_by: tests/test_claim_identity.py::test_a_decision_on_the_unverified_claim_at_a_place_does_not_settle_the_verified_one
+    old: '                           norm_cwe(cwe), quote_verified], separators=(",", ":"))'
+    new: '                           norm_cwe(cwe), True], separators=(",", ":"))'
+  - name: a finding's key read as if its quote were verified
+    file: src/mara/human_queue.py
+    caught_by: tests/test_claim_identity.py::test_a_decision_on_the_unverified_claim_at_a_place_does_not_settle_the_verified_one
+    old: '    return queue_key(f.dimension, p.file, p.line, f.cwe, f.quote_verified, content)'
+    new: '    return queue_key(f.dimension, p.file, p.line, f.cwe, True, content)'
+  - name: a v2 decision is usable
+    file: src/mara/decisions.py
+    caught_by: tests/test_claim_identity.py::test_a_v2_decision_answers_its_ticket_and_is_never_usable
+    old: '        elif d.dimension is None:'
+    new: '        elif False:'
+  - name: a v3 record without its dimension is well-formed
+    file: src/mara/decisions.py
+    caught_by: tests/test_claim_identity.py::test_a_v3_record_whose_claim_fields_are_missing_or_changed_is_not_well_formed
+    old: '            if not isinstance(dimension, str) or not dimension.strip():'
+    new: '            if False:'
+  - name: a v3 record without its quote's verification is well-formed
+    file: src/mara/decisions.py
+    caught_by: tests/test_claim_identity.py::test_a_v3_record_whose_claim_fields_are_missing_or_changed_is_not_well_formed
+    old: '            if not isinstance(verified, bool):'
+    new: '            if False:'
+  - name: a finding kept apart at its place names no co-reporting family
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_claim_identity.py::test_a_finding_kept_apart_at_the_same_place_names_the_other_s_families_as_co_reporters
+    old: '            co[i] |= finders[j]'
+    new: '            pass'
+  - name: a co-reporting family judges as an independent family
+    file: src/mara/bias/diversity.py
+    caught_by: tests/test_claim_identity.py::test_a_co_reporting_family_is_not_an_independent_judge_of_the_finding
+    old: '    return {f.id: set(f.finder_families) | set(f.co_reporter_families) for f in findings}'
+    new: '    return {f.id: set(f.finder_families) for f in findings}'
+  - name: a co-reporting family counts toward finder corroboration
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_claim_identity.py::test_a_co_reporting_family_does_not_count_toward_finder_corroboration
+    old: '            corroborable(len(f.finder_families), len(seats), jury.min_independent_judges, jury.finder_corroboration)'
+    new: '            corroborable(len(not_independent[f.id]), len(seats), jury.min_independent_judges, jury.finder_corroboration)'
+  - name: a ticket filed under a v3 key is not recognised as answered
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_decided_key_is_never_filed_again
+    old: 'MARKER_RE = re.compile(r"<!-- mara-hq:(v[23]-[0-9a-f]{24}|[0-9a-f]{12}) -->")'
+    new: 'MARKER_RE = re.compile(r"<!-- mara-hq:(v2-[0-9a-f]{24}|[0-9a-f]{12}) -->")'
+  - name: a ticket's meta block without the claim fields
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_tickets_are_created_once_and_decisions_come_back
+    old: '                                     "cwe", "quote_verified")}'
+    new: '                                     "cwe")}'
+  - name: dedupe reads findings in the order it is given them
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_claim_identity.py::test_findings_given_out_of_place_order_are_merged_as_in_place_order
+    old: '    for f in sorted(findings, key=place_order):'
+    new: '    for f in findings:'
+  - name: co-reporting families found from the first members alone
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_claim_identity.py::test_a_family_whose_merged_finding_reaches_the_place_only_through_another_member_is_a_co_reporter
+    old: '                for a in members[i] for b in members[j]):'
+    new: '                for a in members[i][:1] for b in members[j][:1]):'
+  - name: the ballot round counts a co-reporting family toward finder corroboration
+    file: src/mara/ballot_round.py
+    caught_by: tests/test_claim_identity.py::test_the_ballot_round_leaves_no_finding_to_corroboration_on_a_co_reporting_family
+    old: '            return jury.corroborable(len(f.finder_families), independent(f), min_ind, self.cfg.gate.finder_corroboration)'
+    new: '            return jury.corroborable(len(not_independent[f.id]), independent(f), min_ind, self.cfg.gate.finder_corroboration)'

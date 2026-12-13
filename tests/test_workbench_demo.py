@@ -132,17 +132,22 @@ def test_the_pinned_csp_evaluator_finds_nothing_in_the_demo_policy():
 
 
 def test_gitleaks_reads_a_human_queue_key_as_no_credential():
-    """The demo's human queue shows each item's key ("key": "v2-<hex>"), which gitleaks' generic-api-key rule would
-    otherwise report on every pull request that touches docs/workbench/."""
+    """The demo's human queue shows each item's key ("key": "v3-<hex>"), which gitleaks' generic-api-key rule would
+    otherwise report on every pull request that touches docs/workbench/; a v2 key, which a decision made before claim
+    identity holds, is read the same way."""
     import tomllib
 
-    from mara.human_queue import queue_key
+    from mara.human_queue import queue_key, v2_key
     from mara.reviewed_content import ReviewedContent
 
     allow = tomllib.loads((ROOT / ".gitleaks.toml").read_text(encoding="utf-8"))["allowlist"]["regexes"]
-    key = queue_key("app.py", 3, "CWE-79", ReviewedContent("t", "r", "c"))
-    assert any(re.fullmatch(r, key) for r in allow if "v2-" in r)
-    assert not any(re.fullmatch(r, "v2-" + "0" * 23) or re.fullmatch(r, "ghp_" + "0" * 36) for r in allow if "v2-" in r)
+    content = ReviewedContent("t", "r", "c")
+    keys = [queue_key("xss", "app.py", 3, "CWE-79", True, content), v2_key("app.py", 3, "CWE-79", content)]
+    assert [k[:3] for k in keys] == ["v3-", "v2-"]
+    for key in keys:
+        assert any(re.fullmatch(r, key) for r in allow), key
+    for near in ("v3-" + "0" * 23, "v2-" + "0" * 23, "v4-" + "0" * 24, "ghp_" + "0" * 36):
+        assert not any(re.fullmatch(r, near) for r in allow), near
 
 
 def test_the_script_assembles_the_page_from_the_mara_of_its_own_checkout(tmp_path):

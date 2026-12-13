@@ -16,7 +16,7 @@ from typing import TypeVar
 from .agents import judge, redteam, skeptic
 from .audit import Audit, Count, ReplyRecord, log_tags, worth_retrying
 from .bias.blinding import blinded_batches
-from .bias.diversity import finders_of, pick_independent
+from .bias.diversity import not_independent_of, pick_independent
 from .config import MaraConfig
 from .context.repo_map import MAX_TOTAL_CHARS, RepoContext, bundle_cost
 from .progress import Progress
@@ -47,22 +47,23 @@ class Ballots:
 
 def run(ctx: RepoContext, findings: list[Finding], *, cfg: MaraConfig,
         providers: Mapping[str, Provider], audit: Audit, say: Callable[[str], None], progress: Progress) -> Ballots:
-    """The ballot round over `findings`, each found by its `finder_families` (a finding without any raises ValueError
-    before any model is asked: mara.bias.diversity.finders_of). The replies used and the discarded
+    """The ballot round over `findings`, each found by its `finder_families` and judged outside them and its
+    `co_reporter_families` where it can be (a finding without finders raises ValueError before any model is asked:
+    mara.bias.diversity.not_independent_of). The replies used and the discarded
     attempts are counted in `audit`, every pipeline log line goes to `say`, and the skeptic, red team and jury
     stages are reported to `progress`."""
-    finders = finders_of(findings)
+    not_independent = not_independent_of(findings)
     rounds = _Round(cfg, providers, audit, say)
     progress.begin("skeptic")
-    sk, unchallenged = rounds.skeptics(ctx, findings, finders)
+    sk, unchallenged = rounds.skeptics(ctx, findings, not_independent)
     sk_by_id = {v.finding_id: v for v in sk}
     survivors = [f for f in findings if sk_by_id.get(f.id, None) is None or sk_by_id[f.id].verdict != "refuted"]
     progress.done("skeptic", f"{len(sk)} verdict(s) on {len(findings)} finding(s), {len(findings) - len(survivors)} refuted")
     progress.begin("redteam")
-    rt = rounds.redteam(ctx, survivors, finders)
+    rt = rounds.redteam(ctx, survivors, not_independent)
     progress.done("redteam", f"{len(rt)} note(s), {sum(n.exploitable == 'yes' for n in rt)} exploitable")
     progress.begin("jury")
-    votes = rounds.judges(ctx, findings, sk_by_id, finders)
+    votes = rounds.judges(ctx, findings, sk_by_id, not_independent)
     progress.done("jury", f"{len(votes)} vote(s) over the forward and reverse passes")
     return Ballots(skeptic=sk_by_id, unchallenged=unchallenged, redteam={n.finding_id: n for n in rt}, votes=votes)
 
@@ -145,16 +146,16 @@ class _Round:
 
     # ------------------------------------------------------------------ skeptic and red team
     def skeptics(
-        self, ctx: RepoContext, findings: list[Finding], finders: dict[str, set[ModelFamily]]
+        self, ctx: RepoContext, findings: list[Finding], not_independent: dict[str, set[ModelFamily]]
     ) -> tuple[list[SkepticVerdict], frozenset[str]]:
         groups: dict[str, list[Finding]] = defaultdict(list)
         for f in findings:
-            # a skeptic outside the finding's finders where pick_independent finds one, else the skeptic named, its
+            # a skeptic independent of the finding where pick_independent finds one, else the skeptic named, its
             # fallback counted below
-            spec, independent = pick_independent(self.cfg, self.cfg.roles.skeptic, finders[f.id])
+            spec, independent = pick_independent(self.cfg, self.cfg.roles.skeptic, not_independent[f.id])
             if not independent:
                 self.audit.count(Count.SKEPTIC_SAME_FAMILY)
-                self.say(f"L3: no skeptic outside the finder families of {f.id}; {spec.family.value} reviews it")
+                self.say(f"L3: no skeptic outside the finder and co-reporting families of {f.id}; {spec.family.value} reviews it")
             groups[spec.name].append(f)
         plans = [(name, exchange_chunks(ctx, group)) for name, group in groups.items()]
 
@@ -190,13 +191,13 @@ class _Round:
                 )
         return verdicts, frozenset(unchallenged)
 
-    def redteam(self, ctx: RepoContext, findings: list[Finding], finders: dict[str, set[ModelFamily]]) -> list[RedTeamNote]:
+    def redteam(self, ctx: RepoContext, findings: list[Finding], not_independent: dict[str, set[ModelFamily]]) -> list[RedTeamNote]:
         groups: dict[str, list[Finding]] = defaultdict(list)
         for f in findings:
-            spec, independent = pick_independent(self.cfg, self.cfg.roles.redteam, finders[f.id])
+            spec, independent = pick_independent(self.cfg, self.cfg.roles.redteam, not_independent[f.id])
             if not independent:
                 self.audit.count(Count.REDTEAM_SAME_FAMILY)
-                self.say(f"L3: no red team outside the finder families of {f.id}; {spec.family.value} reviews it")
+                self.say(f"L3: no red team outside the finder and co-reporting families of {f.id}; {spec.family.value} reviews it")
             groups[spec.name].append(f)
         plans = [(name, exchange_chunks(ctx, group)) for name, group in groups.items()]
 
@@ -224,31 +225,32 @@ class _Round:
 
     # ------------------------------------------------------------------ judges
     def judges(
-        self, ctx: RepoContext, findings: list[Finding], skeptic_by_id: dict[str, SkepticVerdict], finders: dict[str, set[ModelFamily]]
+        self, ctx: RepoContext, findings: list[Finding], skeptic_by_id: dict[str, SkepticVerdict], not_independent: dict[str, set[ModelFamily]]
     ) -> list[JudgeVote]:
         votes: list[JudgeVote] = []
         judge_fams = [self.providers[n].family for n in self.cfg.roles.judges]
         min_ind = self.cfg.gate.min_independent_judges
 
         def independent(f: Finding) -> int:
-            return sum(1 for fam in judge_fams if fam not in finders[f.id])
+            return sum(1 for fam in judge_fams if fam not in not_independent[f.id])
 
         def left_to_its_independent_judges(f: Finding) -> bool:
-            # finder corroboration (mara.scoring.jury.corroborable): the finders' families are not asked, so that the
-            # finding stands or goes to a human on its independent judges alone and no discounted vote of a finder
-            # is in its score
-            return jury.corroborable(len(finders[f.id]), independent(f), min_ind, self.cfg.gate.finder_corroboration)
+            # finder corroboration (mara.scoring.jury.corroborable), counted on the finders alone: the families not
+            # independent of the finding are not asked, so that it stands or goes to a human on its independent judges
+            # alone and no discounted vote of theirs is in its score
+            return jury.corroborable(len(f.finder_families), independent(f), min_ind, self.cfg.gate.finder_corroboration)
 
         plans: list[tuple[str, str, set[str], list[list[dict]]]] = []
         for name in self.cfg.roles.judges:
             prov = self.providers[name]
             fam = prov.family.value
-            # anti self-preference: a family among the finding's finders judges it only when fewer independent judges
-            # remain than the quorum asks for and the finding is not left to them (finder corroboration, above); it then
-            # votes with a discounted weight (self_family), and is otherwise excluded and counted.
+            # anti self-preference: a family not independent of the finding (one of its finders or co-reporting
+            # families) judges it only when fewer independent judges remain than the quorum asks for and the finding is
+            # not left to them (finder corroboration, above); it then votes with a discounted weight (self_family), and
+            # is otherwise excluded and counted.
             eligible, self_ids = [], set()
             for f in findings:
-                if prov.family not in finders[f.id]:
+                if prov.family not in not_independent[f.id]:
                     eligible.append(f)
                 elif independent(f) < min_ind and not left_to_its_independent_judges(f):
                     eligible.append(f)

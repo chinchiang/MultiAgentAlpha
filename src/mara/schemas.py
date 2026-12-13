@@ -118,6 +118,14 @@ class Finding(BaseModel):
     source_family: ModelFamily
     source_model: str
     finder_families: list[ModelFamily] = Field(default_factory=list, description="Families whose reviewers produced this (deduplicated) finding")
+    co_reporter_families: list[ModelFamily] = Field(
+        default_factory=list, description="Co-reporting families (GLOSSARY.md): those of the findings the reviewer round kept apart from "
+        "this one at its place, one quote verified and the other not; not independent of it (docs/adr/0011-claim-identity.md)")
+
+    @property
+    def quote_verified(self) -> bool:
+        """Whether every provenance's quote is verified, as the reviewer round reads it to keep findings apart."""
+        return all(p.verified for p in self.provenance)
 
     @field_validator("title")
     @classmethod
@@ -269,7 +277,7 @@ class HumanQueueItem(BaseModel):
     The judges saw a blinded view; the human deliberately sees who said what (report, 15.1)."""
 
     finding_id: str
-    key: str = Field(description="v2: hash of target, revision, content, file, line and CWE")
+    key: str = Field(description="v3: hash of target, revision, content, dimension, file, line, CWE and quote_verified")
     target_id: str = ""
     revision: str = ""
     context_hash: str = ""
@@ -280,6 +288,8 @@ class HumanQueueItem(BaseModel):
     file: str
     line: int
     quote: str
+    quote_verified: bool | None = Field(default=None, description="Whether the finding's quote is verified, part of its v3 key; "
+                                        "None in a queue written before claim identity (docs/adr/0011-claim-identity.md)")
     tier: str
     cvss4_score: float | None
     cvss4_severity: str

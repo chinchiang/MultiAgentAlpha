@@ -59,7 +59,8 @@ def test_selection_reasons_and_full_context(cfg):
     assert set(items) == {"F-1", "F-2", "F-3"}
     assert items["F-1"].reasons == ["majority_needs_human"] and items["F-2"].reasons == ["agreement_below_threshold"] and items["F-3"].reasons == ["tier_c_high"]
     assert items["F-1"].skeptic["verdict"] == "weakened" and len(items["F-1"].judge_votes) == 2 and items["F-1"].judge_votes[0]["family"] == "deepseek"
-    assert items["F-1"].key == queue_key("app.py", 10, "CWE-89") == queue_key("./app.py", 10, "cwe-89")
+    f1 = items["F-1"]
+    assert f1.key == queue_key(f1.dimension, "app.py", 10, "CWE-89", True) == queue_key(f1.dimension, "./app.py", 10, "cwe-89", True)
     # tier C is left to the jury while tightened; the other reasons stay
     tightened = {i.finding_id for i in build_queue(fs, rows(scored_rows.policy(cfg, exclude_tier_c=True)), sk, {}, votes, cfg)}
     assert tightened == {"F-1", "F-2"}
@@ -265,7 +266,8 @@ def test_tickets_are_created_once_and_decisions_come_back(tmp_path, monkeypatch)
          "judge_votes": [{"family": "anthropic", "pass": "forward", "verdict": "true_positive", "severity_band": "Medium", "reason": "y", "self_family": False}]}]}
     for it in queue["items"]:
         it.update(target_id="target-x", revision="revision-x", context_hash="context-x")
-        it["key"] = queue_key(it["file"], it["line"], it["cwe"], ReviewedContent("target-x", "revision-x", "context-x"))
+        it["quote_verified"] = True
+        it["key"] = queue_key(it["dimension"], it["file"], it["line"], it["cwe"], True, ReviewedContent("target-x", "revision-x", "context-x"))
     state["open"][0]["body"] = hq.ticket_body(queue["items"][0], "/t/x")
     state["closed"][0]["body"] = hq.ticket_body({**queue["items"][1], "finding_id": "F-0002"}, "/t/x")
     state["events"]["8"][1].update(id=100, created_at="2026-09-12T08:00:00Z")
@@ -287,7 +289,7 @@ def test_tickets_are_created_once_and_decisions_come_back(tmp_path, monkeypatch)
     checked_on = rec.pop("training_checked_on")
     assert rec == {"key": queue["items"][1]["key"], "decision": "true_positive", "issue": 8, "url": "https://example/8", "decided_at": "2026-09-12T08:00:00Z",
                    "target_id": "target-x", "revision": "revision-x", "context_hash": "context-x",
-                   "finding_id": "F-0002", "cwe": "CWE-79", "file": "app.py", "line": 26,
+                   "finding_id": "F-0002", "dimension": "xss", "cwe": "CWE-79", "file": "app.py", "line": 26, "quote_verified": True,
                    "decision_event_id": 100, "decision_label": "decision:true-positive",
                    "decided_by": "alice", "adjudicator_trained": False}
     # once alice holds a valid adjudicator record the same decision is marked trained (G-13)
@@ -310,8 +312,8 @@ def _queue_item(n: int) -> dict:
             "file": "app.py", "line": n, "quote": "q", "tier": "C", "cvss4_score": 9.3, "cvss4_severity": "Critical", "ssvc_decision": "Act",
             "weighted_score": 0.6, "krippendorff_alpha": 0.5, "votes_tp": 1, "votes_fp": 0, "votes_human": 0, "finder_families": ["anthropic"],
             "reachability": "reachable", "reachability_argument": "r", "exploit_sketch": "e", "skeptic": None, "redteam": None, "judge_votes": [],
-            "target_id": "target-x", "revision": "revision-x", "context_hash": "context-x"}
-    item["key"] = queue_key("app.py", n, "CWE-89", ReviewedContent("target-x", "revision-x", "context-x"))
+            "target_id": "target-x", "revision": "revision-x", "context_hash": "context-x", "quote_verified": True}
+    item["key"] = queue_key("vulnerabilities", "app.py", n, "CWE-89", True, ReviewedContent("target-x", "revision-x", "context-x"))
     return item
 
 
@@ -389,7 +391,7 @@ def test_a_decided_key_is_never_filed_again(tmp_path, monkeypatch, capsys):
     decisions.mkdir()
     # recorded, though its ticket is gone (transferred, deleted); an untrained adjudicator's decision still
     # answers the ticket (docs/adr/0002-usable-decisions.md)
-    recorded = {k: items[4][k] for k in ("key", "target_id", "revision", "context_hash", "file", "line", "cwe")}
+    recorded = {k: items[4][k] for k in ("key", "target_id", "revision", "context_hash", "dimension", "file", "line", "cwe", "quote_verified")}
     recorded.update(decision="false_positive", decision_event_id=5, decided_by="mallory", decided_at="2026-10-01T08:00:00Z", issue=5)
     (decisions / f"{items[4]['key']}.json").write_text(json.dumps(recorded))
     (decisions / f"{items[6]['key']}.json").write_text("{}")  # damaged: answers nothing, so the key is filed again
@@ -489,7 +491,8 @@ def test_calibration_uses_true_positive_decisions_as_labels(tmp_path):
     for d in decisions:
         d.update(target_id="other" if d["issue"] == 5 else "target-s9", revision="rev", context_hash="ctx", decision_event_id=d["issue"],
                  decided_at="2026-10-01T08:00:00Z")
-        d["key"] = queue_key(d["file"], d["line"], d["cwe"], ReviewedContent(d["target_id"], "rev", "ctx"))
+        d.update(dimension="xss", quote_verified=True)
+        d["key"] = queue_key("xss", d["file"], d["line"], d["cwe"], True, ReviewedContent(d["target_id"], "rev", "ctx"))
     parsed = [Decision.parse(d) for d in decisions]
     alice = Record("alice", "adjudicator", "2026-09", dt.date(2026, 9, 1), dt.date(2027, 9, 1), None, "quiz", "quiz")
     sel = select(parsed, ReviewedContent.of_report(report), TrainingRequirement(required=True, register=Register("2026-09", 365, 0.8, [alice])))
