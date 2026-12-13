@@ -147,3 +147,9 @@ The persisted shape stays `ConsensusResult` in `report.json`, so retained report
       rejection (the owner's call of 2026-11-22 was finder corroboration, which only accepts). "Add a fourth judge
       family, or a judge that is not a reviewer" still stands as the way out, on an issue of its own once one is
       planned.
+- Amended by ADR 0011 (docs/adr/0011-claim-identity.md): who may judge a finding is decided from its finders and its
+  **co-reporting families** (GLOSSARY.md). "Who judges" above says the ballot round "keeps a family from judging a
+  finding it found, unless fewer than `gate.min_independent_judges` (2) families remain independent of all its
+  finders". That sentence now holds of a family it found or co-reported (GLOSSARY.md says what follows for such a
+  family). Finder corroboration counts the finders alone, and tier B adds the finders alone to the families that voted
+  for the finding, so a claim whose quote was not in the file is no second family's support.

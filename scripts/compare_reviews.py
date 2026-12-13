@@ -78,7 +78,7 @@ def _review(ws: Path, out: Path, *, progress: Path | None = None, console: Path 
 
 def _decide(ws: Path, item: dict, decision: str, by: str, issue: int) -> None:
     """The decision file the ticket sync writes for a closed ticket on `item`."""
-    rec = {k: item[k] for k in ("key", "target_id", "revision", "context_hash", "file", "line", "cwe")}
+    rec = {k: item[k] for k in ("key", "target_id", "revision", "context_hash", "dimension", "file", "line", "cwe", "quote_verified")}
     rec.update(decision=decision, decision_event_id=1000 + issue, decided_by=by, decided_at="2026-10-01T08:00:00Z", issue=issue,
                finding_id=item["finding_id"])
     (ws / "calib" / "decisions" / f"{item['key']}.json").write_text(json.dumps(rec), encoding="utf-8")
@@ -106,7 +106,7 @@ def record(label: str, out: Path, scenarios: tuple[str, ...] = SCENARIOS) -> Non
         run.with_name("run.progress.json").rename(dest / "progress.json")
         run.with_name("run.console").rename(dest / "console.txt")
         if scenario == "decisions":
-            decided = sorted(p.stem for p in (ws / "calib" / "decisions").glob("v2-*.json"))
+            decided = sorted(p.stem for p in (ws / "calib" / "decisions").glob("v[23]-*.json"))
             (dest / "decided-keys.json").write_text(json.dumps(decided) + "\n", encoding="utf-8")
         print(f"recorded {label} {scenario}", flush=True)
 

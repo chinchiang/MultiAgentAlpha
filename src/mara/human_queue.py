@@ -1,7 +1,8 @@
 """The human queue (GLOSSARY.md: human queue, queue key, reviewed content, human reason, queue tightening, usable
 decision): which findings a human must look at and under which key, the reasons they need one, the tightening while the
 ticket backlog is over its limit, and how usable decisions settle the findings they bind to
-(docs/adr/0002-usable-decisions.md, docs/adr/0003-human-resolution.md, docs/adr/0005-jury-outcome.md). Pure, except
+(docs/adr/0002-usable-decisions.md, docs/adr/0003-human-resolution.md, docs/adr/0005-jury-outcome.md,
+docs/adr/0011-claim-identity.md). Pure, except
 that settle() records decisions on the consensus rows it is given: the pipeline reads the backlog and the decision files
 (mara.decisions) and writes the audit; mara.report.human_queue_out writes the queue.
 
@@ -34,15 +35,35 @@ DECISION_NOT_USABLE = "decision_not_usable"
 HUMAN_REASONS = frozenset(JURY_HUMAN_REASONS) | {UNSUPERVISED_REJECT_UNVERIFIED, DECISION_NOT_USABLE}
 
 
-def queue_key(file: str, line: int, cwe: str, content: ReviewedContent | None = None) -> str:
-    """The queue key of the place `file`:`line` and weakness `cwe` in `content`: the v2 key when every part of the
-    reviewed content is known, the legacy key otherwise (no content, or a part of it unknown)."""
+def queue_key(dimension: str, file: str, line: int, cwe: str, quote_verified: bool,
+              content: ReviewedContent | None = None) -> str:
+    """The queue key of one claim in `content` (docs/adr/0011-claim-identity.md): a finding of `dimension` at
+    `file`:`line` of weakness `cwe`, its quote verified or not. The v3 key when every part of the reviewed content is
+    known, the legacy key of the place otherwise (no content, or a part of it unknown)."""
+    if content is None or not content.known:
+        return v2_key(file, line, cwe)
+    identity = json.dumps([content.target_id, content.revision, content.content_hash, dimension, norm_path(file), line,
+                           norm_cwe(cwe), quote_verified], separators=(",", ":"))
+    return "v3-" + hashlib.sha256(identity.encode()).hexdigest()[:24]
+
+
+def v2_key(file: str, line: int, cwe: str, content: ReviewedContent | None = None) -> str:
+    """The key of the place `file`:`line` and weakness `cwe` in `content`, which names no claim: the v2 key when every
+    part of the reviewed content is known, the legacy key otherwise. Read to recognise a decision made under a v2 key,
+    which is well-formed and never usable, and as a claim's key when the reviewed content is not known."""
     norm = norm_path(file)
     if content is None or not content.known:
         return hashlib.sha256(f"{norm}:{line}:{norm_cwe(cwe)}".encode()).hexdigest()[:12]  # legacy: never auto-synced
     identity = json.dumps([content.target_id, content.revision, content.content_hash, norm, line, norm_cwe(cwe)],
                           separators=(",", ":"))
     return "v2-" + hashlib.sha256(identity.encode()).hexdigest()[:24]
+
+
+def finding_key(f: Finding, content: ReviewedContent | None) -> str:
+    """The queue key of the claim finding `f` makes in `content`: its dimension, its first provenance's place, its
+    weakness and whether its quote is verified."""
+    p = f.provenance[0]
+    return queue_key(f.dimension, p.file, p.line, f.cwe, f.quote_verified, content)
 
 
 @dataclass(frozen=True)
@@ -115,7 +136,7 @@ def build_queue(
         items.append(
             HumanQueueItem(
                 finding_id=f.id,
-                key=queue_key(p.file, p.line, f.cwe, content),
+                key=finding_key(f, content),
                 target_id=content.target_id,
                 revision=content.revision,
                 context_hash=content.content_hash,
@@ -126,6 +147,7 @@ def build_queue(
                 file=p.file,
                 line=p.line,
                 quote=p.quote[:200],
+                quote_verified=f.quote_verified,
                 tier=c.tier.value,
                 cvss4_score=c.cvss4_score,
                 cvss4_severity=c.cvss4_severity,
@@ -154,14 +176,15 @@ def settle(findings: list[Finding], consensus: list[ConsensusResult], selection:
     """Usable decisions on `content`, the reviewed content of the findings, settle the findings they bind to
     (docs/adr/0003-human-resolution.md): each one is recorded on its consensus row, whose jury outcome stays as it is.
     A well-formed decision that is not usable settles nothing, and a finding that still needs a human says why. Returns
-    how many consensus rows a decision was recorded on (two findings at one place count twice)."""
+    how many consensus rows a decision was recorded on: rows, not decisions, though findings the reviewer round kept
+    never share a key (docs/adr/0011-claim-identity.md)."""
     usable = {d.key: d for d in selection.usable}
     not_usable = {d.key: why for d, why in selection.excluded if why != "unbound"}
     by_id = {f.id: f for f in findings}
     applied = 0
     for c in consensus:
         f = by_id[c.finding_id]
-        key = queue_key(f.provenance[0].file, f.provenance[0].line, f.cwe, content)
+        key = finding_key(f, content)
         d = usable.get(key)
         if d is not None:
             c.human_decision = {"decision": d.decision, "key": d.key, "issue": d.issue, "decided_by": d.decided_by,

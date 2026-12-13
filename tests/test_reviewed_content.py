@@ -41,17 +41,18 @@ def test_a_record_names_its_content_hash_context_hash_and_without_every_part_its
     record = {"target_id": "t", "revision": "r", "context_hash": "c", "file": "app.py", "line": 3, "cwe": "CWE-79"}
     content = ReviewedContent.of_record(record)
     assert content == ReviewedContent("t", "r", "c") and content.known
-    assert queue_key("app.py", 3, "CWE-79", content).startswith("v2-")
+    assert queue_key("xss", "app.py", 3, "CWE-79", True, content).startswith("v3-")
     for part in ("target_id", "revision", "context_hash"):
         partial = ReviewedContent.of_record({**record, part: ""})
         assert not partial.known
-        assert queue_key("app.py", 3, "CWE-79", partial) == queue_key("app.py", 3, "CWE-79")
+        assert queue_key("xss", "app.py", 3, "CWE-79", True, partial) == queue_key("xss", "app.py", 3, "CWE-79", True)
 
 
 def test_a_decision_binds_to_the_reviewed_content_its_record_names():
     content = ReviewedContent("t", "r", "c")
-    d = Decision.parse({"key": queue_key("app.py", 3, "CWE-79", content), "target_id": "t", "revision": "r", "context_hash": "c",
-                        "file": "app.py", "line": 3, "cwe": "CWE-79", "decision": "true_positive", "decision_event_id": 1,
+    d = Decision.parse({"key": queue_key("xss", "app.py", 3, "CWE-79", True, content), "target_id": "t", "revision": "r",
+                        "context_hash": "c", "dimension": "xss", "quote_verified": True, "file": "app.py", "line": 3,
+                        "cwe": "CWE-79", "decision": "true_positive", "decision_event_id": 1,
                         "decided_by": "alice", "decided_at": "2026-10-01T08:00:00Z"})
     assert isinstance(d, Decision) and d.content == content
 
@@ -67,4 +68,4 @@ def test_a_reviews_report_and_every_queue_item_name_one_reviewed_content(tmp_pat
     assert content is not None and content.known and report.human_queue
     for item in report.human_queue:
         assert ReviewedContent.of_record(item.model_dump()) == content
-        assert item.key == queue_key(item.file, item.line, item.cwe, content)
+        assert item.key == queue_key(item.dimension, item.file, item.line, item.cwe, item.quote_verified, content)

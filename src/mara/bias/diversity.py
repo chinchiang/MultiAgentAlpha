@@ -1,4 +1,6 @@
-"""Family-diversity constraints and inter-family agreement bookkeeping."""
+"""Family diversity (GLOSSARY.md: co-reporting family, finder corroboration, ballot round): which families are not independent of a
+finding, which model a skeptic or red team call goes to so that it is independent of the finding where one is, and the
+agreement between judge families (docs/adr/0005-jury-outcome.md, docs/adr/0011-claim-identity.md). Pure."""
 
 from __future__ import annotations
 
@@ -8,26 +10,28 @@ from ..config import MaraConfig, ModelSpec
 from ..schemas import Finding, JudgeVote, ModelFamily
 
 
-def finders_of(findings: list[Finding]) -> dict[str, set[ModelFamily]]:
-    """Each finding's finders by finding id, from its `finder_families`, which the reviewer round fills
-    (mara.reviewer_round). A finding without finders raises ValueError: judged as found by no family, every family
-    would count as independent of it."""
+def not_independent_of(findings: list[Finding]) -> dict[str, set[ModelFamily]]:
+    """The families not independent of each finding, by finding id: its `finder_families` and its
+    `co_reporter_families`, which the reviewer round fills (mara.reviewer_round; docs/adr/0011-claim-identity.md). Who
+    judges a finding reads these; how many families support it reads `finder_families` alone. A finding without finders
+    raises ValueError: judged as found by no family, every family would count as independent of it."""
     unfound = [f.id for f in findings if not f.finder_families]
     if unfound:
         raise ValueError(f"finding(s) without finder_families: {', '.join(unfound)} (the reviewer round fills them)")
-    return {f.id: set(f.finder_families) for f in findings}
+    return {f.id: set(f.finder_families) | set(f.co_reporter_families) for f in findings}
 
 
-def pick_independent(cfg: MaraConfig, preferred: str, finder_families: set[ModelFamily]) -> tuple[ModelSpec, bool]:
-    """An L3 model (skeptic, red team) from a family that found none of the finding (anti self-preference).
+def pick_independent(cfg: MaraConfig, preferred: str, not_independent: set[ModelFamily]) -> tuple[ModelSpec, bool]:
+    """An L3 model (skeptic, red team) from a family outside `not_independent`, the families not independent of the
+    finding (`not_independent_of`): anti self-preference.
 
-    Tries the preferred role, then the judges, then the reviewers. When every configured family is a
-    finder, returns the preferred model and False so the caller can audit it; such a finding has no
-    independent judge either and is left to a human by the quorum rule.
+    Tries the preferred role, then the judges, then the reviewers. When every configured family is among them, returns
+    the preferred model and False so the caller can audit it; such a finding has no independent judge either and is
+    left to a human by the quorum rule.
     """
     for name in [preferred] + cfg.roles.judges + cfg.roles.reviewers:
         m = cfg.model_by_name(name)
-        if m.family not in finder_families:
+        if m.family not in not_independent:
             return m, True
     return cfg.model_by_name(preferred), False
 

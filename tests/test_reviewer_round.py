@@ -94,9 +94,14 @@ def _f(fid: str, file: str, line: int, cwe: str = "CWE-89", *, fam: ModelFamily 
     (_f("F-2", "app.py", 10, fam=ModelFamily.DEEPSEEK, verified=False), False),   # never unverified into verified
 ])
 def test_two_findings_are_merged_exactly_when_they_are_at_one_place_in_one_dimension_and_equally_verified(other, merged):
+    """Merged, the two are one finding found by both families, whichever of the equal claims comes first in place order;
+    kept apart, two findings, each found by its own family."""
     kept = reviewer_round.dedupe([_f("F-1", "app.py", 10), other])
-    assert [k.id for k in kept] == (["F-1"] if merged else ["F-1", "F-2"])
-    assert kept[0].finder_families == ([ModelFamily.ANTHROPIC, ModelFamily.DEEPSEEK] if merged else [ModelFamily.ANTHROPIC])
+    if merged:
+        assert len(kept) == 1 and kept[0].finder_families == [ModelFamily.ANTHROPIC, ModelFamily.DEEPSEEK]
+    else:
+        assert sorted(k.id for k in kept) == ["F-1", "F-2"]
+        assert {k.id: k.finder_families for k in kept} == {"F-1": [ModelFamily.ANTHROPIC], "F-2": [ModelFamily.DEEPSEEK]}
 
 
 def test_a_finding_built_around_the_validation_is_merged_by_its_normalised_weakness():
@@ -104,7 +109,7 @@ def test_a_finding_built_around_the_validation_is_merged_by_its_normalised_weakn
     normalised spelling, as it is to corroboration and calibration (mara.identity.same_place)."""
     spelled = _f("F-2", "app.py", 10, fam=ModelFamily.DEEPSEEK).model_copy(update={"cwe": " cwe-89 "})
     kept = reviewer_round.dedupe([_f("F-1", "app.py", 10), spelled])
-    assert [k.id for k in kept] == ["F-1"] and kept[0].finder_families == [ModelFamily.ANTHROPIC, ModelFamily.DEEPSEEK]
+    assert len(kept) == 1 and kept[0].finder_families == [ModelFamily.ANTHROPIC, ModelFamily.DEEPSEEK]
 
 
 def test_reviewer_families_run_concurrently_and_record_in_deterministic_order(tmp_path):

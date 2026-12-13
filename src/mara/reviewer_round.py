@@ -2,7 +2,8 @@
 each batch of the bundle for each dimension, one exchange each with a canary of its own (mara.agents.base). The
 findings are numbered in content order and their unknown standard references stripped, then the findings of one
 dimension at one place (mara.identity.same_place), equally verified, are merged into the one with the highest-scoring
-vector, kept whole with the families that found the place. Every reply is counted through mara.audit
+vector, kept whole with the families that found the place and the co-reporting families (GLOSSARY.md) of the findings
+kept apart from it there (docs/adr/0011-claim-identity.md). Every reply is counted through mara.audit
 (docs/adr/0008-reply-accounting.md). Its result, the reviewers'
 findings, is what the ballot round (mara.ballot_round) rules on. Not pure: run asks the reviewers' providers, counts
 in the audit, logs through `say` and reports to `progress`; dedupe is pure.
@@ -13,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import combinations
 
 from .agents import reviewer
 from .agents.context_agent import ContextView
@@ -101,7 +103,7 @@ def _review(ctx: RepoContext, context_view: ContextView | None, *, cfg: MaraConf
     # cwe, dimension, title) rather than call-ordered: consecutive ids no longer reveal which
     # findings shared a reviewer call, so the blinded view leaks no grouping (judge.md promises
     # no source identity; id clusters are a subtle channel back to it).
-    raw.sort(key=lambda f: (norm_path(f.provenance[0].file), f.provenance[0].line, f.cwe, f.dimension, f.title))
+    raw.sort(key=place_order)
     out: list[Finding] = []
     for i, f in enumerate(raw, 1):
         f = f.model_copy(update={"id": f"F-{i:04d}"})
@@ -112,33 +114,55 @@ def _review(ctx: RepoContext, context_view: ContextView | None, *, cfg: MaraConf
     return out
 
 
+def place_order(f: Finding) -> tuple[str, int, str, str, str]:
+    """The order of findings by their place: file, line, weakness, dimension and title. The reviewer round numbers
+    findings in it, and dedupe reads them in it."""
+    return (norm_path(f.provenance[0].file), f.provenance[0].line, f.cwe, f.dimension, f.title)
+
+
 def dedupe(findings: list[Finding]) -> list[Finding]:
     """Merge findings of one dimension at one place (mara.identity.same_place: one file, one CWE, lines at most
-    NEAR_LINES apart). The merged finding is the member with the highest-scoring CVSS vector, the first of them on a
-    tie, kept whole: its title, provenance, quote and vector together, with the families that found the place as its
+    NEAR_LINES apart), read in place order (`place_order`) whatever order they are given in; ties of the whole order
+    keep the first given. A finding is merged into the first merged finding it is at one place with. Read in place
+    order, a merged finding takes no member after the first member of a later merged finding of its dimension, weakness
+    and verification, so the two never lie at one line and never share a v3 key (docs/adr/0011-claim-identity.md). The
+    merged finding is the member with the highest-scoring CVSS vector, the first of them in place order on a tie, kept
+    whole: its title, provenance, quote and vector together, with the families that found the place as its
     `finder_families`, sorted by name. Keeping the member whole, not the first member's text under the highest vector,
     means the judges rule on the claim that carries the severity: a weak claim at the same place can no longer keep its
     own title on a stronger finding's severity and take that finding down when the judges read the weak claim. An
     unverified finding (possibly fabricated) is never merged into a verified one, nor a verified one into an unverified
-    one: it would inherit the other's acceptance and hide the fabrication."""
+    one: it would inherit the other's acceptance and hide the fabrication. Each merged finding names, as its
+    `co_reporter_families` sorted by name, the families of the merged findings kept apart from it by that rule alone
+    (same dimension, a member of each at one place, the other verification) that are not among its own finders: they
+    made the same claim, so they are not independent of it."""
     reps: list[Finding] = []
+    members: list[list[Finding]] = []
     finders: list[set[ModelFamily]] = []
-    for f in findings:
+    for f in sorted(findings, key=place_order):
         p = f.provenance[0]
         match = None
-        f_ok = all(x.verified for x in f.provenance)
         for i, k in enumerate(reps):
             q = k.provenance[0]
-            k_ok = all(x.verified for x in k.provenance)
-            if k.dimension == f.dimension and k_ok == f_ok and same_place(q.file, q.line, k.cwe, p.file, p.line, f.cwe):
+            if k.dimension == f.dimension and k.quote_verified == f.quote_verified and same_place(q.file, q.line, k.cwe, p.file, p.line, f.cwe):
                 match = i
                 break
         if match is None:
             reps.append(f)
+            members.append([f])
             finders.append({f.source_family})
         else:
+            members[match].append(f)
             finders[match].add(f.source_family)
             if cvss4.score(f.cvss4_vector) > cvss4.score(reps[match].cvss4_vector):
                 reps[match] = f  # the stronger claim becomes the merged finding, its text and its severity together
-    return [k.model_copy(update={"finder_families": sorted(fam, key=lambda x: x.value)})
-            for k, fam in zip(reps, finders, strict=True)]
+    co: list[set[ModelFamily]] = [set() for _ in reps]
+    for i, j in combinations(range(len(reps)), 2):
+        if reps[i].dimension == reps[j].dimension and reps[i].quote_verified != reps[j].quote_verified and any(
+                same_place(a.provenance[0].file, a.provenance[0].line, a.cwe, b.provenance[0].file, b.provenance[0].line, b.cwe)
+                for a in members[i] for b in members[j]):
+            co[i] |= finders[j]
+            co[j] |= finders[i]
+    return [k.model_copy(update={"finder_families": sorted(fam, key=lambda x: x.value),
+                                 "co_reporter_families": sorted(c - fam, key=lambda x: x.value)})
+            for k, fam, c in zip(reps, finders, co, strict=True)]

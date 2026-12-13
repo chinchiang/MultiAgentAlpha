@@ -18,11 +18,12 @@ CONTENT = ReviewedContent(TARGET, REVISION, CONTEXT)
 
 
 def record(line=10, decision="true_positive", by="alice", at="2026-10-01T08:00:00Z", **over):
-    r = {"file": "app.py", "line": line, "cwe": "CWE-79", "target_id": TARGET, "revision": REVISION, "context_hash": CONTEXT,
+    r = {"dimension": "xss", "file": "app.py", "line": line, "cwe": "CWE-79", "quote_verified": True, "target_id": TARGET,
+         "revision": REVISION, "context_hash": CONTEXT,
          "decision": decision, "decision_event_id": 100 + line, "decided_by": by, "decided_at": at, "issue": line,
          "url": f"https://example/{line}", "adjudicator_trained": True}
     r.update(over)
-    r.setdefault("key", queue_key(r["file"], int(r["line"]), r["cwe"], ReviewedContent.of_record(r)))
+    r.setdefault("key", queue_key(r["dimension"], r["file"], int(r["line"]), r["cwe"], r["quote_verified"], ReviewedContent.of_record(r)))
     return r
 
 
@@ -230,7 +231,8 @@ def test_two_well_formed_contradicting_decisions_give_no_label(tmp_path, registe
 
 def test_the_aat_reports_why_items_were_left_out(register):
     calibrate = _calib()
-    findings = [{"id": f"F-{i}", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": i}]} for i in (10, 20, 30, 40)]
+    findings = [{"id": f"F-{i}", "dimension": "xss", "cwe": "CWE-79", "provenance": [{"file": "app.py", "line": i, "verified": True}]}
+                for i in (10, 20, 30, 40)]
     run = ("s9", {**REPORT, "findings": findings, "consensus": []}, [])
     decisions = parsed(record(line=10), record(line=20, by="mallory"), record(line=30),
                        record(line=30, decision="false_positive", decision_event_id=999), record(line=40))

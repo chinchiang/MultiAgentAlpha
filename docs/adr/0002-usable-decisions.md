@@ -6,6 +6,12 @@ One rule now serves all of them, in two levels. A **well-formed** decision is a 
 
 Training is judged when the decision is read, from the training register and the decision day, not from the `adjudicator_trained` flag the sync wrote into the record: that flag is a copy anyone can edit, while the register is checked for pass marks and expiry. Judging on the decision day means a later expiry does not void a decision that was sound when it was made.
 
+Amended by ADR 0011 (docs/adr/0011-claim-identity.md): a decision's key is the v3 queue key of its claim (GLOSSARY.md,
+**Queue key**), and a usable decision is one under a v3 key. "A key that is both its file name and the v2 queue key of
+its own fields" is stale. A record under the v2 key of its own fields is still well-formed and still answers its ticket,
+so the two levels and the rule that any well-formed decision answers its ticket stand. Such a record is never usable,
+for the reason `legacy_key`.
+
 ## Considered options
 
 - **Untrained decisions are not decisions at all:** rejected. The GitHub ticket is closed, so every review would file the key again and the queue would fill with duplicates. G-13 and the sync warning list these decisions so that a trained adjudicator can rule again.

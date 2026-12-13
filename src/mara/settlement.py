@@ -22,7 +22,7 @@ def finish(findings: list[Finding], rows: list[ConsensusResult], selection: Sele
            outcome_policy: OutcomePolicy, gate_policy: GatePolicy) -> int:
     """`rows`, the consensus rows of `findings` as jury scoring wrote them, finished: the usable decisions in
     `selection` settle the findings they bind to on `content`, then every row records why it blocks the gate under the
-    policies, or none. Returns how many rows a decision was recorded on (two findings at one place count twice)."""
+    policies, or none. Returns how many rows a decision was recorded on, as mara.human_queue.settle counts them."""
     applied = settle(findings, rows, selection, content)
     reasons = blocking_reasons(rows, outcome_policy, gate_policy)
     for c in rows:

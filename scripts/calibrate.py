@@ -337,7 +337,8 @@ def alternative_annotator_test(runs, decisions: list[Decision], post, training: 
 
     A single-adjudicator variant: each finding carries one human decision, so the published
     leave-one-annotator-out procedure (several annotators per item) does not apply. Decisions bind
-    to findings by their v2 queue key (primary location, CWE and the reviewed content), one
+    to findings by their v3 queue key (the claim: dimension, primary location, CWE, whether the quote is verified, and
+    the reviewed content; docs/adr/0011-claim-identity.md), one
     decision per finding, never by line proximity; only usable decisions count (mara.decisions:
     contradicted keys and, under G-13, untrained adjudicators are excluded, with the reason in
     `excluded_by_reason`). Every live result goes to calib/latest.json; policy P8
@@ -360,7 +361,8 @@ def alternative_annotator_test(runs, decisions: list[Decision], post, training: 
         consensus = {c.finding_id: c for c in map(ConsensusResult.model_validate, rep.get("consensus", []))}
         for f in rep.get("findings", []):
             p = f["provenance"][0]
-            verdict = verdict_by_key.get(queue_key(p["file"], int(p["line"]), f["cwe"], content))
+            verified = all(x.get("verified", False) for x in f["provenance"])
+            verdict = verdict_by_key.get(queue_key(f["dimension"], p["file"], int(p["line"]), f["cwe"], verified, content))
             if verdict is None:
                 continue
             human_tp = verdict == "true_positive"
@@ -557,7 +559,7 @@ def front_matter(mode: str, date: str, families, runs, model_eval: dict | None, 
 
 
 _EXCLUDED_REASONS = {"pipeline_abstained": "無監督標籤為 needs_human", "contradictory": "人工裁決互相矛盾",
-                     "untrained": "裁決者未受訓（G-13）"}
+                     "untrained": "裁決者未受訓（G-13）", "legacy_key": "v2 key 的裁決（ADR 0011）"}
 
 
 def _excluded_reasons(aat: dict) -> str:
@@ -661,7 +663,7 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
           "2. **不採納安全性**：在管線本身會無監督不採納的 finding（評審團結論為不採納、沒有其他送人工的理由、非 D 級，也就是 P8 實際放行的那批）中，"
           "人工判為真陽性者即為漏放；漏放率的 Clopper-Pearson 單尾 95% 上界須 ≤ 0.05，零漏放也至少要 59 筆裁決。",
           "",
-          "裁決以 v2 key 一對一綁定 finding（不以行號鄰近比對）。每個 finding 只有一位裁決者，因此這是單一裁決者版本，"
+          "裁決以 v3 key（主張的面向、位置、CWE 與引文是否已驗證）一對一綁定 finding（不以行號鄰近比對）。每個 finding 只有一位裁決者，因此這是單一裁決者版本，"
           "不是需要多位標註者的 leave-one-annotator-out 原版。每次 live 校準都把結果（含方法標記）寫入 `calib/latest.json`，未通過的結果會撤銷先前的通過；"
           "只有通過的結果，政策 P8 才允許 `gate.unsupervised_reject_allowed: true`；在此之前，每一筆沒有人工裁決的「不採納」與剔除的 finding "
           "都進人工佇列做不採納覆核（rejection review）。", ""]

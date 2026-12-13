@@ -38,18 +38,18 @@ mutations:
   - name: a skeptic that refuted it is no bar
     file: src/mara/scoring/jury.py
     caught_by: tests/test_finder_corroboration.py::test_without_a_skeptic_outside_its_finders_that_let_it_stand_it_goes_to_a_human
-    old: 'sk.source_family not in finders[f.id] and not refuted and not unchallenged'
-    new: 'sk.source_family not in finders[f.id] and not unchallenged'
+    old: 'sk.source_family not in not_independent[f.id] and not refuted and not unchallenged'
+    new: 'sk.source_family not in not_independent[f.id] and not unchallenged'
   - name: a skeptic of a family that found it is taken as independent
     file: src/mara/scoring/jury.py
     caught_by: tests/test_finder_corroboration.py::test_without_a_skeptic_outside_its_finders_that_let_it_stand_it_goes_to_a_human
-    old: 'sk.source_family not in finders[f.id] and not refuted and not unchallenged'
+    old: 'sk.source_family not in not_independent[f.id] and not refuted and not unchallenged'
     new: 'not refuted and not unchallenged'
   - name: a finding the skeptic abstained on is corroborated
     file: src/mara/scoring/jury.py
     caught_by: tests/test_finder_corroboration.py::test_a_finding_the_skeptic_abstained_on_goes_to_a_human
-    old: 'sk.source_family not in finders[f.id] and not refuted and not unchallenged'
-    new: 'sk.source_family not in finders[f.id] and not refuted'
+    old: 'sk.source_family not in not_independent[f.id] and not refuted and not unchallenged'
+    new: 'sk.source_family not in not_independent[f.id] and not refuted'
   - name: the row does not say it was corroborated
     file: src/mara/scoring/jury.py
     caught_by: tests/test_finder_corroboration.py::test_found_by_two_families_and_confirmed_by_the_one_independent_judge_it_is_accepted
