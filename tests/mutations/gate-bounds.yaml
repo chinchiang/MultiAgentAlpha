@@ -1,0 +1,61 @@
+focused: [tests/test_policy.py, tests/test_calibration.py]
+mutations:
+  - name: a judge's weight is not bounded
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_refuses_a_setting_that_loosens_the_jury
+    error: Failed
+    old: '        if m.weight < MIN_JUDGE_WEIGHT:'
+    new: '        if False:'
+  - name: a judge may weigh almost nothing
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_refuses_a_setting_that_loosens_the_jury
+    error: Failed
+    old: 'MIN_JUDGE_WEIGHT = 0.25'
+    new: 'MIN_JUDGE_WEIGHT = 0.2'
+  - name: the weight floor refuses its own bound
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_takes_the_bounds_themselves_and_bounds_no_model_that_only_reviews
+    error: ValidationError
+    old: '        if m.weight < MIN_JUDGE_WEIGHT:'
+    new: '        if m.weight <= MIN_JUDGE_WEIGHT:'
+  - name: every model's weight is bounded, a reviewer's too
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_takes_the_bounds_themselves_and_bounds_no_model_that_only_reviews
+    error: ValidationError
+    old: '    for name in cfg.roles.judges:'
+    new: '    for name in [m.name for m in cfg.models]:'
+  - name: the accept threshold may be 0.5
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_refuses_a_setting_that_loosens_the_jury
+    error: Failed
+    old: '    if not MIN_ACCEPT_THRESHOLD < gate.accept_threshold <= MAX_ACCEPT_THRESHOLD:'
+    new: '    if not MIN_ACCEPT_THRESHOLD <= gate.accept_threshold <= MAX_ACCEPT_THRESHOLD:'
+  - name: the accept threshold has no upper bound
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_refuses_a_setting_that_loosens_the_jury
+    error: Failed
+    old: '    if not MIN_ACCEPT_THRESHOLD < gate.accept_threshold <= MAX_ACCEPT_THRESHOLD:'
+    new: '    if not MIN_ACCEPT_THRESHOLD < gate.accept_threshold:'
+  - name: the accept threshold's upper bound refuses itself
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_takes_the_bounds_themselves_and_bounds_no_model_that_only_reviews
+    error: ValidationError
+    old: '    if not MIN_ACCEPT_THRESHOLD < gate.accept_threshold <= MAX_ACCEPT_THRESHOLD:'
+    new: '    if not MIN_ACCEPT_THRESHOLD < gate.accept_threshold < MAX_ACCEPT_THRESHOLD:'
+  - name: one independent judge is a quorum
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_refuses_a_setting_that_loosens_the_jury
+    error: Failed
+    old: 'MIN_INDEPENDENT_JUDGES = 2'
+    new: 'MIN_INDEPENDENT_JUDGES = 1'
+  - name: the accept threshold may reject two judges against one
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_takes_the_bounds_themselves_and_bounds_no_model_that_only_reviews
+    error: ValidationError
+    old: 'MAX_ACCEPT_THRESHOLD = 0.6667  # two of three equally weighted independent judges, as weighted_consensus rounds it, still accept'
+    new: 'MAX_ACCEPT_THRESHOLD = 0.66  # two of three equally weighted independent judges, as weighted_consensus rounds it, still accept'
+  - name: calibration suggests a judge weight P4 refuses
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_a_suggested_weight_is_never_one_policy_p4_refuses_for_a_judge
+    old: '        w = max(MIN_JUDGE_WEIGHT, min(2.0, w))'
+    new: '        w = max(0.2, min(2.0, w))'

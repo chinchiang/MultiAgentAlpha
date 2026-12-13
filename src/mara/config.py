@@ -54,7 +54,7 @@ class ModelSpec(BaseModel):
                               "the first included; the backoff between them is unchanged")
     model_env: str | None = Field(default=None, description="Environment variable that, when set and non-empty, replaces `model` "
                                   "(config/mara.test.yaml: AWS_MODEL). Applied before validation, so the policies judge the model used")
-    weight: float = Field(default=1.0, ge=0.0, le=2.0, description="Vote weight; updated by calibration")
+    weight: float = Field(default=1.0, ge=0.0, le=2.0, description="Vote weight; updated by calibration (policy P4: >= 0.25 for a judge)")
 
     @model_validator(mode="before")
     @classmethod
@@ -115,11 +115,13 @@ class GateConfig(BaseModel):
     block_on_tiers: list[str] = Field(default_factory=lambda: ["A", "B"])
     block_on_severity: list[str] = Field(default_factory=lambda: ["High", "Critical"])
     min_dimension_score: float = Field(default=60.0, ge=0.0, le=100.0)
-    accept_threshold: float = Field(default=0.6, ge=0.0, le=1.0, description="Weighted score needed to accept a finding")
+    accept_threshold: float = Field(default=0.6, ge=0.0, le=1.0,
+                                    description="Weighted score needed to accept a finding (policy P4: > 0.5, <= 0.6667)")
     human_threshold_alpha: float = Field(
         default=0.4, ge=0.0, le=1.0, description="Legacy key: single-finding agreement proxy threshold (policy P4: >= 0.3)"
     )
-    min_independent_judges: int = Field(default=2, ge=1, description="Minimum actual non-finder judge families, each with both passes")
+    min_independent_judges: int = Field(default=2, ge=1, description="Minimum actual non-finder judge families, each with both passes "
+                                        "(policy P4: >= 2)")
     self_judge_discount: float = Field(
         default=0.5, ge=0.0, le=1.0, description="Weight multiplier for a judge voting on its own family's finding (policy P4: <= 0.5)"
     )

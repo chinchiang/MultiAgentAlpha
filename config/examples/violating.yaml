@@ -19,3 +19,4 @@ roles:
 gate:
   self_judge_discount: 0.8             # P4: > 0.5
   human_threshold_alpha: 0.1           # P4: < 0.3
+  accept_threshold: 1.0                # P4: > 0.6667
