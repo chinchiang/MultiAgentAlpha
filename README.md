@@ -87,8 +87,10 @@ if git cannot answer (dubious ownership, a broken index) the review fails closed
 `git_ls_files_failed` instead of walking the tree. Only a directory outside any committed history
 (including one that merely sits inside a home-directory dotfiles repo) is walked. Every git MARA or a
 scanner runs in the target is given `core.fsmonitor=false` and an empty hooks path through its environment,
-which outranks the target's own `.git/config`: a target that is an unpacked archive rather than a clone
-could otherwise name a program there and have the review run it. A target's own file at the path the
+which outranks the target's own `.git/config`, and `GIT_ALLOW_PROTOCOL=none` and `GIT_NO_LAZY_FETCH=1`, which deny
+every transport and lazy fetch whatever the target's `protocol.*` settings say: a target that is an unpacked archive
+rather than a clone could otherwise name a program there (an fsmonitor, a hook, a promisor's upload-pack, an `ext::`
+remote) and have the review run it. A target's own file at the path the
 canary is planted at (`__mara_canary__.md`) is omitted as `reserved_path`, and the review is incomplete.
 
 MARA's own trust anchors live in the MARA workspace, never in the code under review: the pinned

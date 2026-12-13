@@ -57,7 +57,8 @@ TOOL_ENV_ALLOWLIST = (
 def tool_env(*extra: str, **set_vars: str) -> dict[str, str]:
     """The environment for a tool subprocess: the allowlisted parent variables, plus the named `extra` ones a
     particular call needs (zizmor's online audits: GH_TOKEN), plus the git settings a tool that calls git in the
-    target must run under (mara.context.repo_map.GIT_SAFE_CONFIG), plus `set_vars` set explicitly."""
+    target must run under (mara.context.repo_map.GIT_SAFE_CONFIG and GIT_SAFE_VARS), plus `set_vars` set
+    explicitly."""
     keep = set(TOOL_ENV_ALLOWLIST) | set(extra)
     env = {k: v for k, v in os.environ.items() if k in keep}
     env.update(git_safe_env())

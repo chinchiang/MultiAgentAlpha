@@ -3,6 +3,7 @@ fsmonitor - used to hang the review and the test suite forever) and decoded as U
 text=True the output was decoded in the locale code page: on a cp950 Windows host a
 non-ASCII directory name came back garbled, and an incremental review of it saw no changes)."""
 import json
+import os
 import subprocess
 import sys
 
@@ -70,30 +71,88 @@ def test_a_program_the_targets_git_config_names_is_not_run(repo, tmp_path):
     assert marker.exists()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in upload-pack program is a shell script")
-def test_a_transport_program_the_targets_git_config_names_is_not_run(repo, tmp_path):
-    """A partial-clone (promisor) target names an upload-pack program in remote.<name>.uploadpack; git ran it with the
-    review's environment when an ordinary read faulted in a missing object. GIT_SAFE_CONFIG denies every transport, so
-    the lazy fetch does not run the program; the review's metadata-only git calls are unaffected and still see the
-    files."""
-    root = repo.parents[1]
+def _program(tmp_path, name):
+    """A stand-in program at tmp_path/name that touches tmp_path/ran, and the marker it touches."""
     marker = tmp_path / "ran"
-    program = tmp_path / "uploadpack.sh"
+    program = tmp_path / name
     program.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
     program.chmod(0o755)
+    return program, marker
+
+
+def _promisor(repo, program, *, file_allow=None):
+    """Make the repository of `repo` a partial-clone (promisor) target whose HEAD tree is missing, so an ordinary read
+    lazily fetches it through the upload-pack `program`; `file_allow` sets the target's own protocol.file.allow."""
+    root = repo.parents[1]
     tree = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD^{tree}"],
                           capture_output=True, text=True, check=True).stdout.strip()
     (root / ".git" / "objects" / tree[:2] / tree[2:]).unlink()  # a read must now lazily fetch the tree
     with (root / ".git" / "config").open("a", encoding="utf-8") as fh:
         fh.write(f'[remote "pr"]\n\turl = {root}\n\tpromisor = true\n\tpartialclonefilter = blob:none\n'
                  f'\tuploadpack = "{program}"\n[extensions]\n\tpartialClone = pr\n')
+        if file_allow is not None:
+            fh.write(f'[protocol "file"]\n\tallow = {file_allow}\n')
     cfg = (root / ".git" / "config").read_text(encoding="utf-8").replace("repositoryformatversion = 0",
                                                                          "repositoryformatversion = 1")
     (root / ".git" / "config").write_text(cfg, encoding="utf-8")
 
+
+def _git_version():
+    out = subprocess.run(["git", "--version"], capture_output=True, text=True, check=True).stdout
+    return tuple(int(n) for n in out.split()[2].split(".")[:2])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in upload-pack program is a shell script")
+@pytest.mark.parametrize("file_allow", [None, "always"], ids=["no-protocol-setting", "target-allows-file"])
+def test_a_transport_program_the_targets_git_config_names_is_not_run(repo, tmp_path, file_allow):
+    """A partial-clone (promisor) target names an upload-pack program in remote.<name>.uploadpack, which git runs when
+    an ordinary read faults in a missing object. The review's environment denies every transport and every lazy fetch
+    whatever the target's config says, its own protocol.file.allow=always included, so the program does not run; the
+    review's metadata-only git calls are unaffected and still see the files."""
+    program, marker = _program(tmp_path, "uploadpack.sh")
+    _promisor(repo, program, file_allow=file_allow)
+
     ctx = build_context(repo)
     assert not marker.exists(), "the target's upload-pack program ran"
     assert sorted(ctx.content) == ["a.py", "b.py"]
+    # the program does run for a git that is not given the settings: the test would notice
+    subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD:./"], capture_output=True)
+    assert marker.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in transport program is a shell script")
+def test_a_transport_the_targets_git_config_allows_by_name_is_not_opened(repo, tmp_path):
+    """protocol.ext.allow=always in the target's config allows the ext:: transport, which runs the command its URL
+    names. GIT_ALLOW_PROTOCOL=none, which outranks every protocol.* setting, denies it: a git given the review's
+    environment opens no transport the target allows."""
+    from mara.context.repo_map import git_safe_env
+
+    program, marker = _program(tmp_path, "ext.sh")
+    git(repo, "config", "protocol.ext.allow", "always")
+    url = f"ext::{program}"
+    subprocess.run(["git", "-C", str(repo), "ls-remote", url], capture_output=True, timeout=60,
+                   env={**os.environ, **git_safe_env(os.environ)})
+    assert not marker.exists(), "the target's ext:: command ran"
+    # the command does run for a git that is not given the settings: the test would notice
+    subprocess.run(["git", "-C", str(repo), "ls-remote", url], capture_output=True, timeout=60)
+    assert marker.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in upload-pack program is a shell script")
+@pytest.mark.skipif(_git_version() < (2, 45), reason="GIT_NO_LAZY_FETCH needs git 2.45 or later")
+def test_a_lazy_fetch_does_not_run_even_where_a_transport_is_allowed(repo, tmp_path):
+    """The lazy fetch is denied on its own, not only through the transport denial: with GIT_ALLOW_PROTOCOL taken out
+    of the review's environment and the target allowing the file transport, an ordinary read of a missing object
+    still runs no upload-pack program."""
+    from mara.context.repo_map import git_safe_env
+
+    program, marker = _program(tmp_path, "uploadpack.sh")
+    _promisor(repo, program, file_allow="always")
+    env = {**os.environ, **git_safe_env(os.environ)}
+    env.pop("GIT_ALLOW_PROTOCOL", None)
+    subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD:./"], capture_output=True,
+                   timeout=60, env=env)
+    assert not marker.exists(), "the target's upload-pack program ran on a lazy fetch"
     # the program does run for a git that is not given the settings: the test would notice
     subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD:./"], capture_output=True)
     assert marker.exists()
