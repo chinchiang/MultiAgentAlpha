@@ -26,6 +26,13 @@ COVERED_MODEL_MARKERS = ("fable", "mythos")
 PRIVATE_SUFFIXES = (".internal", ".local", ".lan")
 MAX_SELF_JUDGE_DISCOUNT = 0.5
 MIN_HUMAN_THRESHOLD_ALPHA = 0.3
+# P4's bounds on the settings that decide whether a finding the judges call real is accepted
+# (docs/adr/0012-gate-bounds.md): a judge's weight, the accept threshold (above the minimum, at most the maximum) and
+# the quorum of independent judges
+MIN_JUDGE_WEIGHT = 0.25
+MIN_ACCEPT_THRESHOLD = 0.5
+MAX_ACCEPT_THRESHOLD = 0.6667  # two of three equally weighted independent judges, as weighted_consensus rounds it, still accept
+MIN_INDEPENDENT_JUDGES = 2
 MIN_FAMILIES = 3
 AAT_EVIDENCE = Path("calib/latest.json")  # below the MARA workspace root (mara.workspace.resolve)
 # scripts/calibrate.py::alternative_annotator_test tags its result with this; P8 accepts no other.
@@ -163,15 +170,30 @@ def p3_panel_size(cfg: MaraConfig) -> PolicyResult:
 
 
 def p4_gate_bounds(cfg: MaraConfig) -> PolicyResult:
+    """P4: the settings that can loosen the jury within their bounds (docs/adr/0012-gate-bounds.md): the self-family
+    discount, the agreement below which a finding goes to a human, every judge's weight (a model that only reviews is
+    not read by the jury, so not bounded), the accept threshold and the quorum of independent judges. Each setting out
+    of bounds is named in the reason."""
+    gate = cfg.gate
     problems = []
-    if cfg.gate.self_judge_discount > MAX_SELF_JUDGE_DISCOUNT:
-        problems.append(f"gate.self_judge_discount={cfg.gate.self_judge_discount} exceeds {MAX_SELF_JUDGE_DISCOUNT}")
-    if cfg.gate.human_threshold_alpha < MIN_HUMAN_THRESHOLD_ALPHA:
-        problems.append(f"gate.human_threshold_alpha={cfg.gate.human_threshold_alpha} below {MIN_HUMAN_THRESHOLD_ALPHA}")
+    if gate.self_judge_discount > MAX_SELF_JUDGE_DISCOUNT:
+        problems.append(f"gate.self_judge_discount={gate.self_judge_discount} exceeds {MAX_SELF_JUDGE_DISCOUNT}")
+    if gate.human_threshold_alpha < MIN_HUMAN_THRESHOLD_ALPHA:
+        problems.append(f"gate.human_threshold_alpha={gate.human_threshold_alpha} below {MIN_HUMAN_THRESHOLD_ALPHA}")
+    for name in cfg.roles.judges:
+        m = cfg.model_by_name(name)
+        if m.weight < MIN_JUDGE_WEIGHT:
+            problems.append(f"judge {m.name}: weight={m.weight} below {MIN_JUDGE_WEIGHT}")
+    if not MIN_ACCEPT_THRESHOLD < gate.accept_threshold <= MAX_ACCEPT_THRESHOLD:
+        problems.append(f"gate.accept_threshold={gate.accept_threshold} not above {MIN_ACCEPT_THRESHOLD} and at most {MAX_ACCEPT_THRESHOLD}")
+    if gate.min_independent_judges < MIN_INDEPENDENT_JUDGES:
+        problems.append(f"gate.min_independent_judges={gate.min_independent_judges} below {MIN_INDEPENDENT_JUDGES}")
     if problems:
         return PolicyResult("P4", "gate-bounds", False, "; ".join(problems))
     return PolicyResult("P4", "gate-bounds", True,
-                        f"self_judge_discount={cfg.gate.self_judge_discount}, human_threshold_alpha={cfg.gate.human_threshold_alpha}")
+                        f"self_judge_discount={gate.self_judge_discount}, human_threshold_alpha={gate.human_threshold_alpha}, "
+                        f"accept_threshold={gate.accept_threshold}, min_independent_judges={gate.min_independent_judges}, "
+                        f"judge weights at least {MIN_JUDGE_WEIGHT}")
 
 
 def p5_data_residency(cfg: MaraConfig) -> PolicyResult:

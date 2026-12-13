@@ -246,6 +246,43 @@ def test_p4_gate_bounds():
     assert MaraConfig.model_validate(_base(gate={"self_judge_discount": 0.5, "human_threshold_alpha": 0.3}))
 
 
+def _with_judge_weight(weight: float) -> dict:
+    """The base config with judge d weighing `weight`."""
+    cfg = _base()
+    cfg["models"] = [dict(m, weight=weight) if m["name"] == "d" else m for m in cfg["models"]]
+    return cfg
+
+
+@pytest.mark.parametrize("config, setting", [
+    (_with_judge_weight(0.0), "weight"),
+    (_with_judge_weight(0.24), "weight"),
+    (_base(gate={"accept_threshold": 0.5}), "accept_threshold"),
+    (_base(gate={"accept_threshold": 0.6668}), "accept_threshold"),
+    (_base(gate={"accept_threshold": 1.0}), "accept_threshold"),
+    (_base(gate={"min_independent_judges": 1}), "min_independent_judges"),
+], ids=["weight-0", "weight-0.24", "accept-0.5", "accept-0.6668", "accept-1", "independent-1"])
+def test_p4_refuses_a_setting_that_loosens_the_jury(config, setting):
+    """A setting past its bound in docs/adr/0012-gate-bounds.md loosens the jury, and the config does not load."""
+    with pytest.raises(ValueError, match=rf"P4 gate-bounds: .*{setting}"):
+        MaraConfig.model_validate(config)
+
+
+def test_p4_takes_the_bounds_themselves_and_bounds_no_model_that_only_reviews():
+    """Each bound of docs/adr/0012-gate-bounds.md is allowed itself: the accept threshold's upper bound, the score of two
+    true positives against one false positive, is allowed."""
+    for config in (_with_judge_weight(0.25), _base(gate={"accept_threshold": 0.51}), _base(gate={"accept_threshold": 0.6667}),
+                   _base(gate={"min_independent_judges": 2})):
+        cfg = MaraConfig.model_validate(config)
+        (p4,) = [r for r in evaluate_policies(cfg, Workspace(ROOT)) if r.id == "P4"]
+        assert p4.passed, p4.reason
+    reviewer_only = _base()
+    reviewer_only["models"] = reviewer_only["models"] + [
+        {"name": "a2", "family": "anthropic", "provider": "anthropic", "model": "claude-opus-5", "data_residency": "vendor_api_zdr",
+         "weight": 0.0}]
+    reviewer_only["roles"] = dict(reviewer_only["roles"], reviewers=["a", "a2", "d", "n"])
+    assert MaraConfig.model_validate(reviewer_only)
+
+
 def test_gate_rejects_out_of_bounds_unknown_and_empty_values():
     """A typo in the blocking lists or thresholds must fail loudly: lowercase tiers or a negative
     accept_threshold would otherwise silently turn the blocking gate into a no-op."""

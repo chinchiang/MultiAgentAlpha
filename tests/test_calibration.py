@@ -238,6 +238,21 @@ def test_suggested_weights_discount_refutations_and_invalid_output():
     assert disc["a"]["skeptic_refuted_rate"] == 0.5 and disc["b"]["invalid_output_rate"] == 0.2
 
 
+
+def test_a_suggested_weight_is_never_one_policy_p4_refuses_for_a_judge():
+    """docs/adr/0012-gate-bounds.md: P4 refuses a judge weighing less than mara.policy.MIN_JUDGE_WEIGHT, so a family
+    whose labels it all missed, whose findings the skeptic refuted and whose output was unusable is suggested that
+    weight, not a lower one a config could not load."""
+    import calibrate
+
+    from mara.policy import MIN_JUDGE_WEIGHT
+
+    stats = {"a": {"CWE-79": {"tp": 0, "fp": 9, "fn": 9}}}
+    worst = calibrate.suggest_weights(stats, {"a": 0.0}, ["a"], refuted_rates={"a": 0.9},
+                                      rates={"a": {"invalid_rate": 0.5}})
+    assert worst["a"]["weight"] == MIN_JUDGE_WEIGHT
+
+
 # ------------------------------------------------------------------ assessment #60: Alternative Annotator Test
 
 def test_aat_agreement_is_tested_against_chance_and_needs_ten_items():

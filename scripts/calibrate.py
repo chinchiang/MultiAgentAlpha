@@ -14,7 +14,8 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
     (assessment #60); every live result is written to calib/latest.json, and policy P8 allows
     gate.unsupervised_reject_allowed only while that result is a pass - a failing run withdraws an
     earlier pass instead of leaving it in force
-  - suggested family weights, clamped to [0.2, 2.0], with the sample sizes behind them
+  - suggested family weights, clamped to [mara.policy.MIN_JUDGE_WEIGHT, 2.0] (0.25: policy P4 refuses a judge weighing
+    less, docs/adr/0012-gate-bounds.md), with the sample sizes behind them
 
 It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs append calib/history.json and write calib/latest.json, passing or not; commit both together with the report, since policy P8 verifies calib/latest.json from the repository.
 --mode live refuses any review holding a failed call (GLOSSARY.md, **Failed call**; mara.audit.failed_calls): its
@@ -39,6 +40,7 @@ from mara.decisions import Decision, TrainingRequirement, select  # noqa: E402
 from mara.decisions import load as load_decision_dir  # noqa: E402
 from mara.evidence import header_fields  # noqa: E402
 from mara.identity import NEAR_LINES, norm_path, same_place  # noqa: E402
+from mara.policy import MIN_JUDGE_WEIGHT  # noqa: E402
 from mara.reviewed_content import ReviewedContent  # noqa: E402
 from mara.schemas import ConsensusResult  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
@@ -526,7 +528,7 @@ def suggest_weights(stats, rel, families, model_eval: dict | None = None, penalt
         f1 = 2 * prec * recall / (prec + recall) if prec + recall else 0.0
         supervised = 0.5 + f1  # 0.5..1.5
         unsup = rel.get(fam, 0.5) * 2  # 0..2
-        w = max(0.2, min(2.0, round(0.6 * supervised + 0.4 * unsup, 2)))
+        w = max(MIN_JUDGE_WEIGHT, min(2.0, round(0.6 * supervised + 0.4 * unsup, 2)))
         # skeptic refutations discount an over-reporting family before any other factor (#38)
         refuted = (refuted_rates or {}).get(fam, 0.0)
         if refuted:
@@ -540,7 +542,7 @@ def suggest_weights(stats, rel, families, model_eval: dict | None = None, penalt
         penalised = verdict == "fail"
         if penalised:
             w = round(w * penalty, 2)
-        w = max(0.2, min(2.0, w))
+        w = max(MIN_JUDGE_WEIGHT, min(2.0, w))
         out[fam] = {"precision": prec, "recall": recall, "f1": f1, "n_labels": tp + fn, "ds_reliability": rel.get(fam), "weight": w,
                     "model_eval": verdict, "penalised": penalised, "skeptic_refuted_rate": round(refuted, 3),
                     "invalid_output_rate": round(invalid_rate, 3), "invalid_discounted": invalid_rate > 0.10}
@@ -626,7 +628,7 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
           "## 4. Dawid-Skene 無監督可靠度（僅用投票，不看標籤）", "", f"項目數 {n_items}", "", "| 家族 | 可靠度 |", "|---|---:|"]
     for fam, v in sorted(rel.items()):
         L.append(f"| {fam} | {v:.3f} |")
-    L += ["", "## 5. 建議家族權重（0.2–2.0；0.6×監督 F1 + 0.4×DS 可靠度；先按被否證率折抵，無效率>10% 再 ×0.8，G-8 未達門檻者再乘以懲罰係數）", "",
+    L += ["", "## 5. 建議家族權重（0.25–2.0，下限為政策 P4 對評審權重的下限；0.6×監督 F1 + 0.4×DS 可靠度；先按被否證率折抵，無效率>10% 再 ×0.8，G-8 未達門檻者再乘以懲罰係數）", "",
           "| 家族 | precision | recall | F1 | DS 可靠度 | 被否證率 | 無效率 | G-8 評測 | 建議權重 | 標籤數 |", "|---|---:|---:|---:|---:|---:|---:|---|---:|---:|"]
     for fam in families:
         w = weights[fam]
