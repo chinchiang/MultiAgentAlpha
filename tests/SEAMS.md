@@ -517,19 +517,22 @@ output.
 provider adapters by constructing them (`OpenAICompatibleProvider(spec).client.headers`,
 `GeminiProvider(spec).client.headers`, and `AnthropicProvider(spec)` with the Anthropic SDK's client class patched as a
 module attribute to record its keyword arguments (`base_url` is always passed as
-`mara.providers.anthropic_provider.BASE_URL`; for the credential-free call, the stand-in returns an object with the
-`api_key`, `auth_token` and `credentials` the provider reads to tell whether the SDK found a credential; the tests of
-what the real client finds or raises clear the SDK's credential variables and point HOME or ANTHROPIC_CONFIG_DIR at an
-empty directory), `mara.model_eval.invocations` (the key variables of a garak invocation, as
-`plan` shows them) and `target_key_env`, and `mara.web.env.credential`. `mara.credentials.credential` is read at its
-interface with an environment mapping of its own, every variable it reads set in the process to another value.
-`test_policy.py` reads `mara check-config` through typer's CliRunner: by each model's row of its credentials table, with
-`mara.cli.console` patched to a wider console, and, with `--json`, by the `credential:` lines of stderr. A test of a
-self-hosted endpoint sets the Anthropic key in the environment and asserts it is not used. A spec built without
-validation stands in where the spec's data-residency rules are not what is tested. A spec whose key variable holds no
-key is refused when `OpenAICompatibleProvider` is built, and when `GeminiProvider` or `AnthropicProvider` builds its own
-client (given one, they take it as it is), so a test that constructs one sets its key variable first with monkeypatch,
-or, for a self-hosted model, clears `api_key_env` where the key is not what it tests
+`mara.providers.anthropic_provider.BASE_URL`, and `open_telemetry` as
+`mara.providers.anthropic_provider.OPEN_TELEMETRY`, which `test_anthropic_tracing.py` reads for the SDK's
+AnthropicBedrock too, patched the same way, besides the SDK's private `_open_telemetry` of a real client, and, wrapped
+to give the real class a mock `http_client`, by the headers of a real client's request; for the credential-free call,
+the stand-in returns an object with the `api_key`, `auth_token` and `credentials` the provider reads to tell whether the
+SDK found a credential; the tests of what the real client finds or raises clear the SDK's credential variables and point
+HOME or ANTHROPIC_CONFIG_DIR at an empty directory), `mara.model_eval.invocations` (the key variables of a garak
+invocation, as `plan` shows them) and `target_key_env`, and `mara.web.env.credential`. `mara.credentials.credential` is
+read at its interface with an environment mapping of its own, every variable it reads set in the process to another
+value. `test_policy.py` reads `mara check-config` through typer's CliRunner: by each model's row of its credentials
+table, with `mara.cli.console` patched to a wider console, and, with `--json`, by the `credential:` lines of stderr. A
+test of a self-hosted endpoint sets the Anthropic key in the environment and asserts it is not used. A spec built
+without validation stands in where the spec's data-residency rules are not what is tested. A spec whose key variable
+holds no key is refused when `OpenAICompatibleProvider` is built, and when `GeminiProvider` or `AnthropicProvider`
+builds its own client (given one, they take it as it is), so a test that constructs one sets its key variable first with
+monkeypatch, or, for a self-hosted model, clears `api_key_env` where the key is not what it tests
 (`tests/test_pipeline_workspace.py`'s self-hosted model).
 
 ## The replace of a record (`src/mara/file_replace.py`)

@@ -17,6 +17,9 @@ sees them.
 
 A credential failure - no credentials, an expired SSO session - is raised as the sanitised code
 `provider_auth_failed`, so the agent layer records a provider error, never a refusal.
+
+The client it builds has the SDK's OpenTelemetry tracing off, as AnthropicProvider's (that module's docstring says
+why).
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import json
 import anthropic
 
 from ..config import ModelSpec
-from .anthropic_provider import MAX_TOKENS, AnthropicProvider, thinking_for
+from .anthropic_provider import MAX_TOKENS, OPEN_TELEMETRY, AnthropicProvider, thinking_for
 from .base import STOP_END, STOP_MAX_TOKENS, RawReply
 
 SUBMIT_TOOL = "submit_result"
@@ -43,7 +46,7 @@ TOOL_INSTRUCTION = (f"Deliver your answer by calling the {SUBMIT_TOOL} tool exac
 
 class BedrockProvider(AnthropicProvider):
     def __init__(self, spec: ModelSpec, client: anthropic.AnthropicBedrock | None = None):
-        super().__init__(spec, client=client or anthropic.AnthropicBedrock(aws_region=spec.region))
+        super().__init__(spec, client=client or anthropic.AnthropicBedrock(aws_region=spec.region, open_telemetry=OPEN_TELEMETRY))
 
     def _request(self, *, system: str, user: str, schema: dict, max_tokens: int) -> dict:
         req = super()._request(system=system, user=user, schema=schema, max_tokens=max_tokens)

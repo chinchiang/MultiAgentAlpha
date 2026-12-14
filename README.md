@@ -246,7 +246,7 @@ Three rules are enforced by code, not by prompt:
 
 - **Provenance**: every finding must quote a verbatim excerpt that exists in the file (±3 lines) and pins something: at least 8 non-whitespace characters including a letter or digit, unless the quote is the whole claimed line (so `flask` in a requirements file still counts, `}` or `if ` never does). Fabricated or trivial quotes are tier D and never accepted.
 - **Pinned ground truth**: standard ids (ASVS 5.0 chapters, OWASP Top 10:2025, API Top 10 2023, LLM Top 10 2025, CWE subset) are validated against `mara/groundtruth/*.json`; unknown `standard_refs` ids are stripped, while an unknown `cwe` stays and is counted (`unknown_cwe`).
-- **Data residency**: source code is only sent to models declared `on_prem` or `vendor_api_zdr`, or `vendor_api_retained` with a recorded `retention_approval_ref` for that model. The default config refuses anything else.
+- **Data residency**: source code is only sent to models declared `on_prem` or `vendor_api_zdr`, or `vendor_api_retained` with a recorded `retention_approval_ref` for that model. The default config refuses anything else. The Anthropic SDK clients MARA builds have its OpenTelemetry tracing off, so no tracer's exporter carries a call out either (`src/mara/providers/anthropic_provider.py`'s docstring).
 
 Found a security problem in this repository's own code? See [SECURITY.md](SECURITY.md)
 (private vulnerability reporting; the seeded fixtures are out of scope by design).
