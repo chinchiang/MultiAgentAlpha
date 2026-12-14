@@ -8,6 +8,7 @@ mutations:
   - name: drop the mixed refusal
     file: src/mara/invocation.py
     caught_by: 'tests/test_invocation_admit.py::test_a_live_review_of_a_config_with_a_mock_model_is_refused_before_the_review_starts[mixed]'
+    error: Failed
     old: '    check_provider_mode((m.provider for m in cfg.models), provider_mode)'
     new: '    check_provider_mode((m.provider for m in cfg.models), provider_mode) if config_provider_mode(m.provider for m in cfg.models) != "mixed" else None'
   - name: argv drops --fail-on-gate

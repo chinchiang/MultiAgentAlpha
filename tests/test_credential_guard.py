@@ -18,7 +18,7 @@ POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="the guard's gh 
 
 # The variables of the credential sources, written from the sources and not from the guard, so that a name the guard
 # drops fails here: gh's tokens (gh help environment), the AWS chain's (the providers of botocore.credentials and the
-# profile variables of botocore's session), and the Anthropic SDK's credential chain's (anthropic 1.11.0, as
+# profile variables of botocore's session), and the Anthropic SDK's credential chain's (anthropic 1.17.0, as
 # tools/dev-requirements.txt locks it, lib/credentials: the key, the token, the profile, workload identity federation;
 # and lib/bedrock's bearer token, which botocore reads too). The SDK's config directory, ANTHROPIC_CONFIG_DIR, is not
 # removed but pointed elsewhere, as GH_CONFIG_DIR is.

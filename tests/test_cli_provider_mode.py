@@ -73,7 +73,7 @@ def test_provider_neither_live_nor_mock_is_a_usage_error_on_provider(tmp_path):
     assert res.exit_code == 2, res.output
     assert isinstance(res.exception, SystemExit), res.exception
     out = plain(res.output)
-    assert "Invalid value for '--provider': 'foo' is not one of 'live', 'mock'." in out, out
+    assert "Invalid value for '--provider':" in out and "'foo' is not one of 'live', 'mock'." in out, out
 
 
 def test_provider_neither_live_nor_mock_is_not_reported_as_a_broken_base(tmp_path):
@@ -81,5 +81,5 @@ def test_provider_neither_live_nor_mock_is_not_reported_as_a_broken_base(tmp_pat
     assert res.exit_code == 2, res.output
     assert isinstance(res.exception, SystemExit), res.exception
     out = plain(res.output)
-    assert "Invalid value for '--provider': 'foo' is not one of 'live', 'mock'." in out, out
+    assert "Invalid value for '--provider':" in out and "'foo' is not one of 'live', 'mock'." in out, out
     assert "--base" not in out, out

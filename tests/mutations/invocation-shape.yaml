@@ -8,6 +8,7 @@ mutations:
   - name: a field's flag keeps its underscores
     file: src/mara/invocation.py
     caught_by: tests/test_invocation.py::test_the_argv_of_an_invocation_with_every_option_is_read_back_by_mara_review_as_given
+    error: NoSuchOption
     old: '    return "--" + field.replace("_", "-")'
     new: '    return "--" + field'
   - name: check_paths skips the path options
