@@ -17,13 +17,13 @@ mutations:
   - name: anthropic adapter with api_key lets ANTHROPIC_BASE_URL override the endpoint
     file: src/mara/providers/anthropic_provider.py
     caught_by: tests/test_cloud_providers.py::test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env
-    old: "            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL)"
-    new: "            self.client = anthropic.Anthropic(api_key=api_key)"
+    old: "            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL, open_telemetry=OPEN_TELEMETRY)"
+    new: "            self.client = anthropic.Anthropic(api_key=api_key, open_telemetry=OPEN_TELEMETRY)"
   - name: anthropic adapter fallback lets ANTHROPIC_BASE_URL override the endpoint
     file: src/mara/providers/anthropic_provider.py
     caught_by: tests/test_cloud_providers.py::test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env
-    old: "            self.client = anthropic.Anthropic(base_url=BASE_URL)"
-    new: "            self.client = anthropic.Anthropic()"
+    old: "            self.client = anthropic.Anthropic(base_url=BASE_URL, open_telemetry=OPEN_TELEMETRY)"
+    new: "            self.client = anthropic.Anthropic(open_telemetry=OPEN_TELEMETRY)"
   - name: send_psirt client honours proxy environment variables
     file: src/mara/report/psirt_out.py
     caught_by: tests/test_psirt.py::test_psirt_clients_ignore_proxy_environment_variables

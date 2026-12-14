@@ -1,0 +1,27 @@
+focused: [tests/test_anthropic_tracing.py, tests/test_credentials.py]
+mutations:
+  - name: the keyed Anthropic client is built with the SDK's tracing left to the environment
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_anthropic_tracing.py::test_every_client_the_providers_build_is_given_open_telemetry_false
+    old: '            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL, open_telemetry=OPEN_TELEMETRY)'
+    new: '            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL)'
+  - name: the credential-free Anthropic client is built with the SDK's tracing left to the environment
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_anthropic_tracing.py::test_every_client_the_providers_build_is_given_open_telemetry_false
+    old: '            self.client = anthropic.Anthropic(base_url=BASE_URL, open_telemetry=OPEN_TELEMETRY)'
+    new: '            self.client = anthropic.Anthropic(base_url=BASE_URL)'
+  - name: the Bedrock client is built with the SDK's tracing left to the environment
+    file: src/mara/providers/bedrock_provider.py
+    caught_by: tests/test_anthropic_tracing.py::test_every_client_the_providers_build_is_given_open_telemetry_false
+    old: '        super().__init__(spec, client=client or anthropic.AnthropicBedrock(aws_region=spec.region, open_telemetry=OPEN_TELEMETRY))'
+    new: '        super().__init__(spec, client=client or anthropic.AnthropicBedrock(aws_region=spec.region))'
+  - name: the clients' tracing option is left to the environment
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_anthropic_tracing.py::test_a_real_client_resolves_its_tracing_off_whatever_the_environment_says
+    old: 'OPEN_TELEMETRY: Final = False  # the SDK''s tracing, off for every client the providers build (module docstring)'
+    new: 'OPEN_TELEMETRY: Final = None  # the SDK''s tracing, off for every client the providers build (module docstring)'
+  - name: the keyed client puts the active span's trace context on its request
+    file: src/mara/providers/anthropic_provider.py
+    caught_by: tests/test_anthropic_tracing.py::test_a_request_of_a_real_client_carries_no_trace_context_even_inside_an_active_span
+    old: '            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL, open_telemetry=OPEN_TELEMETRY)'
+    new: '            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL, open_telemetry=None)'

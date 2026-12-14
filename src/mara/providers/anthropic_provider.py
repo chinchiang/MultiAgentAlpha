@@ -20,14 +20,19 @@ The key is read from the model's key variable (GLOSSARY.md, mara.credentials.key
 to the SDK's own lookup, which would take another account's key. With no `api_key_env` and no ANTHROPIC_API_KEY, the
 SDK's zero-argument client looks for ANTHROPIC_AUTH_TOKEN, an `ant auth login` profile or workload identity federation;
 when it finds none of them, or raises its CredentialsError, that too is a ProviderConfigError. A client given to the
-provider (BedrockProvider, tests) is taken as it is. Not pure: building a provider reads the environment (and, through
-the SDK, its profile files), and complete() calls the API.
+provider (BedrockProvider, tests) is taken as it is.
+
+Every client this module and BedrockProvider build is given `open_telemetry=False` (OPEN_TELEMETRY), which the SDK
+takes over the environment: left to its default, the SDK traces each call through OpenTelemetry, and with an
+OpenTelemetry SDK and an exporter in the environment would send a span for it, the call's content too when
+ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE is `content`, a way out of the host for what MARA sends a model. Not pure:
+building a provider reads the environment (and, through the SDK, its profile files), and complete() calls the API.
 """
 
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, Final
 
 import anthropic
 
@@ -41,6 +46,7 @@ from .base import STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL, Provider, ProviderCon
 MAX_TOKENS = 64000
 # Fixed vendor endpoint (policy P5): passed explicitly so ANTHROPIC_BASE_URL cannot divert source code or keys.
 BASE_URL = "https://api.anthropic.com"
+OPEN_TELEMETRY: Final = False  # the SDK's tracing, off for every client the providers build (module docstring)
 # Claude models without adaptive thinking or the effort parameter (Bedrock ValidationException "adaptive thinking is not
 # supported on this model" / "does not support the effort parameter", Haiku 4.5 and Sonnet 4.5, 2026-10-08): extended
 # thinking with an explicit budget, and no effort.
@@ -64,14 +70,14 @@ class AnthropicProvider(Provider):
         name = key_env(spec.provider, spec.api_key_env)
         api_key = os.environ.get(name) if name else None
         if api_key:
-            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL)
+            self.client = anthropic.Anthropic(api_key=api_key, base_url=BASE_URL, open_telemetry=OPEN_TELEMETRY)
             return
         if spec.api_key_env:  # never the zero-argument client: it would take ANTHROPIC_API_KEY or a profile, another key
             raise ProviderConfigError(f"model {spec.name}: api_key_env {name} holds no key (unset or empty): export it, "
                                       "or remove api_key_env to use ANTHROPIC_API_KEY or an `ant auth login` profile")
         # The zero-argument client resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile.
         try:
-            self.client = anthropic.Anthropic(base_url=BASE_URL)
+            self.client = anthropic.Anthropic(base_url=BASE_URL, open_telemetry=OPEN_TELEMETRY)
         except anthropic.CredentialsError as e:  # a credential it cannot set up: no profile where ANTHROPIC_CONFIG_DIR points, say
             raise ProviderConfigError(f"model {spec.name}: {e}") from None
         if not (self.client.api_key or self.client.auth_token or self.client.credentials):

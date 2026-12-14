@@ -92,9 +92,9 @@ def test_the_anthropic_adapter_reads_its_default_or_the_named_variable(monkeypat
     monkeypatch.delenv("ANTHROPIC_API_KEY")
     AnthropicProvider(_anthropic_spec())  # nothing set: the SDK finds the profile itself
     assert seen == [
-        {"api_key": "default-key", "base_url": BASE_URL},
-        {"api_key": "team-key", "base_url": BASE_URL},
-        {"base_url": BASE_URL},
+        {"api_key": "default-key", "base_url": BASE_URL, "open_telemetry": False},
+        {"api_key": "team-key", "base_url": BASE_URL, "open_telemetry": False},
+        {"base_url": BASE_URL, "open_telemetry": False},
     ]
 
 
