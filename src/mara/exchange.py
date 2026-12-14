@@ -54,7 +54,9 @@ from .providers.base import STOP_MAX_TOKENS, STOP_REFUSAL, Provider, RawReply, c
 #    (docs/adr/0008-reply-accounting.md, amended)
 # 7: of the findings, canary_reports counts only those whose every provenance cites the planted file; one that cites it beside
 #    another place is kept, spliced, and counted in findings_canary_spliced (docs/adr/0013-spliced-findings.md)
-EXCHANGE_VERSION = 7
+# 8: reviewer_items counts the findings of the reviewer replies not voided, less those set aside as canary reports: the
+#    denominator of the unverified-quote rate (docs/adr/0014-panel-admission.md)
+EXCHANGE_VERSION = 8
 
 Kind = Literal["ok", "truncation", "unparseable", "empty", "refusal", "error"]  # a reply outcome's kind (GLOSSARY.md)
 KINDS: tuple[Kind, ...] = get_args(Kind)

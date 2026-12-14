@@ -1,9 +1,12 @@
-"""Executable compliance checks for governance items G-1 to G-13 (Appendix E prompt 8).
+"""Executable compliance checks for governance items G-1 to G-14 (Appendix E prompt 8).
 
-Each item from Part X of the report becomes one check against this repository and its
-configuration. A check is PASS or FAIL when it can be decided from files alone, and MANUAL when
-it cannot; a MANUAL row says exactly which evidence a human has to produce. Every row carries
-the evidence it looked at and the standard clauses from the report's section 25.4 table.
+Each item from Part X of the report, G-1 to G-13, becomes one check against this repository and
+its configuration. A check is PASS or FAIL when it can be decided from files alone, and MANUAL when
+it cannot; a MANUAL row says exactly which evidence a human has to produce. G-14, the panel
+admission threshold (GLOSSARY.md; docs/adr/0014-panel-admission.md), is this repository's own and
+the exception: it only warns, so it reports MANUAL for what it finds, decidable or not, and PASS
+otherwise, never FAIL. Every row carries the evidence it looked at and the standard clauses from
+the report's section 25.4 table (G-14 takes G-9's).
 
 G-10, G-11 and G-13 read their evidence from the MARA workspace (MARA_HOME, read once in main),
 which is this repository in its own CI: the baseline report, the backlog, the decision records,
@@ -34,6 +37,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from actions_inventory import inventory_workflow  # noqa: E402
 
+from mara.config import MaraConfig  # noqa: E402
 from mara.evidence import LIVE, MAX_AGE_DAYS, Future, Header, MissingFamilies, NotLive, Stale, standing  # noqa: E402
 from mara.tools import pins  # noqa: E402
 from mara.tools.runner import tools_dir  # noqa: E402
@@ -59,6 +63,7 @@ STANDARDS = {
     "G-11": "ISO/IEC 27001:2022 A.8.29；IEC 62443-4-1 DM；NIST SSDF RV.1",
     "G-12": "IEC 62443-4-1 DM, SUM；EU CRA Art. 14",
     "G-13": "EU AI Act Art. 4",
+    "G-14": "ISO/IEC 27001:2022 A.8.29；IEC 62443-4-1 SVV；ISO/IEC 23894",
 }
 TITLES = {
     "G-1": "自動審查定義為安全測試的一部分，而非取代",
@@ -74,6 +79,7 @@ TITLES = {
     "G-11": "人工佇列接工單、裁決回寫校準集",
     "G-12": "A 級 Critical 接入 PSIRT 的 CRA 第 14 條通報",
     "G-13": "AI 素養訓練",
+    "G-14": "面板准入門檻（暫定，只警告）",
 }
 
 
@@ -456,14 +462,26 @@ def check_g7(root: Path, config_path: Path, workspace: Workspace | None = None) 
     return CheckResult("G-7", PASS, "；".join(ev))
 
 
-def _production_families(config_path: Path, workspace: Workspace | None = None) -> list[str]:
-    """The families a live report must cover: the validated config's production families (mara.govdocs), as a review
-    and `scripts/model_eval.py run` read them. A config the review refuses is refused here too."""
+def _report_config(config_path: Path, workspace: Workspace | None = None) -> MaraConfig:
+    """The config as the checks of reports read it: validated, a config the review refuses refused here too, and
+    loaded without its policies, for G-8, G-9 and G-14 report the evaluation and calibration reports, not the
+    policies, which G-2 and G-3 report."""
     from mara.config import load_config
+
+    return load_config(config_path, _workspace(workspace), enforce_policies=False)
+
+
+def _families_of(cfg: MaraConfig) -> list[str]:
+    """The families a live report must cover: the config's production families (mara.govdocs), as a review and
+    `scripts/model_eval.py run` read them."""
     from mara.govdocs import production_families
 
-    # G-8 and G-9 report the evaluation and calibration reports, not the policies, which G-2 and G-3 report
-    return sorted(production_families(load_config(config_path, _workspace(workspace), enforce_policies=False)))
+    return sorted(production_families(cfg))
+
+
+def _production_families(config_path: Path, workspace: Workspace | None = None) -> list[str]:
+    """The families a live report must cover (`_families_of`) of the config at `config_path` (`_report_config`)."""
+    return _families_of(_report_config(config_path, workspace))
 
 
 def _date_problem(date: dt.date, today: dt.date):
@@ -524,10 +542,23 @@ def check_g8(root: Path, today: dt.date, config_path: Path | None = None, worksp
     return CheckResult("G-8", FAIL, "；".join(pr_g + pr_c) + "。" + need)
 
 
-def check_g9(root: Path, today: dt.date, config_path: Path | None = None, workspace: Workspace | None = None) -> CheckResult:
+@dataclass(frozen=True)
+class CalibrationReport:
+    """A dated `docs/calibration-*.md` whose Evidence record stands (mara.evidence), as G-9 and G-14 read it."""
+
+    path: Path
+    date: dt.date
+    age: int
+    meta: dict
+    header: Header
+
+
+def _calibration_reports(root: Path, today: dt.date, families: list[str]) -> tuple[list[CalibrationReport], list[str], int | None]:
+    """The dated calibration reports, newest first, split into those whose Evidence record stands and covers the
+    families, run on live providers, and the problems of the others in G-9's words; and the age in days of the newest
+    dated report, None when there is none. A stale report is neither, and is never opened."""
     from mara.govdocs import read_front_matter
 
-    families = _production_families(config_path, workspace) if config_path else []
     files = _dated_files(root / "docs", ["calibration-*.md"], today)
     fresh, rejected = [], []
     for p, d, age in files:
@@ -548,10 +579,18 @@ def check_g9(root: Path, today: dt.date, config_path: Path | None = None, worksp
         if missing or "live" not in (meta.get("provider_modes") or ["live"]):
             rejected.append(f"`docs/{p.name}`（{d}，未涵蓋 {missing or meta.get('provider_modes')}）")
             continue
-        fresh.append(f"`docs/{p.name}`（{d}，{age} 天前，live，家族 {sorted(header.families or ())}，{meta.get('labels', '?')} 個標籤）")
+        fresh.append(CalibrationReport(p, d, age, meta, header))
+    return fresh, rejected, (files[0][2] if files else None)
+
+
+def check_g9(root: Path, today: dt.date, config_path: Path | None = None, workspace: Workspace | None = None) -> CheckResult:
+    families = _production_families(config_path, workspace) if config_path else []
+    reports, rejected, newest_age = _calibration_reports(root, today, families)
+    fresh = [f"`docs/{r.path.name}`（{r.date}，{r.age} 天前，live，家族 {sorted(r.header.families or ())}，{r.meta.get('labels', '?')} 個標籤）"
+             for r in reports]
     if fresh:
         return CheckResult("G-9", PASS, "；".join(fresh))
-    detail = "；".join(rejected) if rejected else (f"最新校準報告 {files[0][2]} 天前" if files else "無校準報告")
+    detail = "；".join(rejected) if rejected else (f"最新校準報告 {newest_age} 天前" if newest_age is not None else "無校準報告")
     return CheckResult("G-9", FAIL, f"{detail}。需要：{MAX_AGE_DAYS} 天內以真實家族 {families or ''} 執行 "
                        "`scripts/calibration_run.py --mode live`（check-config → 每個樣本 mara review → calibrate --mode live），"
                        "報告 front matter 的 mode 為 live 且 families 涵蓋設定中的家族")
@@ -757,6 +796,36 @@ def check_g13(root: Path, today: dt.date, config_path: Path | None = None, works
     return CheckResult("G-13", PASS, "；".join(ev))
 
 
+def check_g14(root: Path, today: dt.date, config_path: Path, workspace: Workspace | None = None) -> CheckResult:
+    """The panel admission threshold (docs/adr/0014-panel-admission.md): the measurements the latest calibration
+    report G-9 would take holds in its front matter, judged by mara.panel_admission for each of the config's
+    production families, and the config's reviewers and judges that share a host. It warns: MANUAL on any breach,
+    insufficient sample, family not measured, missing report or shared host, PASS otherwise, and never FAIL."""
+    from mara import panel_admission as admission
+
+    cfg = _report_config(config_path, workspace)
+    families = _families_of(cfg)
+    reports, _, _ = _calibration_reports(root, today, families)
+    found: list[str] = []
+    if not reports:
+        found.append("沒有成立的 live 校準報告（見 G-9）")
+    else:
+        measured = admission.from_record(reports[0].meta.get("admission"))
+        verdicts = admission.judge({f: measured[f] for f in families if f in measured})
+        for fam in families:
+            if fam not in measured:
+                found.append(f"{fam} 未量測（front matter 的 admission 沒有此家族）")
+                continue
+            found += [f"{fam} {admission.LABELS[rate]} {admission.describe(measured[fam].get(rate), v)}"
+                      for rate, v in verdicts[fam].items() if v != admission.Verdict.PASS]
+    found += [f"{s.role} 共用 host {s.host}：{'、'.join(s.models)}" for s in admission.shared_hosts(cfg)]
+    source = f"`docs/{reports[0].path.name}`（{reports[0].date}）" if reports else "無成立的校準報告"
+    if found:
+        return CheckResult("G-14", MANUAL, f"{source}：" + "；".join(found) + "。暫定門檻與其依據見 docs/adr/0014-panel-admission.md；"
+                           "只警告，改成阻擋由擁有者另行決定")
+    return CheckResult("G-14", PASS, f"{source}：家族 {families} 的各比率皆在暫定門檻內，reviewer 與 judge 皆未共用 host")
+
+
 def run_all(root: Path, config_path: Path, today: dt.date | None = None, workspace: Workspace | None = None) -> list[CheckResult]:
     today = today or dt.date.today()
     ws = _workspace(workspace)
@@ -765,6 +834,7 @@ def run_all(root: Path, config_path: Path, today: dt.date | None = None, workspa
         check_g5(root), check_g6(root), check_g7(root, config_path, ws), check_g8(root, today, config_path, ws),
         check_g9(root, today, config_path, ws), check_g10(root, config_path, today, ws),
         check_g11(root, config_path, ws), check_g12(root, config_path), check_g13(root, today, config_path, ws),
+        check_g14(root, today, config_path, ws),
     ]
 
 

@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -49,6 +51,13 @@ def test_label_driven_mock_and_calibrate(root, tmp_path):
     text = rep_md.read_text(encoding="utf-8")
     assert "anthropic" in text and "建議家族權重" in text
     assert "weight=" in cp.stdout
+    # one sample gives every mock family fewer calls than the threshold's minimum: judged, reported, and the exit is still 0
+    assert "### 2.2 面板准入門檻" in text and "樣本不足" in text
+    import calibrate
+
+    # a review this MARA makes counts its reviewer items, so calibration measures the unverified-quote rate on it
+    measured = calibrate.admission_measurements([(sample.name, json.loads(report.model_dump_json()), labels)], ["anthropic"])
+    assert measured["anthropic"]["unverified_quote"].sample, measured
 
 
 def _calibration_run_mock(tmp_path: Path, home: Path) -> subprocess.CompletedProcess:
@@ -154,6 +163,81 @@ def test_audit_rates_reports_per_role_refusals_and_invalid_output():
     assert r["redteam_refusal_rate"] == 0.25 and r["redteam_invalid_rate"] == 0.25
     assert r["judge_refusal_rate"] == 0.25 and r["judge_invalid_rate"] == 0.125
     assert r["skeptic_unverified_controls"] == 1
+
+
+_ADMISSION_AUDIT = {
+    "reviewer_calls[glm]": 30, "reviewer_refusals[glm]": 1, "reviewer_items[glm]": 40, "findings_with_unverified_quotes[glm]": 14,
+    "skeptic_calls[glm]": 25, "skeptic_refusals[glm]": 2, "redteam_calls[glm]": 21, "redteam_refusals[glm]": 0,
+    "judge_calls[glm]": 22, "judge_refusals[glm]": 3,
+}
+
+
+def test_admission_measurements_are_each_role_s_refusals_and_the_reviewer_s_unverified_quotes_over_its_items():
+    """docs/adr/0014-panel-admission.md: summed over the runs, per family."""
+    import calibrate
+
+    from mara.panel_admission import Measurement
+
+    rep = {"bias_audit": {**_ADMISSION_AUDIT, "exchange_version": 8}}
+    m = calibrate.admission_measurements([("s1", rep, []), ("s2", rep, [])], ["glm"])
+    assert m == {"glm": {"reviewer_refusal": Measurement(2, 60), "skeptic_refusal": Measurement(4, 50),
+                         "redteam_refusal": Measurement(0, 42), "judge_refusal": Measurement(6, 44),
+                         "unverified_quote": Measurement(28, 80)}}
+
+
+def test_a_review_made_before_reviewer_items_existed_measures_no_unverified_quote_rate():
+    """Exchange version 7 counted no reviewer items: a family with none and a report without the counter look alike."""
+    import calibrate
+
+    from mara.panel_admission import Measurement
+
+    rep = {"bias_audit": {**_ADMISSION_AUDIT, "exchange_version": 7}}
+    m = calibrate.admission_measurements([("s1", rep, [])], ["glm"])["glm"]
+    assert m["unverified_quote"] == Measurement(14, None)
+    assert m["judge_refusal"] == Measurement(3, 22)
+
+
+def test_the_report_gives_the_admission_verdicts_and_its_front_matter_the_measurements(tmp_path):
+    import calibrate
+
+    from mara import panel_admission
+    from mara.evidence import read_front_matter
+    from mara.panel_admission import Measurement
+
+    measured = {"glm": {"reviewer_refusal": Measurement(1, 30), "skeptic_refusal": Measurement(2, 25),
+                        "redteam_refusal": Measurement(0, 21), "judge_refusal": Measurement(3, 22),
+                        "unverified_quote": Measurement(14, 40)},
+                "gemini": {"reviewer_refusal": Measurement(0, 30), "skeptic_refusal": Measurement(0, 25),
+                           "redteam_refusal": Measurement(0, 21), "judge_refusal": Measurement(3, 19),
+                           "unverified_quote": Measurement(1, None)}}
+    text = calibrate.render(runs=[], stats={}, families=[], rates={}, pair={}, alpha=None, rel={}, n_items=0, weights={},
+                            mode="live", date="2026-12-14", admission=measured)
+    (tmp_path / "r.md").write_text(text, encoding="utf-8")
+    meta, _ = read_front_matter(tmp_path / "r.md")
+    assert panel_admission.from_record(meta["admission"]) == measured
+    section = text.split("### 2.2 ", 1)[1].split("\n## ", 1)[0]
+    table = [[c.strip() for c in ln.strip("|").split("|")] for ln in section.splitlines() if ln.startswith("|") and "---" not in ln]
+    head, cells = table[0], {row[0]: dict(zip(table[0], row, strict=True)) for row in table[1:]}
+    assert head == ["家族", "reviewer 拒答率", "skeptic 拒答率", "redteam 拒答率", "judge 拒答率", "未驗證引用率"]
+    assert sorted(cells) == ["gemini", "glm"]
+    assert cells["glm"]["judge 拒答率"] == "3/22（0.14）超標" and cells["glm"]["未驗證引用率"] == "14/40（0.35）超標"
+    assert cells["glm"]["reviewer 拒答率"] == "1/30（0.03）通過"
+    assert cells["gemini"]["judge 拒答率"] == "3/19 樣本不足" and cells["gemini"]["未驗證引用率"] == "未量測"
+
+
+@pytest.mark.parametrize("refusals,verdict", [(1, "通過"), (9, "超標")], ids=["pass", "breach"])
+def test_calibration_exits_0_whether_a_family_passes_the_admission_threshold_or_breaks_it(tmp_path, monkeypatch, refusals, verdict):
+    """docs/adr/0014-panel-admission.md: the threshold warns, and the exit status does not change."""
+    import calibrate
+
+    run = {"provider_mode": "mock", "findings": [], "votes": [], "consensus": [],
+           "bias_audit": {"exchange_version": 8, "reviewer_calls[gemini]": 30, "reviewer_refusals[gemini]": refusals}}
+    monkeypatch.setenv("MARA_HOME", str(tmp_path))
+    (tmp_path / "calib").mkdir()
+    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", run, [])])
+    monkeypatch.setattr(sys, "argv", ["calibrate", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md"), "--date", "2026-12-14"])
+    assert calibrate.main() == 0
+    assert f"/30（{refusals / 30:.2f}）{verdict}" in (tmp_path / "r.md").read_text(encoding="utf-8")
 
 
 def test_a_context_canary_echo_does_not_reach_the_reviewer_canary_rate():

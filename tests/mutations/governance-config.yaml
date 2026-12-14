@@ -57,14 +57,14 @@ mutations:
     file: scripts/governance_check.py
     caught_by: tests/test_governance_config.py::test_g8_and_g9_refuse_a_config_the_review_refuses_rather_than_ask_for_a_family_no_report_can_cover
     error: Failed
-    old: '    return sorted(production_families(load_config(config_path, _workspace(workspace), enforce_policies=False)))'
+    old: '    return _families_of(_report_config(config_path, workspace))'
     new: '    return sorted({m.get("family", "?") for m in _raw_config(config_path).get("models", []) if m.get("provider") != "mock"})'
   - name: G-8 and G-9 refuse a config that violates a policy instead of reporting the reports
     file: scripts/governance_check.py
     caught_by: tests/test_governance_config.py::test_g8_and_g9_ask_live_reports_to_cover_the_production_families_and_need_not_the_policies
     error: ValidationError
-    old: '    return sorted(production_families(load_config(config_path, _workspace(workspace), enforce_policies=False)))'
-    new: '    return sorted(production_families(load_config(config_path, _workspace(workspace))))'
+    old: '    return load_config(config_path, _workspace(workspace), enforce_policies=False)'
+    new: '    return load_config(config_path, _workspace(workspace))'
   - name: the production families count the mock models
     file: src/mara/govdocs.py
     caught_by: tests/test_governance_config.py::test_g8_and_g9_ask_live_reports_to_cover_the_production_families_and_need_not_the_policies
@@ -78,5 +78,5 @@ mutations:
   - name: G-9 asks the calibration report to cover no family
     file: scripts/governance_check.py
     caught_by: tests/test_governance_config.py::test_g8_and_g9_ask_live_reports_to_cover_the_production_families_and_need_not_the_policies
-    old: "    families = _production_families(config_path, workspace) if config_path else []\n    files = _dated_files"
-    new: "    families = _production_families(config_path, workspace) if config_path else []\n    families = []\n    files = _dated_files"
+    old: "    families = _production_families(config_path, workspace) if config_path else []\n    reports, rejected"
+    new: "    families = _production_families(config_path, workspace) if config_path else []\n    families = []\n    reports, rejected"

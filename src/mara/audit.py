@@ -86,6 +86,8 @@ ROLES: Mapping[Role, RoleCounters] = {
                              window_truncations="reviewer_window_truncations",
                              canary=CanaryCounters("canary_echoes", "canary_reports"),
                              local={"unverified_quotes": ("findings_with_unverified_quotes", False),
+                                    # the denominator of the unverified-quote rate (docs/adr/0014-panel-admission.md)
+                                    "items": ("reviewer_items", False),
                                     # the finding's human reason keeps the review incomplete, not this count
                                     # (docs/adr/0013-spliced-findings.md)
                                     "canary_spliced": ("findings_canary_spliced", False)}),

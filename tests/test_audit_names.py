@@ -32,6 +32,8 @@ ROLE_NAMES = (
     "skeptic_window_truncations",
     # docs/adr/0013-spliced-findings.md
     "findings_canary_spliced",
+    # docs/adr/0014-panel-admission.md
+    "reviewer_items",
 )
 OTHER_NAMES = (
     "bundle_files_changed", "bundle_files_related", "context_view_items", "exchange_version", "exchanges_refused_at_limit",

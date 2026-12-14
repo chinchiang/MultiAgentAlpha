@@ -6,7 +6,11 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
   - per family, per CWE precision and recall (match = same file and |line diff| <= 3)
   - per family, recall against the deterministic tools' own findings used as a second reference
     label set (assessment #10; SARIF under calib-out/<sample>/tools/, written by calibration_run.py)
-  - per family refusal rate, provider error rate, canary echo rate, unverified-quote rate
+  - per family refusal rate, provider error rate, canary echo rate, unverified-quote count
+  - per family the measurements of the panel admission threshold and their verdicts
+    (mara.panel_admission, docs/adr/0014-panel-admission.md): each role's refusal rate and the
+    reviewer's unverified-quote rate, in the report and, as counts over samples, in its front
+    matter for governance check G-14; they warn, and never change the exit status
   - judge family pairwise agreement (from the pipeline's bias audit) and global alpha,
     appended to calib/history.json on live runs with the delta to the previous period (assessment #49)
   - Dawid-Skene EM estimate of each judge family's reliability from the votes alone
@@ -35,11 +39,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from mara import panel_admission as adm  # noqa: E402
 from mara.audit import ROLES, Count, alpha, by_family, by_pair, failed_calls  # noqa: E402
 from mara.decisions import Decision, TrainingRequirement, select  # noqa: E402
 from mara.decisions import load as load_decision_dir  # noqa: E402
 from mara.evidence import header_fields  # noqa: E402
 from mara.identity import NEAR_LINES, norm_path, same_place  # noqa: E402
+from mara.panel_admission import Measurement  # noqa: E402
 from mara.policy import MIN_JUDGE_WEIGHT  # noqa: E402
 from mara.reviewed_content import ReviewedContent  # noqa: E402
 from mara.schemas import ConsensusResult  # noqa: E402
@@ -215,6 +221,31 @@ def audit_rates(runs, families):
         r["skeptic_unverified_controls"] = agg[fam][skeptic.local["unverified_controls"][0]]
         rows[fam] = r
     return rows
+
+
+REVIEWER_ITEMS_SINCE = 8  # the exchange version from which reports count reviewer_items (mara.exchange)
+
+
+def admission_measurements(runs, families) -> dict[str, dict[str, Measurement]]:
+    """Per family, the measurements of the panel admission threshold (mara.panel_admission,
+    docs/adr/0014-panel-admission.md), summed over the runs: each of the reviewer, skeptic, red team and judge
+    roles' refusals over its calls, and the reviewer's findings with an unverified quote over its items (the
+    findings of the reviewer replies not voided, less those set aside as canary reports). Reviews made before
+    exchange version 8 counted no reviewer items, so that rate has no sample then."""
+    agg: dict[str, Counter] = defaultdict(Counter)
+    for _, rep, _ in runs:
+        for fam, counters in by_family(rep["bias_audit"]).items():
+            agg[fam].update(counters)
+    reviewer = ROLES["reviewer"]
+    items = exchange_version(runs) >= REVIEWER_ITEMS_SINCE
+    measured = {}
+    for fam in families:
+        counts = agg[fam]
+        m = {rate: Measurement(counts[ROLES[role].refusals], counts[ROLES[role].calls]) for rate, role in adm.REFUSAL_ROLES.items()}
+        m[adm.UNVERIFIED_QUOTE] = Measurement(counts[reviewer.local["unverified_quotes"][0]],
+                                              counts[reviewer.local["items"][0]] if items else None)
+        measured[fam] = m
+    return measured
 
 
 def refutation_rates(runs, families):
@@ -549,19 +580,39 @@ def suggest_weights(stats, rel, families, model_eval: dict | None = None, penalt
     return out
 
 
-def front_matter(mode: str, date: str, families, runs, model_eval: dict | None, tool_labels: int = 0) -> str:
+def front_matter(mode: str, date: str, families, runs, model_eval: dict | None, tool_labels: int = 0,
+                 admission: dict[str, dict[str, Measurement]] | None = None) -> str:
     import yaml
 
     meta = {"report": "calibration", **header_fields(date, mode, families),
             "samples": [s for s, _, _ in runs], "labels": sum(len(labs) for _, _, labs in runs),
             "tool_labels": tool_labels,
             "provider_modes": sorted({rep.get("provider_mode", "?") for _, rep, _ in runs}),
-            "model_eval": (model_eval or {}).get("date"), "governance": "G-9"}
+            "model_eval": (model_eval or {}).get("date"), "governance": "G-9",
+            # the panel admission threshold's measurements, which governance check G-14 judges (mara.panel_admission)
+            "admission": adm.to_record(admission or {})}
     return "---\n" + yaml.safe_dump(meta, sort_keys=False, allow_unicode=True) + "---\n"
 
 
 _EXCLUDED_REASONS = {"pipeline_abstained": "無監督標籤為 needs_human", "contradictory": "人工裁決互相矛盾",
                      "untrained": "裁決者未受訓（G-13）", "legacy_key": "v2 key 的裁決（ADR 0011）"}
+
+
+def admission_section(measured: dict[str, dict[str, Measurement]]) -> list[str]:
+    """Section 2.2 of the report: each family's measurements of the panel admission threshold and the verdicts
+    mara.panel_admission.judge gives them. It warns; nothing here changes the exit status."""
+    threshold = adm.THRESHOLD
+    limits = "、".join(f"{adm.LABELS[r]} ≤ {v:.2f}" for r, v in threshold.max_rate.items())
+    L = ["", "### 2.2 面板准入門檻（docs/adr/0014-panel-admission.md）", "",
+         f"暫定門檻：{limits}；樣本（呼叫數；未驗證引用率為未作廢的 reviewer 回覆交回的 finding 數，不含擱置的 canary 回報）少於 {threshold.min_sample} 不判定。",
+         "只警告，不影響本腳本的結束碼；front matter 的 `admission` 記下量測值，由治理檢查 G-14 判定。", ""]
+    if not measured:
+        return L + ["本次沒有可量測的家族。"]
+    verdicts = adm.judge(measured)
+    L += ["| 家族 | " + " | ".join(adm.LABELS[r] for r in threshold.max_rate) + " |", "|---" + "|---" * len(threshold.max_rate) + "|"]
+    for fam, rates in measured.items():
+        L.append(f"| {fam} | " + " | ".join(adm.describe(rates.get(r), verdicts[fam][r]) for r in threshold.max_rate) + " |")
+    return L
 
 
 def _excluded_reasons(aat: dict) -> str:
@@ -571,9 +622,10 @@ def _excluded_reasons(aat: dict) -> str:
 
 def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mode: str, date: str | None = None,
            model_eval: dict | None = None, aat: dict | None = None, history: list[dict] | None = None,
-           tool_recall_rows: dict | None = None, tool_labels: int = 0, version: int = 1) -> str:
+           tool_recall_rows: dict | None = None, tool_labels: int = 0, version: int = 1,
+           admission: dict[str, dict[str, Measurement]] | None = None) -> str:
     today = date or dt.date.today().isoformat()
-    L = [front_matter(mode, today, families, runs, model_eval, tool_labels),
+    L = [front_matter(mode, today, families, runs, model_eval, tool_labels, admission),
          f"# 校準報告（{today}）", "",
          f"執行模式：**{mode}**。" + (" 本次以 mock 家族跑通校準迴圈，數字只驗證方法，不代表任何真實模型。" if mode == "mock" else ""),
          f"樣本：{', '.join(s for s, _, _ in runs)}（共 {sum(len(labs) for _, _, labs in runs)} 個標籤）。", "",
@@ -621,6 +673,7 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
             f"{r.get('redteam_refusal_rate', 0):.2f} | {r.get('redteam_invalid_rate', 0):.2f} | {r.get('judge_calls', 0)} | "
             f"{r.get('judge_refusal_rate', 0):.2f} | {r.get('judge_invalid_rate', 0):.2f} |"
         )
+    L += admission_section(admission or {})
     L += ["", "## 3. judge 家族兩兩一致率與全域 α", "", "| 家族對 | 一致率（樣本平均） | 相關錯誤風險 |", "|---|---:|---|"]
     for k, v in sorted(pair.items()):
         L.append(f"| {k} | {v:.3f} | {'**高（>0.9）**' if v > 0.9 else '可接受'} |")
@@ -773,6 +826,7 @@ def main() -> int:
                              "reachable and re-run the reviews (scripts/calibration_run.py):\n  " + "\n  ".join(failed))
     stats, families = family_metrics(runs)
     rates = audit_rates(runs, families)
+    measured = admission_measurements(runs, families)
     refuted = refutation_rates(runs, families)
     pair, alpha = judge_agreement(runs)
     rel, n_items, post = dawid_skene(runs)
@@ -787,7 +841,7 @@ def main() -> int:
     n_tool_labels = sum(len(rs) for per in tool_labels.values() for rs in per.values())
     text = render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, args.mode, date, model_eval,
                   aat=aat, history=history, tool_recall_rows=recall_rows, tool_labels=n_tool_labels,
-                  version=version)
+                  version=version, admission=measured)
     out = Path(args.report) if args.report else ROOT / "docs" / f"calibration-{date}.md"
     out.write_text(text, encoding="utf-8")
     append_history(history_path, date, args.mode, alpha, pair, version)

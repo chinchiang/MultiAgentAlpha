@@ -1,0 +1,127 @@
+focused: [tests/test_panel_admission.py, tests/test_calibration.py, tests/test_governance_g14.py, tests/test_governance_check.py, tests/test_agent_harness.py]
+mutations:
+  - name: a rate at its threshold is a breach
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_a_rate_at_its_threshold_passes_and_one_over_it_is_a_breach
+    old: '                verdicts[family][rate] = Verdict.BREACH if m.count / m.sample > max_rate else Verdict.PASS'
+    new: '                verdicts[family][rate] = Verdict.BREACH if m.count / m.sample >= max_rate else Verdict.PASS'
+  - name: a sample of exactly the minimum is not judged
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_a_sample_below_the_minimum_is_not_judged_even_when_every_call_refused
+    old: '            if m is None or m.sample is None or m.sample < threshold.min_sample:'
+    new: '            if m is None or m.sample is None or m.sample <= threshold.min_sample:'
+  - name: a sample under the minimum is judged
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_a_sample_below_the_minimum_is_not_judged_even_when_every_call_refused
+    old: '            if m is None or m.sample is None or m.sample < threshold.min_sample:'
+    new: '            if m is None or m.sample is None or m.sample < 0:'
+  - name: a rate the report did not measure passes
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_a_rate_not_measured_is_an_insufficient_sample_not_a_pass
+    old: '                verdicts[family][rate] = Verdict.INSUFFICIENT'
+    new: '                verdicts[family][rate] = Verdict.PASS if m is not None and m.sample is None else Verdict.INSUFFICIENT'
+  - name: a rate missing from a family's measurements passes
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_a_rate_not_measured_is_an_insufficient_sample_not_a_pass
+    old: '            m = rates.get(rate)'
+    new: '            m = rates.get(rate, Measurement(0, threshold.min_sample))'
+  - name: the unverified-quote threshold is loosened
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_the_threshold_is_the_one_the_owner_set_on_2026_12_14
+    old: '                                                        "judge_refusal": 0.10, "unverified_quote": 0.20}), min_sample=20)'
+    new: '                                                        "judge_refusal": 0.10, "unverified_quote": 0.25}), min_sample=20)'
+  - name: the minimum sample is lowered
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_the_threshold_is_the_one_the_owner_set_on_2026_12_14
+    old: '                                                        "judge_refusal": 0.10, "unverified_quote": 0.20}), min_sample=20)'
+    new: '                                                        "judge_refusal": 0.10, "unverified_quote": 0.20}), min_sample=10)'
+  - name: a record's sample that is not a count is read as a measurement
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_a_record_read_back_is_the_measurements_written_and_keeps_only_what_is_a_measurement
+    old: '            if count is not None and (sample is None or _count(sample) is not None):'
+    new: '            if count is not None:'
+  - name: a reviewer sharing a host with a judge is flagged
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_a_reviewer_and_a_judge_on_one_host_are_not_flagged
+    old: '    for role, names in (("reviewer", cfg.roles.reviewers), ("judge", cfg.roles.judges)):'
+    new: '    for role, names in (("reviewer", cfg.roles.reviewers + cfg.roles.judges),):'
+  - name: the judges are not checked for a shared host
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_two_judges_on_one_host_are_named_with_the_host
+    old: '    for role, names in (("reviewer", cfg.roles.reviewers), ("judge", cfg.roles.judges)):'
+    new: '    for role, names in (("reviewer", cfg.roles.reviewers),):'
+  - name: a host is read with its port
+    file: src/mara/panel_admission.py
+    caught_by: tests/test_panel_admission.py::test_two_reviewers_on_one_host_are_named_with_the_host
+    old: '            host = urlsplit(url).hostname if url else None'
+    new: '            host = urlsplit(url).netloc.lower() if url else None'
+  - name: the unverified-quote rate is taken over the reviewer's calls, not its items
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_admission_measurements_are_each_role_s_refusals_and_the_reviewer_s_unverified_quotes_over_its_items
+    old: '                                              counts[reviewer.local["items"][0]] if items else None)'
+    new: '                                              counts[reviewer.calls] if items else None)'
+  - name: a review made before exchange version 8 measures an unverified-quote rate
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_a_review_made_before_reviewer_items_existed_measures_no_unverified_quote_rate
+    old: '    items = exchange_version(runs) >= REVIEWER_ITEMS_SINCE'
+    new: '    items = True'
+  - name: the report judges by a judge refusal threshold of its own
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_the_report_gives_the_admission_verdicts_and_its_front_matter_the_measurements
+    old: '    verdicts = adm.judge(measured)'
+    new: '    verdicts = adm.judge(measured, adm.Threshold({**adm.THRESHOLD.max_rate, "judge_refusal": 0.15}, adm.THRESHOLD.min_sample))'
+  - name: the front matter holds no measurements
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_the_report_gives_the_admission_verdicts_and_its_front_matter_the_measurements
+    old: '            "admission": adm.to_record(admission or {})}'
+    new: '            "admission": {}}'
+  - name: reviewer_items counts only the findings kept
+    file: src/mara/agents/reviewer.py
+    caught_by: tests/test_agent_harness.py::test_reviewer_items_counts_every_finding_a_reply_returned_the_invalid_and_unverified_ones_included
+    old: '        return base.Read(findings, invalid, unverified, counts={"canary_spliced": spliced, "items": len(data["findings"])})'
+    new: '        return base.Read(findings, invalid, unverified, counts={"canary_spliced": spliced, "items": len(findings)})'
+  - name: a review made now is marked with the exchange version before reviewer_items
+    file: src/mara/exchange.py
+    caught_by: tests/test_calibration.py::test_label_driven_mock_and_calibrate
+    old: 'EXCHANGE_VERSION = 8'
+    new: 'EXCHANGE_VERSION = 7'
+  - name: G-14 judges by a judge refusal threshold of its own
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_g14.py::test_g14_warns_of_a_breach_naming_the_family_the_rate_and_its_count
+    old: '        verdicts = admission.judge({f: measured[f] for f in families if f in measured})'
+    new: '        verdicts = admission.judge({f: measured[f] for f in families if f in measured}, admission.Threshold({**admission.THRESHOLD.max_rate, "judge_refusal": 0.15}, admission.THRESHOLD.min_sample))'
+  - name: G-14 fails the run on what it finds
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_g14.py::test_g14_is_never_a_failure
+    old: '        return CheckResult("G-14", MANUAL, f"{source}：" + "；".join(found) + "。暫定門檻與其依據見 docs/adr/0014-panel-admission.md；"'
+    new: '        return CheckResult("G-14", FAIL, f"{source}：" + "；".join(found) + "。暫定門檻與其依據見 docs/adr/0014-panel-admission.md；"'
+  - name: G-14 says nothing when no report stands
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_g14.py::test_g14_with_no_standing_report_warns_and_points_at_g9_never_failing
+    old: '        found.append("沒有成立的 live 校準報告（見 G-9）")'
+    new: '        pass'
+  - name: G-14 judges the oldest standing report
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_g14.py::test_g14_judges_the_latest_standing_report_not_an_older_one_or_a_mock_one
+    old: '        measured = admission.from_record(reports[0].meta.get("admission"))'
+    new: '        measured = admission.from_record(reports[-1].meta.get("admission"))'
+  - name: G-14 passes over a family the report did not measure
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_g14.py::test_g14_warns_of_a_panel_family_the_report_did_not_measure
+    old: '                found.append(f"{fam} 未量測（front matter 的 admission 沒有此家族）")'
+    new: '                pass'
+  - name: G-14 passes an insufficient sample
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_g14.py::test_g14_warns_of_an_insufficient_sample_and_of_a_rate_not_measured
+    old: '                      for rate, v in verdicts[fam].items() if v != admission.Verdict.PASS]'
+    new: '                      for rate, v in verdicts[fam].items() if v == admission.Verdict.BREACH]'
+  - name: G-14 does not look for a shared host
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_g14.py::test_g14_warns_of_two_reviewers_on_one_host_with_or_without_a_report
+    old: '    found += [f"{s.role} 共用 host {s.host}：{''、''.join(s.models)}" for s in admission.shared_hosts(cfg)]'
+    new: '    found += []'
+  - name: the governance check runs without G-14
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_check.py::test_every_item_has_a_verdict_and_evidence
+    old: '        check_g14(root, today, config_path, ws),'
+    new: ''

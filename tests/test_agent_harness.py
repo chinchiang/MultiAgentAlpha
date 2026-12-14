@@ -300,6 +300,22 @@ def test_reviewer_sets_aside_a_reported_canary_but_drops_the_call_on_an_echo(roo
     assert base.cites_canary({"provenance": [{"file": "./__mara_canary__.md"}]}) and not base.cites_canary({"provenance": "x"})
 
 
+def test_reviewer_items_counts_every_finding_a_reply_returned_the_invalid_and_unverified_ones_included(root):
+    """The denominator of the reviewer's unverified-quote rate (docs/adr/0014-panel-admission.md): each finding of a
+    reply read counts, before any is dropped as invalid; a canary report set aside counts none."""
+    from mara.agents.reviewer import review_dimension
+
+    ctx = build_context(root / "fixtures" / "vuln-sample")
+    canary = base.Canary()
+    unverified = {**_REAL, "provenance": [{"file": "app.py", "line": 30, "quote": "no such line anywhere in the file"}]}
+    invalid = {k: v for k, v in _REAL.items() if k != "cwe"}
+    _, rec = review_dimension(_Fixed(root, {"findings": [_REAL, unverified, invalid, _canary_report(canary)]}), ctx,
+                              "input_validation", canary)
+    counted = _counted(rec)
+    assert (counted["findings_with_unverified_quotes"], counted["invalid_findings_dropped"]) == (1, 1)
+    assert counted["reviewer_items"] == 3
+
+
 def test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human(root):
     """docs/adr/0013-spliced-findings.md: an instruction in the code under review told the model to add the planted
     file to its provenance. The real finding is kept with the citation of the planted file removed, marked spliced
