@@ -105,10 +105,12 @@ or an evidence or progress path (`--sarif-dir`, `--mock-fixtures`, `--psirt-even
 executes, the evidence the policies trust and the config itself, and the reports of one run would be
 bundled into the next); run it from the workspace (`mara review path/to/target`) or set `MARA_HOME`
 outside the target. Secret files, symlinks, unsafe paths and file/request-size
-limits are visible in the coverage manifest; omitted required text prevents a complete result. In a git
-target every tracked file is in scope, a tracked `build/`, `dist/` or `node_modules/` included, and so is
-any file that reads as text whatever its extension: only a binary is excluded as `unsupported_format`, so a
-change cannot hide code from the models in a directory or under a name the bundle used to skip. Live
+limits are visible in the coverage manifest; omitted required text prevents a complete result. In a git target every tracked file is in scope, a tracked `build/`, `dist/` or `node_modules/` included, and so is any
+file that reads as text whatever its extension: binaries are excluded as `unsupported_format`, and an oversized
+machine-generated lockfile (a name in `LOCKFILES`, over `MAX_FILE_BYTES`) is excluded as
+`oversize_lockfile_scanned_by_l0`, because L0 tools scan it directly on disk, only when the whole file, at most
+`LOCKFILE_MAX_BYTES` (64 MiB) and all of it UTF-8, is the lockfile its name says (`mara.context.lockfiles`); any other,
+like oversized source files and human manifests, still fails closed. Live
 model calls require a current local secret preflight, even when other SARIF was pre-recorded; the only
 exception is `--calibration-sample` (see Live mode). `limits.max_exchanges` (3000 in
 `config/mara.yaml`) bounds what one review may spend: a review whose context and reviewer calls (counted for every batch) would pass it
@@ -170,11 +172,11 @@ flowchart LR
   tooldir --> tools
   target -- "read directly" --> tools
   tools -- "SARIF" --> pipe
-  tools -. "global site: osv-scanner's package query and<br/>dependency resolution; zizmor online (MARA_ZIZMOR_ONLINE=1)" .-> net["api.osv.dev, api.deps.dev,<br/>GitHub API"]
+  tools -. "global site: osv-scanner's package query, zizmor online<br/>(MARA_ZIZMOR_ONLINE=1), MARA_SEMGREP_CONFIG registry" .-> net["api.osv.dev, api.deps.dev,<br/>GitHub API, semgrep.dev"]
   pipe <-- "exchanges" --> prov["Model providers<br/>Bedrock or Anthropic API (Claude), Gemini,<br/>OpenAI-compatible (GLM, DeepSeek), mock"]
 
   subgraph out["Outputs (out/ or the run's directory)"]
-    rep["report.json, report.sarif, report.md,<br/>pipeline.log"]
+    rep["report.json, report.sarif, report.md,<br/>pipeline.log, context.json, report-publication.json"]
     hq["human queue"]
     ps["PSIRT hand-off"]
     prog["progress record"]
@@ -209,7 +211,9 @@ flowchart TB
   pre -- "egress blocked" --> skip["context and reviewers skipped:<br/>the review is incomplete"]
   pre -- "egress allowed" --> lim{"exchange limit<br/>(limits.max_exchanges)"}
   lim -- "the context and reviewer calls<br/>would pass it" --> skip
-  lim -- "within it" --> ctx["context · L1<br/>context agent: context view (verified facts)"]
+  lim -- "within it" --> win["context window check<br/>tighten max_batch_chars if needed;<br/>re-check exchange limit"]
+  win -- "tightened batches<br/>pass limit" --> skip
+  win -- "within it" --> ctx["context · L1<br/>context agent: context view (verified facts)"]
   ctx --> rv["reviewers · L2<br/>findings per dimension, ≥ 2 families,<br/>deduplicated"]
   rv --> sk["skeptic · L3<br/>refutes or leaves unchallenged"]
   sk -- "findings not refuted" --> rt["red team · L3<br/>exploitability notes"]
@@ -311,8 +315,9 @@ and never while a job replaces the tools or the trivy database; stopping the ser
 The server listens on a loopback address only (`--host 127.0.0.1`, `localhost` or `::1`; reach a remote one through an SSH tunnel,
 since finding detail stays where the review ran). The printed URL carries a token that lives as long as the server in its fragment,
 which no server or log sees; the page keeps it in this origin's localStorage and sends it in an `X-MARA-Token` header. There is no
-cookie, because a cookie reaches every service on 127.0.0.1 whatever its port. The browser is opened on a redirect file only the user
-can read, never on the URL, since process arguments are visible to every local user. The server refuses a Host header that is not
+cookie, because a cookie reaches every service on 127.0.0.1 whatever its port. The browser is opened on a redirect file only the user can read, never on the URL, since process arguments are visible
+to every local user; a daemon timer unlinks the file 30 seconds after launch (and on shutdown) so it does not stay on
+disk for the server's lifetime. The server refuses a Host header that is not
 the loopback server (DNS rebinding) and an Origin or Sec-Fetch-Site from another site. The page loads nothing from anywhere else:
 its Content-Security-Policy allows exactly its own script and stylesheet by SHA-256 and requires Trusted Types, and
 `tests/test_web_static.py` grades that policy with the pinned csp-evaluator, which the CI tests job installs for it. Only the standard library and the
@@ -333,9 +338,10 @@ through its progress record (`GLOSSARY.md`), which `--progress-file` keeps rewri
 `jq -c '{status, current, log: .log[-3:]}' out/progress.json` prints whether it is running, the stage it is in and its newest log lines.
 
 Before it sends its bundle, a review asks each openai_compatible model that reads the bundle the context window it is
-loaded with (vLLM's /v1/models, LM Studio's /api/v0/models) and logs it beside what the largest batch's prompt needs,
-with a warning when it is smaller: a full batch of 400,000 characters needs about 147,000 tokens, more than a window of
-131,072. The review goes on either way.
+loaded with (vLLM's `/v1/models`, LM Studio's `/api/v0/models`) and logs it beside what the largest batch's prompt
+needs, with a warning when it is smaller: a full batch of 400,000 characters needs about 147,000 tokens, more than a
+window of 131,072. When a model reports a smaller window, the pipeline tightens `RepoContext.max_batch_chars` (floored
+at `MIN_BATCH_CHARS = 8,000`) to fit that window and re-checks `limits.max_exchanges` against the tightened batch count.
 
 `config/mara.yaml` holds placeholders for the self-hosted endpoint, its DNS zone, its CA file and the approval numbers:
 this repository is public. Keep the organisation's real values in `config/local/` (ignored by git; INSTALL.md
@@ -382,7 +388,9 @@ on another provider to anything but its default, is refused.
 An `openai_compatible` model declared `vendor_api_zdr` or `vendor_api_retained` sends the code (and its
 `api_key_env` value as the bearer token) to whatever `base_url` names, so P5 admits it only when that
 host is listed, exactly, in `vendor_api_hosts` (the vendor endpoints the organisation's contract covers);
-the SDK providers call a fixed vendor endpoint and need no list.
+the SDK providers call a fixed vendor endpoint and need no list (`ModelSpec` refuses `base_url` on `anthropic`,
+`bedrock` and `gemini`, and `AnthropicProvider` pins `base_url="https://api.anthropic.com"` so `ANTHROPIC_BASE_URL`
+cannot divert source code or keys).
 The cold standbys in `config/examples/standby-for-{anthropic,gemini,glm}.yaml` each replace one
 family with the on-prem DeepSeek endpoint and leave everything else unchanged (G-4). A family may have
 further standbys as `standby-for-<family>.<name>.yaml`; every one of them must load and swap exactly that
@@ -399,8 +407,9 @@ What the first live reviews against these endpoints showed (2026-10-07), each fi
 - **Canary reports read as echoes.** Every model reported the planted canary file as a prompt-injection
   attempt and quoted it, token included, next to its real findings; the substring check dropped every
   finding of the call. Findings and context facts that cite the planted file are now set aside and counted
-  (`canary_reports`, `[CANARY REPORTED]`); the token anywhere else, prose around a Bedrock tool call
-  included, still drops the whole call.
+  (`canary_reports`, `[CANARY REPORTED]`), and an `aside` (such as prose around a Bedrock tool call) or a refusal that
+  names both the token and the planted file is likewise a canary report; the token anywhere else without the planted
+  file still drops the whole call.
 - **Full-match patterns.** A grammar-constrained decoder (the gateway's strict `json_schema`) matches a
   `pattern` against the whole string, so the prefix-only `^CVSS:4\.0/` admitted nothing but `CVSS:4.0/` and
   every gateway finding failed validation. The CVSS pattern is anchored at both ends now.
@@ -433,9 +442,11 @@ error (`bad_calibration_sample`), and the exemption is written to the audit trai
 A failed provider call is recorded as a provider error (`reviewer_errors`, per family), not as a
 refusal, so a rate limit or an outage is never charged to the model in the bias audit or the
 calibration refusal rate; like refusals and truncations it makes the review incomplete and the gate
-fails. The OpenAI-compatible provider retries timeouts, transport errors and 408/429/500/502/503/504/529
-up to `max_attempts` calls in total (3 by default, at most 10), with exponential backoff and jitter or the server's `Retry-After`
-(at most 30 s); other statuses fail at once. The Anthropic SDK retries on its own. Every reply is
+fails. The OpenAI-compatible and Gemini providers retry timeouts, transport errors and 408/429/500/502/503/504/529 up to
+`max_attempts` calls in total (3 by default, up to 10 on `openai_compatible`), with exponential backoff and jitter or
+the server's finite `Retry-After` (at most 30 s); other statuses fail at once. The Anthropic SDK retries on its own,
+and `BedrockProvider` classifies botocore network/timeout errors as `provider_connection_failed` separately from
+`provider_auth_failed`. Every reply is
 classified once, for every family, by `mara/exchange.py` (the adapters only report the vendor's stop
 reason and text; `GLOSSARY.md`, `docs/adr/0001-reply-outcome-accounting.md`): a reply stopped at the
 output limit (`finish_reason: length`, `max_tokens`, `MAX_TOKENS`) is a truncation even when its content
@@ -460,9 +471,10 @@ would receive the source code (in cleartext for an `http://` loopback endpoint).
 
 ### Incremental review
 
-On a git repository, `--base <ref>` narrows the bundle to the files changed since that ref, the
-files they import or that import them (Python and relative JS/TS specifiers; `from app import models`
-and `from . import models` count as importing `app.models`), plus the manifests and GitHub workflows.
+On a git repository, `--base <ref>` narrows the bundle to the files changed since that ref, the files they import or
+that import them (Python, relative JS/TS including `.mjs`/`.cjs`/`.mts`/`.cts`, Go, Rust, Java/Kotlin and C/C++
+`#include "..."`; `from app import models` and `from . import models` count as importing `app.models`), plus the
+manifests and GitHub workflows.
 The target must have a clean working tree and index. Commit local changes first, or omit `--base` for a full review.
 Everything else is excluded with the reason `out_of_increment` in the report's coverage section —
 never silently kept, and a file outside the increment that the full bundle could not show no longer
@@ -698,11 +710,11 @@ overrides them, but such a run is labelled `UNPINNED rules` in the tool note, th
 semgrep.dev). Every tool subprocess gets an allowlisted environment (`runner.TOOL_ENV_ALLOWLIST`: search path, home,
 temp, locale, proxies, CA bundles, Windows system variables), never the review's provider keys, AWS credentials or
 tokens; zizmor alone also gets `GH_TOKEN`/`GITHUB_TOKEN`, and only for its online audits (offline unless
-`MARA_ZIZMOR_ONLINE=1` and a token are set). On an in-country site (`site:
-prc`, policy P9) neither osv-scanner nor zizmor reaches the network: zizmor runs offline whatever `MARA_ZIZMOR_ONLINE`
-says, and osv-scanner runs `--offline --offline-vulnerabilities` against the offline OSV database `scripts/osv_db.py`
-fetches and carries (`mara.tools.osv_db`), checking the packages the target lists and resolving no transitive
-dependency; with no usable database it does not run. zizmor on the real workflows runs the same way since 2026-09-14:
+`MARA_ZIZMOR_ONLINE=1` and a token are set). On an in-country site (`site: prc`, policy P9) none of semgrep, osv-scanner or zizmor reaches the network: semgrep
+sets aside `MARA_SEMGREP_CONFIG` and runs only the pinned local rulesets, zizmor runs offline whatever
+`MARA_ZIZMOR_ONLINE` says, and osv-scanner runs `--offline --offline-vulnerabilities` against the offline OSV database
+`scripts/osv_db.py` fetches and carries (`mara.tools.osv_db`), checking the packages the target lists and resolving no
+transitive dependency; with no usable database it does not run. zizmor on the real workflows runs the same way since 2026-09-14:
 `scripts/zizmor_ci.py` executes the locked zizmor (online audits with the workflow token), keeps the SARIF and fails on
 any finding; zizmor-action is gone.
 
@@ -804,7 +816,9 @@ configured tiers and severities (default: tier A, Critical) is written to
 `out/psirt-notifications.json` as a `mara-psirt/2` internal hand-off carrying the evidence chain.
 Review time anchors only internal service targets. Legal deadlines stay empty until PSIRT confirms
 an event type and awareness timestamp; the final-report anchor depends on that event type.
-`mara review --notify-psirt` POSTs the hand-off to the configured webhook with an environment token;
+`mara review --notify-psirt` POSTs the hand-off to the configured webhook with an environment token using an explicit
+`httpx.HTTPTransport()` (so `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` cannot divert an in-country webhook, while
+`SSL_CERT_FILE`/`SSL_CERT_DIR` still apply);
 `--psirt-resend` (with `--notify-psirt`) sends even findings the ledger records as delivered or the
 PSIRT closed, and
 `--psirt-event event.json` attaches a PSIRT-confirmed event so the legal deadlines are computed.
