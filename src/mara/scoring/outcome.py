@@ -1,4 +1,6 @@
-"""The jury outcome of a finding, decided from the signals scoring computed (docs/adr/0005-jury-outcome.md). Pure functions."""
+"""The jury outcome of a finding, decided from the signals scoring computed (docs/adr/0005-jury-outcome.md), and its
+human reasons (GLOSSARY.md: human reason), a spliced finding's among them (GLOSSARY.md: spliced finding;
+docs/adr/0013-spliced-findings.md). Pure functions."""
 
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ if TYPE_CHECKING:
 # The human reasons the jury outcome writes (GLOSSARY.md: human reason), and JURY_HUMAN_REASONS the order decide()
 # writes them in; mara.human_queue adds the queue's own to make every human reason.
 UNVERIFIED_PROVENANCE = "unverified_provenance"
+CANARY_SPLICED = "canary_spliced"  # a spliced finding (GLOSSARY.md; docs/adr/0013-spliced-findings.md)
 SKEPTIC_ABSTAINED = "skeptic_abstained"
 INSUFFICIENT_INDEPENDENT_JUDGES = "insufficient_independent_judges"
 INVALID_OR_INCOMPLETE_JUDGE_PASSES = "invalid_or_incomplete_judge_passes"
@@ -22,7 +25,7 @@ MAJORITY_NEEDS_HUMAN = "majority_needs_human"
 POSITION_INCONSISTENT = "position_inconsistent"
 TIER_C_HIGH = "tier_c_high"
 SKEPTIC_REFUTED_JURY_OVERRODE = "skeptic_refuted_jury_overrode"
-JURY_HUMAN_REASONS = (UNVERIFIED_PROVENANCE, SKEPTIC_ABSTAINED, INSUFFICIENT_INDEPENDENT_JUDGES, INVALID_OR_INCOMPLETE_JUDGE_PASSES,
+JURY_HUMAN_REASONS = (UNVERIFIED_PROVENANCE, CANARY_SPLICED, SKEPTIC_ABSTAINED, INSUFFICIENT_INDEPENDENT_JUDGES, INVALID_OR_INCOMPLETE_JUDGE_PASSES,
                       AGREEMENT_BELOW_THRESHOLD, MAJORITY_NEEDS_HUMAN, POSITION_INCONSISTENT, TIER_C_HIGH, SKEPTIC_REFUTED_JURY_OVERRODE)
 
 
@@ -57,6 +60,7 @@ class OutcomeSignals:
     votes_fp: int
     votes_human: int
     position_consistent: bool
+    canary_spliced: bool = False  # the finding cited the planted file beside another place: a human reads it
 
 
 @dataclass(frozen=True)
@@ -82,6 +86,8 @@ def decide(s: OutcomeSignals, policy: OutcomePolicy) -> JuryOutcome:
     reasons = []
     if not s.provenance_verified:
         reasons.append(UNVERIFIED_PROVENANCE)
+    if s.canary_spliced:
+        reasons.append(CANARY_SPLICED)
     if s.skeptic_abstained:
         reasons.append(SKEPTIC_ABSTAINED)
     if not s.quorum_ok:

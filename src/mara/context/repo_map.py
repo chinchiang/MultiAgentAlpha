@@ -86,8 +86,8 @@ LOCKFILES = {
     "composer.lock",
 }
 # The path every exchange plants its canary at (mara.exchange.Canary). A target's own file of that name would sit in
-# the bundle beside the plant, and a finding that cites the path is set aside as a canary report: whatever the
-# target put there went unreviewed. Such a file is omitted, which leaves the coverage incomplete.
+# the bundle beside the plant, and a finding that cites the path and nothing else is set aside as a canary report:
+# whatever the target put there went unreviewed. Such a file is omitted, which leaves the coverage incomplete.
 CANARY_PATH = "__mara_canary__.md"
 MAX_FILE_BYTES = 200_000
 MAX_TOTAL_CHARS = 400_000

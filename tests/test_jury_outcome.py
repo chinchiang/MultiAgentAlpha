@@ -192,11 +192,11 @@ def test_a_finding_needing_a_human_always_says_why():
     checked = 0
     for tier, score, severity, alpha, (tp, fp, human), exclude_c, unsupervised, flags in itertools.product(
             EvidenceTier, (0.0, 0.59, 0.6, 1.0), ("Low", "High", "Critical", "Unknown"), (None, 0.2, 0.9), votes,
-            (False, True), (False, True), itertools.product((False, True), repeat=6)):
-        verified, refuted, abstained, quorum, passes, consistent = flags
+            (False, True), (False, True), itertools.product((False, True), repeat=7)):
+        verified, refuted, abstained, quorum, passes, consistent, spliced = flags
         s = OutcomeSignals(tier=tier, score=score, severity=severity, provenance_verified=verified, skeptic_refuted=refuted,
                            skeptic_abstained=abstained, quorum_ok=quorum, passes_complete=passes, alpha=alpha, votes_tp=tp,
-                           votes_fp=fp, votes_human=human, position_consistent=consistent)
+                           votes_fp=fp, votes_human=human, position_consistent=consistent, canary_spliced=spliced)
         out = decide(s, replace(POLICY, exclude_tier_c=exclude_c, unsupervised_reject_allowed=unsupervised))
         assert out.value != "needs_human" or out.reasons, s
         checked += 1

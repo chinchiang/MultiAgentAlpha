@@ -1,4 +1,5 @@
-"""Pydantic models shared by every layer.
+"""Pydantic models shared by every layer (a finding's own fields name their GLOSSARY.md terms and ADRs: co-reporting
+family, docs/adr/0011-claim-identity.md; spliced finding, docs/adr/0013-spliced-findings.md).
 
 Every language-model output is validated against these models before it is
 allowed to influence a score. Free-text fields are bounded so that verbosity
@@ -118,6 +119,8 @@ class Finding(BaseModel):
     source_family: ModelFamily
     source_model: str
     finder_families: list[ModelFamily] = Field(default_factory=list, description="Families whose reviewers produced this (deduplicated) finding")
+    canary_spliced: bool = Field(default=False, description="Spliced finding (GLOSSARY.md): it cited the planted canary file beside "
+                                 "another place, so a human must read it (docs/adr/0013-spliced-findings.md)")
     co_reporter_families: list[ModelFamily] = Field(
         default_factory=list, description="Co-reporting families (GLOSSARY.md): those of the findings the reviewer round kept apart from "
         "this one at its place, one quote verified and the other not; not independent of it (docs/adr/0011-claim-identity.md)")
