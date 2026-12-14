@@ -223,7 +223,6 @@ jobs:
     name: tests + mock review
     runs-on: ubuntu-24.04   # pinned: ubuntu-latest migrates to Ubuntu 26 on 2026-10-19; bump deliberately after validating there
     timeout-minutes: 30
-    needs: deterministic-tools
     permissions:
       contents: read
     steps:
@@ -303,7 +302,6 @@ jobs:
     name: tests (CPython 3.12)
     runs-on: ubuntu-24.04   # pinned: ubuntu-latest migrates to Ubuntu 26 on 2026-10-19; bump deliberately after validating there
     timeout-minutes: 30
-    needs: deterministic-tools
     permissions:
       contents: read
     # pyproject allows >=3.11; this job keeps 3.12 working. tools/dev-requirements-py312.txt holds the same
@@ -336,7 +334,6 @@ jobs:
     name: tests (CPython 3.13)
     runs-on: ubuntu-24.04   # pinned: ubuntu-latest migrates to Ubuntu 26 on 2026-10-19; bump deliberately after validating there
     timeout-minutes: 30
-    needs: deterministic-tools
     permissions:
       contents: read
     # pyproject allows >=3.11; this job keeps 3.13 working. tools/dev-requirements-py313.txt holds the same versions
