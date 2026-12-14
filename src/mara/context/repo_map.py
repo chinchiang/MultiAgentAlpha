@@ -163,7 +163,8 @@ class RepoContext:
     def batches(self):
         """Bound every reviewer request, retaining a manifest for the entire review."""
         limit = self.max_batch_chars if self.max_batch_chars is not None else MAX_TOTAL_CHARS
-        batch, size = {}, 0
+        batch: dict[str, str] = {}
+        size = 0
         for path, text in self.content.items():
             cost = bundle_cost(path, text)
             if batch and size + cost > limit:
