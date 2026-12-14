@@ -16,6 +16,8 @@ from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import lockfiles
+
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build", "__pycache__", ".mypy_cache", ".ruff_cache"}
 TEXT_EXT = {
     ".py",
@@ -72,19 +74,12 @@ MANIFESTS = {
     "Cargo.lock",
 }
 # Machine-generated lockfiles: deterministic L0 tools (osv-scanner, trivy, gitleaks) scan them directly on disk
-# regardless of MAX_FILE_BYTES. Small ones still enter the bundle; oversized ones are excluded as scanned by L0 so
-# real-world repositories with multi-megabyte lockfiles can still reach a complete review.
-LOCKFILES = {
-    "package-lock.json",
-    "yarn.lock",
-    "pnpm-lock.yaml",
-    "poetry.lock",
-    "uv.lock",
-    "go.sum",
-    "Gemfile.lock",
-    "Cargo.lock",
-    "composer.lock",
-}
+# regardless of MAX_FILE_BYTES. Small ones still enter the bundle; an oversized one is excluded as scanned by L0, so that
+# real-world repositories with multi-megabyte lockfiles can still reach a complete review, only when it is at most
+# LOCKFILE_MAX_BYTES, all of it UTF-8, and the lockfile its name says (mara.context.lockfiles); any other goes the way
+# of an oversized file, omitted.
+LOCKFILES = set(lockfiles.CHECKS)
+LOCKFILE_MAX_BYTES = 64 * 1024 * 1024
 # The path every exchange plants its canary at (mara.exchange.Canary). A target's own file of that name would sit in
 # the bundle beside the plant, and a finding that cites the path and nothing else is set aside as a canary report:
 # whatever the target put there went unreviewed. Such a file is omitted, which leaves the coverage incomplete.
@@ -259,10 +254,13 @@ def redact_secrets(text: str) -> str:
     return _SECRET_VALUE.sub(lambda m: "[REDACTED]" + "\n" * m.group().count("\n"), text)
 
 
-def _read_raw(root: Path, rel: Path) -> bytes:
-    """The first MAX_FILE_BYTES + 1 bytes of a regular file, each path component opened without following symlinks,
-    directory components included: a result longer than MAX_FILE_BYTES says the file is over the limit. A symlink, a
-    path outside `root` and anything but a regular file raise ValueError or OSError."""
+def _read_raw(root: Path, rel: Path, limit: int | None = None) -> bytes:
+    """The first `limit` (MAX_FILE_BYTES by default, as the module holds it at the call) + 1 bytes of a regular file,
+    each path component opened without following symlinks, directory components included: a result longer than `limit`
+    says the file is over it. A symlink, a path outside `root` and anything but a regular file raise ValueError or
+    OSError."""
+    if limit is None:
+        limit = MAX_FILE_BYTES
     if hasattr(os, "O_DIRECTORY") and hasattr(os, "O_NOFOLLOW") and os.open in getattr(os, "supports_dir_fd", set()):
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -276,7 +274,7 @@ def _read_raw(root: Path, rel: Path) -> bytes:
 
                 if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
                     raise ValueError("not_regular_file")
-                return f.read(MAX_FILE_BYTES + 1)
+                return f.read(limit + 1)
         finally:
             os.close(fd)
     else:
@@ -294,7 +292,17 @@ def _read_raw(root: Path, rel: Path) -> bytes:
         if not cur.is_file():
             raise ValueError("not_regular_file")
         with cur.open("rb") as f:
-            return f.read(MAX_FILE_BYTES + 1)
+            return f.read(limit + 1)
+
+
+def _is_whole_lockfile(root: Path, rel: Path) -> bool:
+    """Whether the file at `rel`, read whole as _read_raw reads it, is at most LOCKFILE_MAX_BYTES of UTF-8 text that is
+    the lockfile its name says (mara.context.lockfiles.is_lockfile)."""
+    try:
+        data = _read_raw(root, rel, LOCKFILE_MAX_BYTES)
+        return len(data) <= LOCKFILE_MAX_BYTES and lockfiles.is_lockfile(rel.name, data.decode("utf-8"))
+    except (OSError, ValueError):
+        return False
 
 
 def _read_bounded(root: Path, rel: Path) -> str:
@@ -837,7 +845,8 @@ def build_context(root: str | Path) -> RepoContext:
         if not known and (data is None or not looks_like_text(data)):
             ctx.excluded[rel] = "unsupported_format"
             continue
-        if data is not None and len(data) > MAX_FILE_BYTES and p.name in LOCKFILES and looks_like_text(data):
+        if (data is not None and len(data) > MAX_FILE_BYTES and p.name in LOCKFILES and looks_like_text(data)
+                and _is_whole_lockfile(root, relpath)):
             ctx.excluded[rel] = "oversize_lockfile_scanned_by_l0"
             continue
         try:
