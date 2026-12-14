@@ -116,7 +116,7 @@ def test_a_capture_that_names_a_machine_path_is_refused(prefix):
 REAL_INSTALL = ROOT / ".mara-tools"
 
 
-@pytest.mark.skipif(not os.path.isdir(REAL_INSTALL / "csp-evaluator"), reason="real csp-evaluator not installed")
+@pytest.mark.locked_tool(REAL_INSTALL / "csp-evaluator", reason="real csp-evaluator not installed")
 def test_the_pinned_csp_evaluator_finds_nothing_in_the_demo_policy():
     """scripts/csp_ci.py grades this meta element in the repository scan too; this names the page if it fails."""
     from mara.tools import csp_eval

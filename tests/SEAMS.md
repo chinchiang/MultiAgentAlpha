@@ -202,7 +202,6 @@ code that writes it, so it changes with that code:
   MARA_HOME, and runs no tool for a workspace without one.
   `test_tool_env.py`, `test_tool_target_config.py`, `test_base_ref_trivy_hf_token.py`, `test_tools_csp.py`,
   `test_install_tools.py`.
-
 ## The repository's working tree (`tests/repo_state.py`)
 
 `tests/conftest.py` loads `tests/repo_state.py` as a pytest plugin (`pytest_plugins`), so a session whose tests add,
@@ -212,6 +211,16 @@ the session too. `test_repo_state.py` calls `snapshot(root)`, a dict of path to 
 `differing_paths(before, after)`, a sorted list, on a throwaway repository under tmp_path, and runs pytest in a child
 over such a repository, whose conftest puts this checkout on sys.path and loads tests/repo_state.py alone, to see a
 session fail or pass.
+
+## The locked-tool marker (`tests/locked_tools.py`)
+
+A plugin `tests/conftest.py` loads through `pytest_plugins`, as it does `tests/repo_state.py`. A test that needs a tool
+under .mara-tools carries the marker locked_tool(*paths, reason=...): the paths it needs, and the reason, which stays
+word for word what `scripts/pr_checks.py` reads ("not installed"). What a missing path does, and what
+MARA_REQUIRE_LOCKED_TOOLS changes, is in the plugin's docstring. `test_locked_tools.py` runs pytest in a child process
+with `-p tests.locked_tools` on a test file of its own, so no conftest of this repository applies there.
+`test_gitleaks_ci.py`, `test_semgrep_ci.py`, `test_tool_target_config.py`, `test_tools_csp.py`, `test_web_static.py`,
+`test_workbench_demo.py`, `test_locked_tools.py`.
 
 ## The MARA workspace (`src/mara/workspace.py`)
 

@@ -15,7 +15,8 @@ SCRIPT = ROOT / "scripts" / "gitleaks_ci.py"
 TOOLS = ROOT / ".mara-tools"
 SECRET_LINE = "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYzQ7NQ3M2K1\n"
 
-pytestmark = pytest.mark.skipif(not (TOOLS / "bin" / "gitleaks").exists(), reason="locked gitleaks not installed under .mara-tools (run scripts/install_tools.py)")
+pytestmark = pytest.mark.locked_tool(TOOLS / "bin" / "gitleaks",
+                                     reason="locked gitleaks not installed under .mara-tools (run scripts/install_tools.py)")
 
 
 def _git(repo: Path, *args: str) -> str:
