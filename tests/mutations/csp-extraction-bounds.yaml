@@ -1,0 +1,52 @@
+focused: [tests/test_csp_extraction_bounds.py, tests/test_tools_csp.py]
+mutations:
+  - name: a file that is not a regular file is read
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_a_fifo_is_skipped_as_not_a_regular_file_and_the_other_files_are_read
+    old: '                if not stat.S_ISREG(st.st_mode):'
+    new: '                if False:'
+  - name: the file is opened waiting for a writer
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_a_fifo_is_skipped_as_not_a_regular_file_and_the_other_files_are_read
+    old: '            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))'
+    new: '            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))'
+  - name: the http-equiv pattern splits a run of spaces between two \s*
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_a_long_run_of_whitespace_after_http_equiv_takes_linear_time
+    error: Failed
+    old: '_HTTP_EQUIV_RE = re.compile(r"""http-equiv\s*=\s*(?:["'']\s*)?content-security-policy\s*["'']?""", re.I)'
+    new: '_HTTP_EQUIV_RE = re.compile(r"""http-equiv\s*=\s*["'']?\s*content-security-policy\s*["'']?""", re.I)'
+  - name: meta tags are searched for past the page's last >
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_many_meta_tags_left_open_take_linear_time
+    error: Failed
+    old: '        for tag in _META_TAG_RE.finditer(text, 0, text.rfind(">") + 1):'
+    new: '        for tag in _META_TAG_RE.finditer(text):'
+  - name: the search for meta tags stops short of the page's last >
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_the_rewritten_patterns_find_what_the_old_ones_did_on_generated_pages
+    error: Failed
+    old: '        for tag in _META_TAG_RE.finditer(text, 0, text.rfind(">") + 1):'
+    new: '        for tag in _META_TAG_RE.finditer(text, 0, text.rfind(">")):'
+  - name: the http-equiv pattern takes no space after the quote
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_the_rewritten_patterns_find_what_the_old_ones_did_on_generated_pages
+    error: Failed
+    old: '_HTTP_EQUIV_RE = re.compile(r"""http-equiv\s*=\s*(?:["'']\s*)?content-security-policy\s*["'']?""", re.I)'
+    new: '_HTTP_EQUIV_RE = re.compile(r"""http-equiv\s*=\s*(?:["''])?content-security-policy\s*["'']?""", re.I)'
+  - name: a file that is not a regular file is skipped without its reason
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_a_fifo_is_skipped_as_not_a_regular_file_and_the_other_files_are_read
+    old: '                        skipped.append(f"{rel}: not a regular file, not read")'
+    new: '                        pass'
+  - name: each hit's line is counted from the start of the page
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_many_hits_take_linear_time_to_place_on_their_lines
+    error: Failed
+    old: '    return lambda pos: bisect.bisect_left(newlines, pos) + 1'
+    new: '    return lambda pos: text.count("\n", 0, pos) + 1'
+  - name: a hit's line is counted from 0
+    file: src/mara/tools/csp_eval.py
+    caught_by: tests/test_csp_extraction_bounds.py::test_many_hits_take_linear_time_to_place_on_their_lines
+    old: '    return lambda pos: bisect.bisect_left(newlines, pos) + 1'
+    new: '    return lambda pos: bisect.bisect_left(newlines, pos)'

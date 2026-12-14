@@ -15,10 +15,12 @@ install directory).
 
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,8 +45,12 @@ SCAN_EXTS = {".html", ".htm", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".py
 SKIP_DIRS = {".git", ".mara-tools", "node_modules", "out", "__pycache__", ".venv", "venv",
              ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 
+# A page is untrusted input, so each pattern below runs in time linear in the page. _META_TAG_RE is searched only up to
+# the page's last `>`, past which no tag ends (extract_policies): without that bound, the search from each `<meta` after
+# it would run to the end of the page. In _HTTP_EQUIV_RE, `\s*(?:["']\s*)?` takes the strings `\s*["']?\s*` would, and
+# has no two `\s*` side by side for a run of spaces to be split between.
 _META_TAG_RE = re.compile(r"<meta\b[^>]*>", re.I)
-_HTTP_EQUIV_RE = re.compile(r"""http-equiv\s*=\s*["']?\s*content-security-policy\s*["']?""", re.I)
+_HTTP_EQUIV_RE = re.compile(r"""http-equiv\s*=\s*(?:["']\s*)?content-security-policy\s*["']?""", re.I)
 _CONTENT_ATTR_RE = re.compile(r"""content\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
 # The value alternation ("..."|'...') keeps the *other* quote character legal inside the policy,
 # so a double-quoted value may itself contain single quotes (as CSP keyword sources always do).
@@ -79,8 +85,11 @@ class CspPolicy:
     policy: str
 
 
-def _line_of(text: str, pos: int) -> int:
-    return text.count("\n", 0, pos) + 1
+def _line_finder(text: str):
+    """A function from a position in `text` to its 1-based line: it bisects the positions of the text's newlines, listed
+    once, so placing a hit does not count them from the start."""
+    newlines = [m.start() for m in re.finditer("\n", text)]
+    return lambda pos: bisect.bisect_left(newlines, pos) + 1
 
 
 def _iter_source_files(root: Path):
@@ -96,8 +105,9 @@ def _iter_source_files(root: Path):
 
 def extract_policies(root: Path, skipped: list[str] | None = None) -> tuple[list[CspPolicy], bool]:
     """Every CSP string in the target, in deterministic (file, line) order. `truncated` reports
-    that MAX_POLICIES was hit: the remaining files were not read, so the scan is incomplete. Files over
-    MAX_FILE_BYTES or unreadable are appended to `skipped` (relative path and why), never dropped silently."""
+    that MAX_POLICIES was hit: the remaining files were not read, so the scan is incomplete. A symlink, a path escaping
+    the root, a file that is not a regular file (a FIFO, whose open would wait for a writer), one over MAX_FILE_BYTES
+    and one that cannot be read are appended to `skipped` (relative path and why), never dropped silently."""
     policies: list[CspPolicy] = []
     truncated = False
     root_resolved = root.resolve()
@@ -115,29 +125,39 @@ def extract_policies(root: Path, skipped: list[str] | None = None) -> tuple[list
                 if skipped is not None:
                     skipped.append(f"{rel}: escapes root, not read")
                 continue
-            if path.stat().st_size > MAX_FILE_BYTES:
-                if skipped is not None:
-                    skipped.append(f"{rel}: over {MAX_FILE_BYTES // 1024} KiB, not read")
-                continue
-            text = path.read_text(encoding="utf-8", errors="replace")
+            # opened without waiting (a FIFO's open waits for a writer) or following a symlink put there since the check
+            # above, then read only if it is a regular file
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+            with open(fd, encoding="utf-8", errors="replace") as f:
+                st = os.fstat(f.fileno())
+                if not stat.S_ISREG(st.st_mode):
+                    if skipped is not None:
+                        skipped.append(f"{rel}: not a regular file, not read")
+                    continue
+                if st.st_size > MAX_FILE_BYTES:
+                    if skipped is not None:
+                        skipped.append(f"{rel}: over {MAX_FILE_BYTES // 1024} KiB, not read")
+                    continue
+                text = f.read()
         except OSError:
             if skipped is not None:
                 skipped.append(f"{rel}: unreadable")
             continue
         hits: list[tuple[int, str]] = []
-        for tag in _META_TAG_RE.finditer(text):
+        line_of = _line_finder(text)
+        for tag in _META_TAG_RE.finditer(text, 0, text.rfind(">") + 1):
             if _HTTP_EQUIV_RE.search(tag.group(0)):
                 m = _CONTENT_ATTR_RE.search(tag.group(0))
                 if m:
-                    hits.append((_line_of(text, tag.start()), m.group(1) or m.group(2) or ""))
+                    hits.append((line_of(tag.start()), m.group(1) or m.group(2) or ""))
         for m in _SET_HEADER_RE.finditer(text):
-            hits.append((_line_of(text, m.start()), m.group(1) or m.group(2) or ""))
+            hits.append((line_of(m.start()), m.group(1) or m.group(2) or ""))
         for m in _ASSIGN_RE.finditer(text):
-            hits.append((_line_of(text, m.start()), m.group(1) or m.group(2) or ""))
+            hits.append((line_of(m.start()), m.group(1) or m.group(2) or ""))
         for m in _NGINX_RE.finditer(text):
-            hits.append((_line_of(text, m.start()), m.group(1) or m.group(2) or m.group(3) or ""))
+            hits.append((line_of(m.start()), m.group(1) or m.group(2) or m.group(3) or ""))
         for m in _APACHE_RE.finditer(text):
-            hits.append((_line_of(text, m.start()), m.group(1)))
+            hits.append((line_of(m.start()), m.group(1)))
         seen: set[tuple[int, str]] = set()
         for line, raw in hits:
             policy = re.sub(r"\s+", " ", raw.strip())
@@ -207,10 +227,11 @@ def to_results(policies: list[CspPolicy], results: dict[int, dict]) -> list[Tool
 def build_sarif(policies: list[CspPolicy], results: list[ToolResult], *, version: str | None,
                 note: str = "", truncated: bool = False, parse_errors: list[str] | None = None,
                 skipped: list[str] | None = None) -> dict:
-    """A truncated extraction is a failed invocation (executionSuccessful false, an error notification): a target
-    could otherwise flood the cap with dummy policies and have its real ones go unread behind a complete-looking run.
-    So is one that skipped a file (over MAX_FILE_BYTES, or unreadable): a policy in a file padded past the limit went
-    unread while the scan counted as the CSP dimension's required tool having run."""
+    """A truncated extraction is a failed invocation (executionSuccessful false, an error notification): a target could
+    otherwise flood the cap with dummy policies and have its real ones go unread behind a complete-looking run. So is
+    one that skipped a file (a symlink, a path escaping the root, one not a regular file, over MAX_FILE_BYTES, or
+    unreadable): a policy in a file padded past the limit went unread while the scan counted as the CSP dimension's
+    required tool having run."""
     notifications = [{"level": "note", "descriptor": {"id": "CSP_PARSE_ERROR"}, "message": {"text": m}}
                      for m in (parse_errors or [])]
     notifications += [{"level": "error", "descriptor": {"id": "CSP_FILE_SKIPPED"}, "message": {"text": m}} for m in (skipped or [])]
