@@ -962,6 +962,20 @@ so the patch reaches the next `build_context`. `_read_raw` reads `mara.context.r
 when it is given no `limit`. The cases a parser cannot take run `build_context` in a child process, since libyaml can
 crash the process. `test_lockfile_content.py`, `test_arch_lockfile_multilang_batching.py`.
 
+## The CSP extraction (`src/mara/tools/csp_eval.py`)
+
+The tests call `mara.tools.csp_eval.extract_policies(root, skipped)` on a directory of their own in `tmp_path`. They
+read what it returns: the `mara.tools.csp_eval.CspPolicy` list, in (file, line) order, and `truncated`. They also read
+each reason it appends to `skipped`, a string `<relative path>: <why>`, compared whole, or by a word of the reason
+(`test_audit_fixes.py`). `test_csp_extraction_bounds.py` runs the call on a FIFO in a thread, and releases it by opening
+the FIFO for writing. It runs the timing cases in a child `python -I` given `src` on its path, since a pattern that
+backtracks holds the GIL. It checks the patterns on generated pages against copies of the ones they replaced, kept in
+the test, so it reads none of the module's own patterns. It does redo, by its own means, what `extract_policies` makes
+of a tag's `content`: its runs of whitespace made one space, a duplicate of the same line and policy (letter case aside)
+dropped, a policy kept only when it names a directive (the generated pages name `default-src` and `img-src` alone). A
+change to any of these changes what that test expects. `test_tools_csp.py`, `test_csp_extraction_bounds.py`,
+`test_tool_integrity.py`, `test_audit_fixes.py`.
+
 ## The report and HTML scripts (`scripts/build_html.py`, `scripts/count_words.py`)
 
 `test_security_regressions.py` imports `scripts/build_html.py` and calls `safe_body` and `csp_hash`, reading
