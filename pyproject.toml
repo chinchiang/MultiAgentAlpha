@@ -53,6 +53,7 @@ ignore = ["B008"]
 [tool.mypy]
 files = ["src"]
 python_version = "3.11"  # the oldest supported interpreter, even when run on 3.12
+check_untyped_defs = true  # the bodies of functions with no annotations are checked too
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
