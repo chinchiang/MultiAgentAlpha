@@ -9,13 +9,18 @@ description = "MARA - Multi-Agent Review Architecture: heterogeneous-model secur
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
+# each bounded below the next major version of the one tools/dev-requirements.txt locks, certifi aside (below;
+# tests/test_pyproject_dependencies.py); the lower bounds are as they were
 dependencies = [
-  "anthropic[bedrock]>=1.0",  # bedrock: boto3 for Claude on Amazon Bedrock (provider: bedrock)
-  "pydantic>=2.5",
-  "pyyaml>=6.0",
-  "httpx>=0.27",
-  "typer>=0.12",
-  "rich>=13.0",
+  "anthropic[bedrock]>=1.0,<2",  # bedrock: boto3 for Claude on Amazon Bedrock (provider: bedrock)
+  "pydantic>=2.5,<3",
+  "pyyaml>=6.0,<7",
+  "httpx>=0.27,<1",
+  "typer>=0.12,<1",
+  "rich>=13.0,<16",
+  # the CA bundle the OpenAI-compatible provider and mara.model_eval read; versioned by date, so no upper bound. The
+  # floor drops the emSign roots (GHSA-6q48-6c7w-9gw2)
+  "certifi>=2026.10.19",
 ]
 
 [project.optional-dependencies]

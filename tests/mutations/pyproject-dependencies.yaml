@@ -1,0 +1,22 @@
+focused: [tests/test_pyproject_dependencies.py]
+mutations:
+  - name: a direct dependency has no upper bound
+    file: pyproject.toml
+    caught_by: tests/test_pyproject_dependencies.py::test_every_direct_dependency_is_bounded_below_the_next_major_version_of_the_one_ci_runs
+    old: '  "pydantic>=2.5,<3",'
+    new: '  "pydantic>=2.5",'
+  - name: a direct dependency is bounded past the next major version
+    file: pyproject.toml
+    caught_by: tests/test_pyproject_dependencies.py::test_every_direct_dependency_is_bounded_below_the_next_major_version_of_the_one_ci_runs
+    old: '  "rich>=13.0,<16",'
+    new: '  "rich>=13.0,<17",'
+  - name: a bound refuses the version CI locks
+    file: pyproject.toml
+    caught_by: tests/test_pyproject_dependencies.py::test_every_direct_dependency_is_bounded_below_the_next_major_version_of_the_one_ci_runs
+    old: '  "certifi>=2026.10.19",'
+    new: '  "certifi>=2026.11.1",'
+  - name: certifi is not declared
+    file: pyproject.toml
+    caught_by: tests/test_pyproject_dependencies.py::test_certifi_which_the_openai_compatible_provider_imports_is_declared
+    old: '  "certifi>=2026.10.19",'
+    new: ''
