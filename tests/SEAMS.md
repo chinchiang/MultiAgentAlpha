@@ -951,6 +951,17 @@ takes the day from the clock, so they date their entries from today. Their targe
 (`_review` makes it with real git; `origin=False` leaves the origin out), since only a named target takes a ruling, and
 their runner's results carry no fingerprint: the review stamps them.
 
+## The bundle's lockfiles (`src/mara/context/repo_map.py`, `src/mara/context/lockfiles.py`)
+
+The tests write a target in `tmp_path` and call `mara.context.repo_map.build_context` on it. They read where each file
+went: `excluded` with `oversize_lockfile_scanned_by_l0`, or `omitted` with `unreadable_unsafe_or_oversize`, and
+`complete`. Both test files read `mara.context.repo_map.MAX_FILE_BYTES` to make each sample larger, and
+`test_lockfile_content.py` reads `mara.context.repo_map.LOCKFILES` for the names to try. It patches
+`mara.context.repo_map.LOCKFILE_MAX_BYTES` with monkeypatch: `_is_whole_lockfile` reads it from the module at each call,
+so the patch reaches the next `build_context`. `_read_raw` reads `mara.context.repo_map.MAX_FILE_BYTES` the same way,
+when it is given no `limit`. The cases a parser cannot take run `build_context` in a child process, since libyaml can
+crash the process. `test_lockfile_content.py`, `test_arch_lockfile_multilang_batching.py`.
+
 ## The report and HTML scripts (`scripts/build_html.py`, `scripts/count_words.py`)
 
 `test_security_regressions.py` imports `scripts/build_html.py` and calls `safe_body` and `csp_hash`, reading

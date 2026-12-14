@@ -1,6 +1,7 @@
 """Tests for Track B-2 architecture enhancements:
-1. Oversized machine-generated lockfiles (LOCKFILES > MAX_FILE_BYTES) are excluded as scanned by L0 tools instead of
-   marking coverage incomplete, while oversized source files and human manifests still fail closed.
+1. Oversized machine-generated lockfiles (LOCKFILES > MAX_FILE_BYTES) whose content is the lockfile their name says
+   (tests/test_lockfile_content.py) are excluded as scanned by L0 tools instead of marking coverage incomplete, while
+   oversized source files and human manifests still fail closed.
 2. Multi-language import discovery in incremental review (.mjs/.cjs/.mts/.cts, Go, Rust, Java/Kotlin, C/C++).
 3. Dynamic batch sizing when a model reports a context window smaller than the default MAX_TOTAL_CHARS batch."""
 

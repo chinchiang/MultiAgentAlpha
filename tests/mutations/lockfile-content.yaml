@@ -1,0 +1,117 @@
+focused: [tests/test_lockfile_content.py, tests/test_arch_lockfile_multilang_batching.py]
+mutations:
+  - name: an oversize lockfile is excluded by its name alone
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_lockfile_content.py::test_oversize_code_named_like_a_lockfile_is_omitted_and_leaves_the_coverage_incomplete
+    old: '                and _is_whole_lockfile(root, relpath)):'
+    new: '                and True):'
+  - name: a lockfile is checked on its first MAX_FILE_BYTES alone
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_lockfile_content.py::test_an_oversize_file_in_the_format_its_name_says_is_excluded_as_scanned_by_l0
+    old: '        data = _read_raw(root, rel, LOCKFILE_MAX_BYTES)'
+    new: '        data = _read_raw(root, rel)'
+  - name: a lockfile over LOCKFILE_MAX_BYTES is checked
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_lockfile_content.py::test_a_lockfile_over_lockfile_max_bytes_is_omitted
+    old: '        return len(data) <= LOCKFILE_MAX_BYTES and lockfiles.is_lockfile(rel.name, data.decode("utf-8"))'
+    new: '        return lockfiles.is_lockfile(rel.name, data.decode("utf-8"))'
+  - name: a lockfile's bytes that are not UTF-8 are replaced
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_lockfile_content.py::test_a_lockfile_whose_text_past_the_limit_is_not_utf8_is_omitted
+    old: '        return len(data) <= LOCKFILE_MAX_BYTES and lockfiles.is_lockfile(rel.name, data.decode("utf-8"))'
+    new: '        return len(data) <= LOCKFILE_MAX_BYTES and lockfiles.is_lockfile(rel.name, data.decode("utf-8", "replace"))'
+  - name: a package-lock.json needs no lockfileVersion
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_file_that_parses_but_lacks_what_every_lockfile_of_its_format_holds_is_omitted
+    old: '    return doc is not None and isinstance(doc.get("lockfileVersion"), int) and not isinstance(doc["lockfileVersion"], bool)'
+    new: '    return doc is not None'
+  - name: a composer.lock needs no packages
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_file_that_parses_but_lacks_what_every_lockfile_of_its_format_holds_is_omitted
+    old: '    return doc is not None and isinstance(doc.get("packages"), list)'
+    new: '    return doc is not None'
+  - name: a pnpm-lock.yaml needs no lockfileVersion
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_file_that_parses_but_lacks_what_every_lockfile_of_its_format_holds_is_omitted
+    old: '    return docs is not None and all(_a_version(d.get("lockfileVersion")) for d in docs)'
+    new: '    return docs is not None'
+  - name: a yarn 2 lockfile needs no __metadata
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_file_that_parses_but_lacks_what_every_lockfile_of_its_format_holds_is_omitted
+    old: '        return docs is not None and len(docs) == 1 and isinstance(docs[0].get("__metadata"), yaml.MappingStartEvent)'
+    new: '        return docs is not None and len(docs) == 1'
+  - name: a TOML lockfile needs no package
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_file_that_parses_but_lacks_what_every_lockfile_of_its_format_holds_is_omitted
+    old: '    packages = doc.get("package")'
+    new: '    packages = doc.get("package", [{"name": ""}])'
+  - name: a yarn 1 line at the margin need not open a block
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_lockfile_with_a_line_of_code_at_the_margin_is_omitted
+    old: '    return _margin_grammar(text, _yarn_header)'
+    new: '    return _margin_grammar(text, lambda line: True)'
+  - name: a yarn 1 package spec need not hold name@range
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_yarn_1_lockfile_with_a_block_opened_by_no_package_spec_is_omitted
+    old: '        if "@" not in spec.lstrip("@"):'
+    new: '        if False:'
+  - name: a go.sum needs one line of its grammar only
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_lockfile_with_a_line_of_code_at_the_margin_is_omitted
+    old: '    return bool(lines) and all(_GO_SUM_LINE.fullmatch(line) for line in lines)'
+    new: '    return bool(lines) and any(_GO_SUM_LINE.fullmatch(line) for line in lines)'
+  - name: a Gemfile.lock line at the margin need not name a section
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_lockfile_with_a_line_of_code_at_the_margin_is_omitted
+    old: '    return _margin_grammar(text, lambda line: _GEMFILE_SECTION.fullmatch(line) is not None)'
+    new: '    return _margin_grammar(text, lambda line: True)'
+  - name: a file nested past the parsers' depth is parsed
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_file_nested_too_deep_to_parse_is_omitted_and_the_review_goes_on[pnpm-lock.yaml (closed)]
+    old: '                if depth > MAX_DEPTH:'
+    new: '                if False:'
+  - name: the depth limit is below a real lockfile's nesting
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_an_oversize_file_in_the_format_its_name_says_is_excluded_as_scanned_by_l0
+    old: MAX_DEPTH = 256
+    new: MAX_DEPTH = 2
+  - name: a pnpm lockfileVersion of any type is taken
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_pnpm_lockfile_whose_lockfile_version_is_null_is_omitted
+    old: '    return docs is not None and all(_a_version(d.get("lockfileVersion")) for d in docs)'
+    new: '    return docs is not None and all("lockfileVersion" in d for d in docs)'
+  - name: json's and tomllib's RecursionError is not caught
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_file_nested_too_deep_to_parse_is_omitted_and_the_review_goes_on
+    old: _PARSE_ERRORS = (ValueError, RecursionError)
+    new: _PARSE_ERRORS = (ValueError,)
+  - name: only the first YAML document needs a lockfileVersion
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_pnpm_lockfile_whose_second_document_has_no_lockfile_version_is_omitted
+    old: '    return docs is not None and all(_a_version(d.get("lockfileVersion")) for d in docs)'
+    new: '    return docs is not None and _a_version(docs[0].get("lockfileVersion"))'
+  - name: a YAML node may have an anchor or be an alias
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_yaml_lockfile_with_an_anchor_is_omitted
+    old: '            if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None) is not None:'
+    new: '            if False:'
+  - name: a plain lockfileVersion need not be digits
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_pnpm_lockfile_whose_lockfile_version_is_null_is_omitted
+    old: '            and (event.style in ("''", ''"'') or re.fullmatch(r"\d+(?:\.\d+)*", event.value) is not None))'
+    new: '            and True)'
+  - name: a top-level key may be a collection
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_pnpm_lockfile_whose_documents_are_not_mappings_of_scalar_keys_is_omitted
+    old: "                        if not isinstance(event, yaml.ScalarEvent):\n                            return None\n                        key = event.value"
+    new: '                        key = getattr(event, "value", "?")'
+  - name: a document need not be a mapping
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_pnpm_lockfile_whose_documents_are_not_mappings_of_scalar_keys_is_omitted
+    old: '                if depth == 0 and not isinstance(event, yaml.MappingStartEvent):'
+    new: '                if False:'
+  - name: a lockfileVersion may have a tag
+    file: src/mara/context/lockfiles.py
+    caught_by: tests/test_lockfile_content.py::test_a_pnpm_lockfile_whose_documents_are_not_mappings_of_scalar_keys_is_omitted
+    old: '    return (isinstance(event, yaml.ScalarEvent) and event.tag is None'
+    new: '    return (isinstance(event, yaml.ScalarEvent)'

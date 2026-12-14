@@ -4,8 +4,8 @@ mutations:
   - name: oversize lockfile is omitted instead of excluded as scanned by L0
     file: src/mara/context/repo_map.py
     caught_by: tests/test_arch_lockfile_multilang_batching.py::test_oversize_lockfile_is_excluded_for_l0_and_keeps_coverage_complete
-    old: "        if data is not None and len(data) > MAX_FILE_BYTES and p.name in LOCKFILES and looks_like_text(data):"
-    new: "        if False:"
+    old: "        if (data is not None and len(data) > MAX_FILE_BYTES and p.name in LOCKFILES and looks_like_text(data)"
+    new: "        if (False"
   - name: _import_specs ignores Go files
     file: src/mara/context/repo_map.py
     caught_by: tests/test_arch_lockfile_multilang_batching.py::test_import_neighbours_supports_mjs_go_rust_java_and_c_cpp
