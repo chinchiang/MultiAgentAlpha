@@ -383,6 +383,8 @@ interpreter being at bin/python under it.
 not in a function or a class, and no relative one) and, for each that names a file of `scripts/`, that file's in turn.
 It reads tools/bootstrap-requirements.txt with the `read_lock` of `scripts/advisory_facts.py`, and relies on the
 environment's metadata mapping each pinned distribution to the modules it installs.
+`test_pyproject_dependencies.py` reads tools/dev-requirements.txt with the same `read_lock`, relying on its keys being
+canonical names and its values (version, sha256).
 
 What `main` prints is flushed as it is printed (`_say`), since stdout redirected to a file is block-buffered and a run followed from
 outside would show nothing until it ended. A test sees that by replacing stdout with an object that remembers what was written and
