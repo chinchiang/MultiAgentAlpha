@@ -326,7 +326,9 @@ with `-p tests.locked_tools` on a test file of its own, so no conftest of this r
 - `governance_check` is the exception among the scripts. `check_g2`, `check_g3`, `check_g4`, `check_g7`, `check_g8`,
   `check_g9`, `check_g10`, `check_g11`, `check_g13` and `_production_families` take `workspace` as an optional keyword
   and read the environment's when it is left out, because their tests call them directly with a root and a config path
-  only (about 45 calls in eight files); `run_all` builds the workspace once and hands it to the nine, and `main` hands
+  only (about 45 calls in eight files); `check_g14` takes it as an optional keyword too, to be called as the others
+  are, though it needs a config path and its tests always give `Workspace(tmp_path)`; `run_all` builds the workspace
+  once and hands it to the ten, and `main` hands
   `run_all` its own. `check_g10`, `check_g11` and `check_g13` read their evidence below the workspace's root (the
   baseline report, the backlog, the decision records, the Sync record, the training register), so a test that puts that
   evidence below the root it passes, apart from the environment's workspace, passes `workspace=Workspace(root)`;
@@ -443,7 +445,11 @@ the scripts with `scripts/` put on the import path.
 `standing` and `header_fields`, always at a fixed `today`, never at the real date. `mara.policy.p8_unsupervised_reject` takes
 the same `today` and a `Workspace`, and reads `calib/latest.json` below the workspace's root: a test of it writes the
 file below `tmp_path` and passes `Workspace(tmp_path)` (the MARA workspace, above). `governance_check` is a script, not a package: the tests put `scripts/` on the import
-path and call `check_g8` and `check_g9`, which take `today` and a config path. A record's mode is `live` in lower case or
+path and call `check_g8`, `check_g9` and `check_g14`, which take `today` and a config path; `check_g14` also loads the
+config, and `test_governance_g14.py` writes one below `tmp_path` and passes `Workspace(tmp_path)`. `check_g9` and
+`check_g14` take a calibration report by one reader, `_calibration_reports`, and `check_g14` judges the `admission`
+measurements of its front matter by `mara.panel_admission`, which `test_panel_admission.py` tests apart, at its
+interface (`judge`, `shared_hosts`, `from_record`, `to_record` and `describe`'s words). A record's mode is `live` in lower case or
 the record is not live; the writers write `live`, `mock` or `dry-run`, and a test that writes a record by hand writes one of
 those. The round trips in `test_evidence_record.py` run the real writers (`scripts/calibrate.py`'s `main`, `front_matter`
 and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what they wrote to the real readers; they patch
@@ -451,7 +457,8 @@ and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what th
 reads the front matter of a Markdown report reads it through `mara.evidence.read_front_matter`, which `mara.govdocs`
 imports by name. `test_calibration.py` reads section 7 of the calibration report through `render` of
 `scripts/calibrate.py`, called by keyword, and cuts it at its headings `## 7.` and `## 8.` and at `本次結果`, where its
-result line begins.
+result line begins; and section 2.2, the panel admission threshold, cut at `### 2.2 ` and the next `\n## `, a table it
+reads by its header row.
 The evaluation invocations of a config are read in `test_model_eval.py` through `mara.model_eval.invocations(targets, settings, out_dir,
 datasets)`, with targets built by keyword or from a shipped config and a `ModelEvalConfig` built by keyword (`_plan_of`, `_invocation`):
 each invocation's argv, key variables and files (`_generator_options`), and the plan's skips. `mara.model_eval.prepare(invocation, environ)` is

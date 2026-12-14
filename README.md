@@ -784,8 +784,11 @@ signatures re-verified, see `docs/tools-provenance.md`).
 governance items G-1 to G-13 into checks against this repository and `config/mara.yaml`: each row
 is PASS, FAIL or MANUAL (undecidable from files, with the evidence a human must produce), carries
 the evidence it looked at and the standard clauses from the report's section 25.4, and any FAIL
-makes the script exit non-zero. `.github/workflows/governance.yml` runs it every Monday and posts
-the table to a `governance-check` tracking issue. The first run (2026-09-12) had G-2, G-3, G-5, G-6 pass; G-7 (ML-BOM), G-8 (garak/CyberSecEval), G-9 (a live
+makes the script exit non-zero. A fourteenth row is this repository's own: G-14, the panel
+admission threshold (`docs/adr/0014-panel-admission.md`), only warns, so it is MANUAL for what it
+finds, decidable from files or not, and never FAIL. `.github/workflows/governance.yml` runs it
+every Monday and posts the table to a `governance-check` tracking issue.
+The first run (2026-09-12) had G-2, G-3, G-5, G-6 pass; G-7 (ML-BOM), G-8 (garak/CyberSecEval), G-9 (a live
 calibration), G-11 (human-queue ticketing), G-12 (PSIRT hook) and G-13 (AI-literacy records) failed
 on that first run; G-1, G-4 and G-10 needed human evidence. Since then every item has a mechanism
 and is machine-decidable: G-11 requires the config to file GitHub issues, a runner of the ticket sync (a workflow step, or the Pilot

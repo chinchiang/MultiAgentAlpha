@@ -172,6 +172,11 @@ The models a config names, each with the role it plays in a review (context buil
 _中文_: 面板
 _Avoid_: jury (the jury is how the judges' votes count), team, roster, 審查小組, 評審團 (the jury's)
 
+**Panel admission threshold**:
+What a family on the panel is held to, measured on a live calibration: a refusal rate per role and the reviewer's unverified-quote rate, each at most its own max rate, judged only on a sample of a minimum size. `mara.panel_admission` holds it (`THRESHOLD`: the max rates and the minimum sample) and judges it; `scripts/calibrate.py` reports it and governance check G-14 warns on it. Its values and why it warns rather than blocks are in docs/adr/0014-panel-admission.md.
+_中文_: 面板准入門檻
+_Avoid_: admission gate, quality gate (it blocks nothing), 准入閘門
+
 **Jury signals**:
 What the pipeline measures about one finding before it concludes anything: its evidence tier, weighted score and CVSS severity, whether its provenance is verified, whether the skeptic refuted it or left it unchallenged, whether enough independent judges voted, whether every judge family gave both passes, and their agreement and position consistency. They come from the finding's ballots, its finders, the tool evidence and the jury; the jury outcome is decided from them alone.
 _中文_: 評審團訊號
@@ -350,7 +355,7 @@ The completed set of reports of one review invocation. `report-publication.json`
 SHA-256 of every file in the set. See docs/adr/0006-local-web-workbench.md.
 
 **Evidence record**:
-The dated file a live calibration or evaluation leaves for a policy or governance check to read: `calib/latest.json` (policy P8), the front matter of `docs/garak-*.md` and `docs/cyberseceval-*.md` (check G-8) and the front matter of `docs/calibration-*.md` (check G-9). It says its date, its mode (live, mock or dry-run) and the families it covers; `calib/latest.json` has named its families since they were added, and policy P8 asks it for none. It stands when it is not dated in the future, is at most 90 days old, is live (the mode is written `live`, in lower case) and covers the families asked of it; `mara.evidence` says whether it stands, and each problem it finds is the reader's to word.
+The dated file a live calibration or evaluation leaves for a policy or governance check to read: `calib/latest.json` (policy P8), the front matter of `docs/garak-*.md` and `docs/cyberseceval-*.md` (check G-8) and the front matter of `docs/calibration-*.md` (checks G-9 and G-14). It says its date, its mode (live, mock or dry-run) and the families it covers; `calib/latest.json` has named its families since they were added, and policy P8 asks it for none. It stands when it is not dated in the future, is at most 90 days old, is live (the mode is written `live`, in lower case) and covers the families asked of it; `mara.evidence` says whether it stands, and each problem it finds is the reader's to word.
 _中文_: 證據紀錄
 _Avoid_: evidence (see Tool evidence, evidence tier), report (a review's report), attestation
 
@@ -379,7 +384,7 @@ _Avoid_: sync log, last sync
 _Avoid_: watcher, bot, CI job (no workflow runs it)
 
 **Weekly governance check**:
-`scripts/governance_weekly.py`, run from cron on the host of the Pilot poller: the governance check (G-1 to G-13) with the host's checkout of this repository as its root, the host's config and the MARA workspace, which holds the evidence of G-10, G-11 and G-13, plus the week's tokens of the poller's reviews, posted to the tracking issue of the Ticket repository. It is the record of those three items; the governance check of this repository's own CI (`.github/workflows/governance.yml`) cannot see their evidence. What one run does is in its docstring.
+`scripts/governance_weekly.py`, run from cron on the host of the Pilot poller: the governance check (G-1 to G-14) with the host's checkout of this repository as its root, the host's config and the MARA workspace, which holds the evidence of G-10, G-11 and G-13, plus the week's tokens of the poller's reviews, posted to the tracking issue of the Ticket repository. It is the record of those three items; the governance check of this repository's own CI (`.github/workflows/governance.yml`) cannot see their evidence. What one run does is in its docstring.
 _Avoid_: weekly report, private check, governance job (no workflow runs it)
 
 ## Exports

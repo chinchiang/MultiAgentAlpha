@@ -1,5 +1,5 @@
 # Weekly governance compliance check (Appendix E prompt 8): runs scripts/governance_check.py against
-# G-1..G-13 and posts the Markdown table to a tracking issue. Same hardening as mara-review.yml:
+# G-1..G-14 and posts the Markdown table to a tracking issue. Same hardening as mara-review.yml:
 # schedule/workflow_dispatch only, permissions declared per job (issues: write is the one write this
 # job needs, to post the result), every action pinned to a full SHA, no github.event.* in run: steps.
 name: governance-check
@@ -16,7 +16,7 @@ permissions: {}
 
 jobs:
   governance:
-    name: G-1..G-13 compliance check
+    name: G-1..G-14 compliance check
     runs-on: ubuntu-24.04   # pinned: ubuntu-latest migrates to Ubuntu 26 on 2026-10-19; bump deliberately after validating there
     timeout-minutes: 20
     permissions:
@@ -47,7 +47,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          gh label create governance-check --force --color 5319e7 --description "Weekly G-1..G-13 compliance check" --repo "$REPO"
+          gh label create governance-check --force --color 5319e7 --description "Weekly G-1..G-14 compliance check" --repo "$REPO"
           # every open tracking issue gets the result; a second open issue must not silently stop receiving them
           existing=$(gh issue list --repo "$REPO" --label governance-check --state open --json number --jq '.[].number')
           if [ -n "$existing" ]; then
@@ -55,7 +55,7 @@ jobs:
               gh issue comment "$n" --repo "$REPO" --body-file governance-check.md
             done
           else
-            gh issue create --repo "$REPO" --label governance-check --title "Governance compliance check (G-1..G-13)" --body-file governance-check.md
+            gh issue create --repo "$REPO" --label governance-check --title "Governance compliance check (G-1..G-14)" --body-file governance-check.md
           fi
       - name: Fail the run if any check failed
         env:

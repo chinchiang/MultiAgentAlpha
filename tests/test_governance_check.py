@@ -23,7 +23,7 @@ def results():
 
 
 def test_every_item_has_a_verdict_and_evidence(results):
-    assert sorted(results) == [f"G-{i}" for i in range(1, 14)] or len(results) == 13
+    assert set(results) == {f"G-{i}" for i in range(1, 15)}
     for r in results.values():
         assert r.status in (PASS, FAIL, MANUAL) and r.evidence.strip() and r.standards
 
@@ -37,7 +37,10 @@ def test_verdicts_on_this_repository(results):
     assert {k: results[k].status for k in failing} == dict.fromkeys(failing, FAIL)
     # the one calibration report dated before TODAY has no front matter: a body line that says mock says nothing
     assert results["G-9"].status == FAIL and "`docs/calibration-2026-09-11.md`（2026-09-11，mode 未標示）" in results["G-9"].evidence
-    assert not [k for k, r in results.items() if r.status == MANUAL], "every item is machine-decidable now (templates for G-1, G-4, G-10)"
+    # G-14 warns rather than fails (docs/adr/0014-panel-admission.md); every other item is machine-decidable now
+    # (templates for G-1, G-4, G-10)
+    assert [k for k, r in results.items() if r.status == MANUAL] == ["G-14"]
+    assert "沒有成立的 live 校準報告（見 G-9）" in results["G-14"].evidence
 
 
 def test_g3_names_the_retention_approval_and_fails_a_retained_model_without_one(tmp_path):
@@ -55,10 +58,10 @@ def test_g3_names_the_retention_approval_and_fails_a_retained_model_without_one(
     assert r.status == FAIL and f"{gemini['name']} 的 data_residency=vendor_api_retained" in r.evidence
 
 
-def test_render_has_thirteen_rows_and_nonzero_exit_signal(results):
+def test_render_has_fourteen_rows_and_nonzero_exit_signal(results):
     md = render(list(results.values()), root=ROOT, config_path=ROOT / "config" / "mara.yaml", date="2026-09-12")
     rows = [ln for ln in md.splitlines() if ln.startswith("| G-")]
-    assert len(rows) == 13 and all(ln.count("|") == 6 for ln in rows)
+    assert len(rows) == 14 and all(ln.count("|") == 6 for ln in rows)
     assert "結束碼 1" in md
 
 

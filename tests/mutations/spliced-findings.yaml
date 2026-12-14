@@ -28,8 +28,8 @@ mutations:
   - name: a spliced finding is not counted
     file: src/mara/agents/reviewer.py
     caught_by: tests/test_agent_harness.py::test_a_real_finding_that_also_cites_the_planted_file_is_kept_spliced_for_a_human
-    old: '        return base.Read(findings, invalid, unverified, counts={"canary_spliced": spliced})'
-    new: '        return base.Read(findings, invalid, unverified)'
+    old: '        return base.Read(findings, invalid, unverified, counts={"canary_spliced": spliced, "items": len(data["findings"])})'
+    new: '        return base.Read(findings, invalid, unverified, counts={"items": len(data["findings"])})'
   - name: the jury outcome ignores the splice
     file: src/mara/scoring/outcome.py
     caught_by: tests/test_spliced_findings.py::test_a_spliced_finding_needs_a_human_however_the_judges_vote

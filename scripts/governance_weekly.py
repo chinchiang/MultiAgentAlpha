@@ -1,4 +1,4 @@
-"""The Weekly governance check: G-1 to G-13 judged with the host's config and the MARA workspace, plus the week's
+"""The Weekly governance check: G-1 to G-14 judged with the host's config and the MARA workspace, plus the week's
 tokens, posted to the tracking issues of the Ticket repository.
 
   MARA_HOME=<workspace> python scripts/governance_weekly.py --repo owner/repo --config config/local/mara.yaml
@@ -44,7 +44,7 @@ from mara.govdocs import report_tokens  # noqa: E402
 from mara.workspace import PILOT_REVIEWS, Workspace  # noqa: E402
 
 LABEL = "governance-check"
-TITLE = "Governance compliance check (G-1..G-13)"
+TITLE = "Governance compliance check (G-1..G-14)"
 DAYS = 7
 
 
@@ -105,7 +105,7 @@ def gh(exe: str, *args: str, body: str | None = None) -> str:
 
 def post(exe: str, repo: str, body: str) -> list[str]:
     """Post `body` to every open issue of `repo` labelled governance-check, or to a new one; what was done, a line each."""
-    gh(exe, "label", "create", LABEL, "--force", "--color", "5319e7", "--description", "Weekly G-1..G-13 compliance check",
+    gh(exe, "label", "create", LABEL, "--force", "--color", "5319e7", "--description", "Weekly G-1..G-14 compliance check",
        "--repo", repo)
     listed = gh(exe, "issue", "list", "--repo", repo, "--label", LABEL, "--state", "open", "--json", "number")
     try:
