@@ -78,7 +78,7 @@ def test_semgrep_without_pinned_rules_does_not_fall_back_to_the_registry(tmp_pat
     assert not run.ran and "no registry fallback" in run.note
 
 
-@pytest.mark.skipif(not (TOOLS / "bin" / "semgrep").exists(), reason="locked semgrep not installed under .mara-tools (run scripts/install_tools.py)")
+@pytest.mark.locked_tool(TOOLS / "bin" / "semgrep", reason="locked semgrep not installed under .mara-tools (run scripts/install_tools.py)")
 def test_real_semgrep_scans_what_the_targets_semgrepignore_hides(tmp_path, monkeypatch):
     rule = tmp_path / "rule.yml"
     rule.write_text("rules:\n  - id: probe-os-system\n    pattern: os.system(...)\n    message: os.system\n"

@@ -269,6 +269,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python3 scripts/control_chars.py --base "$BASE_SHA"
       - name: Unit and end-to-end tests (mock providers, no network; tool tests against the locked binaries)
+        # the tools are installed above, so a test that needs one fails rather than skips when it is missing
+        # (tests/locked_tools.py); the 3.12 and 3.13 jobs install none and leave it unset
+        env:
+          MARA_REQUIRE_LOCKED_TOOLS: "1"
         run: pytest -q -rs
       - name: Mock review of the seeded fixture (gate expected to block)
         run: |

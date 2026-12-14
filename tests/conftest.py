@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 # A session fails when its tests changed the repository's working tree (tests/repo_state.py).
-pytest_plugins = ["tests.repo_state"]
+pytest_plugins = ["tests.repo_state", "tests.locked_tools"]
 
 # The credential guard (GLOSSARY.md): the variables of the credential sources no test may see. GitHub's tokens; every key
 # variable MARA reads (each api_key_env of the configs below config/ but its local/, mara.credentials.VENDOR_KEY_ENV and

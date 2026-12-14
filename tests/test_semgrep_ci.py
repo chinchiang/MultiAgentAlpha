@@ -20,8 +20,8 @@ from semgrep_ci import apply_triage, load_triage, locked, match_triage  # noqa: 
 from mara.tools.sarif import read_sarif  # noqa: E402
 from mara.tools.semgrep_rules import canonical_rule_id, normalize_sarif, result_keys, timeouts  # noqa: E402
 
-needs_tools = pytest.mark.skipif(not (TOOLS / "bin" / "semgrep").exists() or not (TOOLS / "semgrep-rules").is_dir(),
-                                 reason="locked semgrep + semgrep-rules not installed under .mara-tools (run scripts/install_tools.py)")
+needs_tools = pytest.mark.locked_tool(TOOLS / "bin" / "semgrep", TOOLS / "semgrep-rules",
+                                     reason="locked semgrep + semgrep-rules not installed under .mara-tools (run scripts/install_tools.py)")
 
 
 def _doc(rule_prefix: str) -> dict:

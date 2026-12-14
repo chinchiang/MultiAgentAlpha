@@ -1,0 +1,32 @@
+focused: [tests/test_locked_tools.py]
+mutations:
+  - name: a missing locked tool lets the test run when the tools are required
+    file: tests/locked_tools.py
+    caught_by: tests/test_locked_tools.py::test_a_missing_tool_fails_naming_its_path_when_the_locked_tools_are_required
+    old: '    if not _required():'
+    new: '    if True:'
+  - name: any value of the variable requires the tools
+    file: tests/locked_tools.py
+    caught_by: tests/test_locked_tools.py::test_a_value_other_than_1_requires_nothing
+    old: '    return os.environ.get(REQUIRE) == "1"'
+    new: '    return os.environ.get(REQUIRE) is not None'
+  - name: a missing path is taken as present
+    file: tests/locked_tools.py
+    caught_by: tests/test_locked_tools.py::test_a_missing_tool_skips_with_its_reason_when_nothing_requires_it
+    old: '        missing = [str(p) for p in mark.args if not Path(p).exists()]'
+    new: '        missing = []'
+  - name: the failure does not name the missing path
+    file: tests/locked_tools.py
+    caught_by: tests/test_locked_tools.py::test_a_missing_tool_fails_naming_its_path_when_the_locked_tools_are_required
+    old: '        pytest.fail(f"{reason}: {'', ''.join(missing)} missing, and {REQUIRE}=1 says the locked tools are installed",'
+    new: '        pytest.fail(f"{reason}: missing, and {REQUIRE}=1 says the locked tools are installed",'
+  - name: the CI job that installs the tools does not require them
+    file: .github/workflows/mara-review.yml
+    caught_by: tests/test_locked_tools.py::test_only_the_ci_job_that_installs_the_tools_requires_them
+    old: '          MARA_REQUIRE_LOCKED_TOOLS: "1"'
+    new: '          MARA_REQUIRE_LOCKED_TOOLS: "0"'
+  - name: a missing tool is not skipped when nothing requires it
+    file: tests/locked_tools.py
+    caught_by: tests/test_locked_tools.py::test_a_missing_tool_skips_with_its_reason_when_nothing_requires_it
+    old: '            item.add_marker(pytest.mark.skip(reason=reason))'
+    new: '            pass'

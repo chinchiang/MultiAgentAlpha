@@ -5,7 +5,6 @@ that the page cannot name, or a static file that the wheel would not ship fails 
 
 import fnmatch
 import json
-import os
 import re
 import tomllib
 from pathlib import Path
@@ -187,7 +186,7 @@ def test_every_static_file_ships_in_the_package():
 REAL_INSTALL = ROOT / ".mara-tools"
 
 
-@pytest.mark.skipif(not os.path.isdir(REAL_INSTALL / "csp-evaluator"), reason="real csp-evaluator not installed")
+@pytest.mark.locked_tool(REAL_INSTALL / "csp-evaluator", reason="real csp-evaluator not installed")
 def test_the_pinned_csp_evaluator_finds_nothing_in_the_served_policy():
     """scripts/csp_ci.py cannot see this policy (it is assembled at start-up), so the pinned evaluator grades it here."""
     from mara.tools import csp_eval

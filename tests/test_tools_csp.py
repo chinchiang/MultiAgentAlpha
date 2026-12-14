@@ -230,7 +230,7 @@ def test_build_sarif_is_deterministic_and_complete():
 REAL_INSTALL = ROOT / ".mara-tools"
 
 
-@pytest.mark.skipif(not os.path.isdir(REAL_INSTALL / "csp-evaluator"), reason="real csp-evaluator not installed")
+@pytest.mark.locked_tool(REAL_INSTALL / "csp-evaluator", reason="real csp-evaluator not installed")
 def test_real_pinned_package_matches_the_recording(tmp_path):
     """The same check the L0 job runs: the pinned package on the seeded fixture must equal the
     pre-recorded SARIF exactly (drift here means the lock, the fixture or the driver changed)."""
