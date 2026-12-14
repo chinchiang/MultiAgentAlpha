@@ -17,6 +17,7 @@ mutations:
   - name: the live check removed
     file: src/mara/invocation.py
     caught_by: 'tests/test_invocation_admit.py::test_a_live_review_of_a_config_with_a_mock_model_is_refused_before_the_review_starts[mock]'
+    error: Failed
     old: '    check_provider_mode((m.provider for m in cfg.models), provider_mode)'
     new: '    check_provider_mode((m.provider for m in cfg.models), provider_mode) if provider_mode != "live" else None'
   - name: the live check without its hint
@@ -47,6 +48,7 @@ mutations:
   - name: the live check refuses only an all-mock config
     file: src/mara/invocation.py
     caught_by: 'tests/test_invocation_admit.py::test_a_live_review_of_a_config_with_a_mock_model_is_refused_before_the_review_starts[mixed]'
+    error: Failed
     old: '    check_provider_mode((m.provider for m in cfg.models), provider_mode)'
     new: '    check_provider_mode((m.provider for m in cfg.models), provider_mode) if provider_mode != "live" or all(m.provider == "mock" for m in cfg.models) else None'
   - name: every usage error of the review invocation without its option

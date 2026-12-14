@@ -4,7 +4,7 @@ a config's models classify as mock, live or mixed, and a review runs only in the
 import dataclasses
 import re
 import shutil
-from pathlib import Path
+from pathlib import Path, PurePath
 from uuid import UUID
 
 import pytest
@@ -102,12 +102,12 @@ def native(path: str) -> str:
 
 
 def parsed(inv: ReviewInvocation) -> dict:
-    """The parameters the real `mara review` command reads from `review_args(inv)`, as it parses them (strings, before
-    Typer converts them)."""
+    """The parameters the real `mara review` command reads from `review_args(inv)`, as it parses them; Typer may give a
+    path as a Path, and it is compared as the string the argv spells."""
     args = review_args(inv)
     assert args[0] == "review"
     command = get_command(app).commands["review"]
-    return command.make_context("review", args[1:]).params
+    return {k: str(v) if isinstance(v, PurePath) else v for k, v in command.make_context("review", args[1:]).params.items()}
 
 
 def test_the_argv_of_an_invocation_with_every_option_is_read_back_by_mara_review_as_given():
