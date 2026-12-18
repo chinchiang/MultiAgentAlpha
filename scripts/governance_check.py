@@ -17,6 +17,14 @@ governance check, runs these checks over the workspace of the Pilot poller's hos
 Exit status is 1 when any check FAILS (MANUAL rows never fail the run).
 
   python scripts/governance_check.py --out docs/governance-check-<date>.md
+
+A dated document records the governance check of this repository's own CI
+(.github/workflows/governance.yml): MARA_HOME unset and MARA_TOOLS_DIR at a directory that
+does not exist, since G-5 adds the tool directory's manifest.json to its evidence when there
+is one and the governance job installs no tools:
+
+  env -u MARA_HOME MARA_TOOLS_DIR=$PWD/scratch/no-tools \
+    python scripts/governance_check.py --out docs/governance-check-<date>.md
 """
 
 from __future__ import annotations
