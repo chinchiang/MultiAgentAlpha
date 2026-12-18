@@ -434,3 +434,32 @@ def test_registry_hashes_cli_writes_files_and_revision_and_refuses_non_hf_source
     assert mlbom.component_problems(c) == [] and mlbom.validate_schema(bom) == []
     assert cli.cmd_registry_hashes(argparse.Namespace(model_id="m-ngc", revision=None, manifest=manifest, write_manifest=None)) == 2
     assert "not huggingface" in capsys.readouterr().err
+
+
+def test_deploy_check_binds_route_signature_and_weights(tmp_path, monkeypatch):
+    import argparse
+
+    from scripts import ml_bom as cli
+
+    weights = _weights(tmp_path)
+    _signed_bom_in(tmp_path, weights)
+    path = tmp_path / "sbom/ml-bom.cdx.json"
+    cfg = _cfg_with(tmp_path, path, "example/model-7b", required=True, require_signature=True, bundle=str(path) + ".sigstore.json")
+    model = cfg.models[1]
+    inventory = tmp_path / "inventory.json"
+    route = dict(name=model.name, model=model.model, endpoint=model.base_url, version="7b", bom_sha256=mlbom.sha256_file(path))
+    args = argparse.Namespace(workspace=Workspace(tmp_path), config=tmp_path / "mara.yaml", name=model.name, inventory=inventory, weights=weights)
+    monkeypatch.setattr(cli, "check_verifier", lambda ws: None)
+    monkeypatch.setattr(mlbom, "verify_signature", lambda *args: (False, "bad signature"))
+    inventory.write_text(json.dumps(route))
+    with pytest.raises(ValueError, match="bad signature"):
+        cli.cmd_deploy_check(args)
+    monkeypatch.setattr(mlbom, "verify_signature", lambda *args: (True, ""))
+    assert cli.cmd_deploy_check(args) == 0
+    inventory.write_text(json.dumps({**route, "version": "other"}))
+    with pytest.raises(ValueError, match="inventory mismatch"):
+        cli.cmd_deploy_check(args)
+    inventory.write_text(json.dumps(route))
+    (weights / "config.json").write_text("{}")
+    with pytest.raises(ValueError, match="config.json"):
+        cli.cmd_deploy_check(args)

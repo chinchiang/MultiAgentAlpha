@@ -146,7 +146,7 @@ revise them in the config, not in the scripts.
 ## 3. G-9: calibration on the live families, every quarter and after any model upgrade
 
 ```
-python3 scripts/calibration_run.py --mode live --config config/mara.yaml --date <date>
+python3 scripts/calibration_run.py --mode live --config config/mara.yaml --date <date> --out-dir calib-out-<date>
 ```
 
 The runner refuses a config with mock providers, runs `mara check-config`, reviews every

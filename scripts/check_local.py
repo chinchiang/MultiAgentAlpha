@@ -87,8 +87,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TYPECHECK_VENV = ROOT / ".venv-typecheck"
-# the 3.12 closure the CI type-check job installs, in its order (the package itself goes in after the first two)
-TYPECHECK_REQUIREMENTS = ("tools/dev-requirements-py312.txt", "tools/build-requirements.txt", "tools/typecheck-requirements.txt")
+# the 3.12 closure the CI type-check job installs, in its order (the package itself goes in before the last file)
+PIP_REQUIREMENTS = "tools/pip-requirements.txt"
+TYPECHECK_REQUIREMENTS = (PIP_REQUIREMENTS, "tools/dev-requirements-py312.txt", "tools/build-requirements.txt",
+                          "tools/typecheck-requirements.txt")
 RUFF_PATHS = ("src", "tests", "scripts")
 
 
@@ -115,10 +117,10 @@ def typecheck_python(python312: str) -> Path:
     """The interpreter of .venv-typecheck, built (or rebuilt, when a requirement file changed) from `python312`."""
     def install(python: Path) -> None:
         pinned = ("--require-hashes", "--only-binary=:all:")
-        _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[0])
-        _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[1])
+        for lock in TYPECHECK_REQUIREMENTS[:-1]:
+            _pip(python, *pinned, "-r", lock)
         _pip(python, "--no-deps", "--no-build-isolation", "-e", ".")
-        _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[2])
+        _pip(python, *pinned, "-r", TYPECHECK_REQUIREMENTS[-1])
 
     return _pinned_venv(TYPECHECK_VENV, TYPECHECK_REQUIREMENTS, python312, install)
 
@@ -155,8 +157,13 @@ def find_python311() -> str | None:
 def py311_python(python311: str) -> Path:
     """The interpreter of .venv-py311, built (or rebuilt, when PY311_REQUIREMENTS changed) from `python311` with that
     hash-pinned closure."""
-    return _pinned_venv(PY311_VENV, (PY311_REQUIREMENTS,), python311,
-                        lambda python: _pip(python, "--require-hashes", "--only-binary=:all:", "-r", str(ROOT / PY311_REQUIREMENTS)))
+    requirements = (PIP_REQUIREMENTS, PY311_REQUIREMENTS)
+
+    def install(python: Path) -> None:
+        for lock in requirements:
+            _pip(python, "--require-hashes", "--only-binary=:all:", "-r", str(ROOT / lock))
+
+    return _pinned_venv(PY311_VENV, requirements, python311, install)
 
 
 def _worktree_tests_311(a: argparse.Namespace) -> tuple[list[str], dict[str, str], Callable[[], None] | None]:
@@ -178,7 +185,8 @@ def _clear_bytecode() -> None:
 Check = Callable[[argparse.Namespace], tuple[list[str], dict[str, str], Callable[[], None] | None]]
 # L0's osv-scanner scans of the hash-locked closures, as .github/workflows/mara-review.yml runs them but --report
 OSV_SCANS = {
-    "osv-runtime": ("--lockfile", "tools/bootstrap-requirements.txt", "--lockfile", "tools/dev-requirements.txt",
+    "osv-runtime": ("--lockfile", "tools/pip-requirements.txt", "--lockfile", "tools/bootstrap-requirements.txt",
+                    "--lockfile", "tools/dev-requirements.txt",
                     "--lockfile", "tools/dev-requirements-py312.txt", "--lockfile", "tools/dev-requirements-py313.txt",
                     "--lockfile", "tools/typecheck-requirements.txt", "--lockfile", "tools/build-requirements.txt",
                     "--config", "tools/osv-scanner.toml"),

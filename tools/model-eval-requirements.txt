@@ -4,6 +4,7 @@
 # Install: python3 -m pip install --require-hashes --no-build-isolation -r <this file>
 # Preinstall the hash-pinned tools/build-requirements.txt closure before resolving or installing sdists.
 # Source distributions (no wheel published; built at install time, see scripts/relock_requirements.py): ecoji==0.1.1, langdetect==1.0.9
+# - 2026-12-18: langgraph-sdk 0.4.17 and langsmith 0.18.0 now depend on meteorjson 3.13.0 in place of orjson.
 # Hand-applied, the one exception to the rule above (a full relock could not run: the CUDA wheels download too slowly
 # from the authoring host; the .in file's floors keep it, and the next relock drops this note). It takes the index's
 # SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
@@ -193,10 +194,10 @@ langgraph-checkpoint==4.3.1 \
     --hash=sha256:215a826935c8db4d9676e79fd95943e5b3847d78604390898e1d98581cc594e5
 langgraph-prebuilt==1.1.1 \
     --hash=sha256:fae17c22562e501940eb7aa052a15c58a431febbabf33f8ad172e1b44354a7e4
-langgraph-sdk==0.4.11 \
-    --hash=sha256:6a65be4a8f825966a07317b8e34e3337cd227b9b58b185f0123fd13c3d0116fa
-langsmith==0.14.17 \
-    --hash=sha256:0aa2c79936c93c7cea9c55656f05e21cc5da715fecbdbda439d084adc08429be
+langgraph-sdk==0.4.17 \
+    --hash=sha256:e73b9e9bc5724fd721a39cfe7e4cb8f2d9660595e2c6eb59bb878d271e725561
+langsmith==0.18.0 \
+    --hash=sha256:60af85be6e2386dcb54f006ef2836e81639e38a6f7ddf7e81a28c06012b6d103
 litellm==1.103.10 \
     --hash=sha256:f639bd02ac34869080b7792732336345bc066ffb04be301093090425f6caa2bc
 llm==0.32.1 \
@@ -211,6 +212,8 @@ MarkupSafe==3.0.4 \
     --hash=sha256:6da83a088f8ef93b2d483a8232a4dbf4d69d3d8496b568a03c56becac43e1808
 mdurl==0.1.2 \
     --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+meteorjson==3.13.0 \
+    --hash=sha256:62dfcf868156abecb888c5123353232f6bf8758b2e2a5bb38efff00660100a27
 mikeshardmind-base2048==1.0.4 \
     --hash=sha256:0b0e6e38d2ea2aea187128c39d3016732b5ce588750c3c6fc29fdf87d1437147
 mistralai==1.5.2 \
@@ -269,8 +272,6 @@ openai==2.54.0 \
     --hash=sha256:89089789197ccdb87f173a03145ed1598d00795220c93e96cf712b1cbf5e5f2b
 opentelemetry-api==1.45.2 \
     --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34
-orjson==3.13.0 \
-    --hash=sha256:89bcf2d4bc6c9a7e1763c8cf534f38712e66b76a0fefda7fb7785462f0d635e4
 ormsgpack==1.13.0 \
     --hash=sha256:c12feb508595b6fbe9e2eae35ac132dc819fb3d7bafff428c6e0a7934be3b99c
 packaging==26.3 \

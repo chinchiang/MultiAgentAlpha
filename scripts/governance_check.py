@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import sys
@@ -44,11 +45,12 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from actions_inventory import inventory_workflow  # noqa: E402
+from install_tools import SIGNATURE_METHODS, InstallError, git_paths_digest  # noqa: E402
 
 from mara.config import MaraConfig  # noqa: E402
 from mara.evidence import LIVE, MAX_AGE_DAYS, Future, Header, MissingFamilies, NotLive, Stale, standing  # noqa: E402
 from mara.tools import pins  # noqa: E402
-from mara.tools.runner import tools_dir  # noqa: E402
+from mara.tools.runner import installed_file_problem, tools_dir  # noqa: E402
 from mara.workspace import SYNC_RECORD, Workspace  # noqa: E402
 
 PASS, FAIL, MANUAL = "PASS", "FAIL", "MANUAL"
@@ -346,33 +348,58 @@ def check_g4(root: Path, config_path: Path | None = None, today: dt.date | None 
 
 
 def check_g5(root: Path) -> CheckResult:
-    lock_path = root / "tools" / "versions.lock"
-    if not lock_path.is_file():
-        return CheckResult("G-5", FAIL, "`tools/versions.lock` 不存在。需要：每個 L0 工具的版本、URL、SHA-256 與簽章驗證方式（見 prompt 7）")
+    """Require both the lock and complete installation evidence for a pass."""
+    lock_path = root / pins.LOCK
     lock = pins.read_lock(lock_path)
-    if not isinstance(lock.get("tools"), dict) or not lock["tools"]:
-        return CheckResult("G-5", FAIL, "`tools/versions.lock` 無法讀取，或沒有列出任何工具的 `tools` 區塊")
-    problems, ev = [], []
-    for name, t in (lock.get("tools") or {}).items():
-        if t.get("kind") == "pip":
-            req = root / t.get("requirements", "")
-            n = req.read_text(encoding="utf-8").count("--hash=sha256:") if req.is_file() else 0
-            (ev if n else problems).append(f"{name} pip 鎖定 {n} 個 wheel hash" if n else f"{name} 的 requirements 無 hash")
-            continue
-        sha = str(t.get("sha256", ""))
-        method = (t.get("verify") or {}).get("method", "")
-        if not re.fullmatch(r"[0-9a-f]{64}", sha):
-            problems.append(f"{name} 無合法 SHA-256")
-        elif not method:
-            problems.append(f"{name} 無 verify.method")
-        else:
-            ev.append(f"{name} {t.get('version')} sha256 {sha[:12]}… {method}")
-    manifest = tools_dir(workspace=Workspace.from_env(root=root)) / "manifest.json"  # MARA_TOOLS_DIR moves it, as it moves the runner's tools
-    if manifest.is_file():
-        m = json.loads(manifest.read_text(encoding="utf-8")).get("tools", {})
-        ev.append("manifest：" + ", ".join(f"{k}={'signed' if v.get('signature_verified') else 'hash-only'}" for k, v in m.items()))
-    ev.append("CI `deterministic-tools` job 以 `scripts/install_tools.py` 安裝並驗證")
-    return CheckResult("G-5", FAIL if problems else PASS, ("；".join(problems) + "。" if problems else "") + "；".join(ev))
+    specs = pins.locked_tools(lock)
+    if not specs or len(specs) != len(lock["tools"]):
+        return CheckResult("G-5", FAIL, "工具鎖定檔缺漏或格式錯誤")
+    directory = tools_dir(workspace=Workspace.from_env(root=root))
+    manifest = directory / "manifest.json"
+    problems, evidence, missing = [], [], []
+    try:
+        record = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {"tools": {}}
+        entries = record["tools"]
+        evidence.extend(f"{k}={'signed' if v.get('signature_verified') else 'hash-only'}" for k, v in entries.items())
+        if entries.keys() - specs.keys():
+            problems.append("安裝清單包含未鎖定的工具")
+        if entries and record.get("lock_sha256") != hashlib.sha256(lock_path.read_bytes()).hexdigest():
+            problems.append("安裝清單與目前鎖定檔不符")
+        for name, spec in specs.items():
+            kind = spec.get("kind")
+            method = (spec.get("verify") or {}).get("method")
+            sha = spec.get("sha256")
+            if kind == "pip":
+                requirements = (root / spec["requirements"]).read_text(encoding="utf-8")
+                if not re.search(r"--hash=sha256:[0-9a-f]{64}\b", requirements):
+                    problems.append(f"{name} 缺少套件雜湊")
+                sha = hashlib.sha256(requirements.encode()).hexdigest()
+            methods = {"pip": {"pip-hashes"}, "npm": {"npm-integrity"}, "git": {"git-commit-gpg"},
+                       "archive": SIGNATURE_METHODS | {"checksums-file"}, "binary": SIGNATURE_METHODS}
+            if not spec.get("version") or not re.fullmatch(r"[0-9a-f]{64}", str(sha)) or method not in methods.get(kind, set()):
+                problems.append(f"{name} 鎖定資料不完整")
+                continue
+            if name not in entries:
+                missing.append(name)
+                continue
+            e = entries[name]
+            path = directory / name if kind == "git" else directory / "bin" / name
+            if kind == "git" and (not spec.get("paths") or e.get("paths") != spec["paths"]
+                                  or e.get("commit") != spec["commit"] or git_paths_digest(path, spec["paths"]) != sha):
+                problems.append(f"{name} 規則目錄、提交或檔案內容與鎖定檔不符")
+            if (e.get("version") != str(spec["version"]) or e.get("kind") != kind or e.get("sha256") != sha
+                    or not (path.is_dir() if kind == "git" else path.is_file())
+                    or (kind == "binary" and e.get("installed_sha256") != sha)
+                    or installed_file_problem(name, path, e, kind)):
+                problems.append(f"{name} 版本、雜湊或安裝產物不符")
+            if (e.get("signature_verified") is not (method in SIGNATURE_METHODS)
+                    or str(e.get("verified_by", "")).split(" ", 1)[0] != method):
+                problems.append(f"{name} 缺少 {method} 驗證證據")
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, InstallError) as exc:
+        return CheckResult("G-5", FAIL, f"無法核對安裝證據（{type(exc).__name__}）")
+    if missing:
+        evidence.append("缺少安裝證據：" + ", ".join(missing))
+    return CheckResult("G-5", FAIL if problems else MANUAL if missing else PASS, "；".join(problems + evidence))
 
 
 def _perm_readonly(value) -> bool:
@@ -685,6 +712,7 @@ def check_g11(root: Path, config_path: Path, workspace: Workspace | None = None)
     sync's exit (a dry run writes none) - and that sync has run for real - a backlog it wrote or a decision it recorded
     in the workspace's calib/decisions/. A workflow that only names the human queue is no runner."""
     from mara.config import HumanQueueConfig
+    from mara.decisions import Decision, read
 
     hq = _block(config_path, "human_queue", HumanQueueConfig)
     ws = _workspace(workspace).root
@@ -705,9 +733,14 @@ def check_g11(root: Path, config_path: Path, workspace: Workspace | None = None)
                        f"Sync record `{SYNC_RECORD.as_posix()}`" + (f"（現有的這份不採用：{record}）" if record else ""))
     decisions_dir = ws / "calib" / "decisions"
     backlog = ws / hq.backlog_file
-    decisions = [p for p in decisions_dir.glob("*.json") if p.resolve() != backlog.resolve()] if decisions_dir.is_dir() else []
-    if backlog.is_file() or decisions:
-        have.append(f"同步確實執行過：{'backlog 已寫入' if backlog.is_file() else ''}{'、' if backlog.is_file() and decisions else ''}"
+    decisions = [p for p in decisions_dir.glob("*.json") if p.resolve() != backlog.resolve() and isinstance(read(p), Decision)]
+    try:
+        data = json.loads(backlog.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = None
+    valid_backlog = isinstance(data, dict) and type(data.get("open")) is int and data["open"] >= 0
+    if valid_backlog or decisions:
+        have.append(f"同步確實執行過：{'backlog 已寫入' if valid_backlog else ''}{'、' if valid_backlog and decisions else ''}"
                     f"{f'{len(decisions)} 筆裁決已回寫' if decisions else ''}")
     else:
         missing.append(f"同步要實際執行過（不是 dry-run）：`{_shown(backlog, ws)}` 或 `calib/decisions/` 的裁決紀錄。"
@@ -855,8 +888,8 @@ def render(results: list[CheckResult], *, root: Path, config_path: Path, date: s
     failed check makes that script exit non-zero (`fails_the_run`), saying so and giving the exit code."""
     counts = {s: sum(r.status == s for r in results) for s in (PASS, FAIL, MANUAL)}
     L = [f"# 治理合規檢查（{date}）", "",
-         f"依附錄 E 的 prompt 8，對報告第十部治理建議 G-1 到 G-13 做可自動判定的檢查。本檔由 `{producer}` 產生；"
-         "「需人工」表示無法從檔案判定，該列的證據欄寫明需要什麼證據。" + ("任一「失敗」使腳本以非零結束。" if fails_the_run else ""), "",
+         f"依附錄 E 的 prompt 8，共 {len(results)} 項檢查，涵蓋報告第十部治理建議 G-1 到 G-13 與本專案增列的 G-14。本檔由 `{producer}` 產生；"
+         "「需人工」表示證據不足或需人工評估警示，詳見各列證據。" + ("任一「失敗」使腳本以非零結束。" if fails_the_run else ""), "",
          f"- 掃描根目錄：`{root.name}/`；設定檔：`{_shown(config_path, root)}`；報告與紀錄的新鮮度門檻：{MAX_AGE_DAYS} 天。",
          "- 標準條文取自報告第 25.4 節對應總表；標 * 者的 ISO 控制項標題尚未對照正本（附錄 B）。", "",
          "| 建議 | 內容 | 狀態 | 證據 | 對應標準條文 |", "|---|---|---|---|---|"]

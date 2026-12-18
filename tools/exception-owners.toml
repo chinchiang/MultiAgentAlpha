@@ -1,0 +1,15 @@
+# Enter the approval reference and the reviewed digest together.
+[semgrep]
+owner = "@chinchiang"
+approval = ""
+sha256 = ""
+
+[cyberseceval]
+owner = "@chinchiang"
+approval = ""
+sha256 = ""
+
+[model-eval]
+owner = "@chinchiang"
+approval = ""
+sha256 = ""

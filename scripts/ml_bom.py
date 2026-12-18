@@ -147,6 +147,71 @@ def cmd_check(a: argparse.Namespace) -> int:
     return 0 if r.passed else 1
 
 
+def check_verifier(workspace: Workspace) -> None:
+    from mara.tools import pins
+    from mara.tools.runner import installed_manifest_entry
+
+    spec = pins.locked_tools(pins.read_lock(workspace.root / pins.LOCK))["cosign"]
+    entry = installed_manifest_entry("cosign", workspace=workspace) or {}
+    exe = workspace.tools_dir / "bin" / "cosign"
+    if (spec["kind"] != "binary" or spec["verify"]["method"] != "cosign-keyless"
+            or entry.get("version") != spec["version"] or entry.get("signature_verified") is not True
+            or not exe.is_file() or exe.is_symlink() or mlbom.sha256_file(exe) != spec["sha256"]):
+        raise ValueError("unverified cosign installation")
+
+
+def unique_inventory(pairs: list[tuple]) -> dict:
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate inventory key")
+    return dict(pairs)
+
+
+def cmd_deploy_check(a: argparse.Namespace) -> int:
+    from mara.config import load_config
+
+    root = a.workspace.root
+    config_digest = mlbom.sha256_file(a.config)
+    cfg = load_config(a.config, a.workspace)
+    mb = cfg.ml_bom
+    models = [m for m in mlbom.self_hosted_models(cfg) if m.name == a.name]
+    if not mb.required or not mb.require_signature or len(models) != 1:
+        raise ValueError("deployment requires one self-hosted model and a mandatory signed ML-BOM")
+    model = models[0]
+    path = root / mb.path
+    bundle = root / mb.bundle
+    before = mlbom.sha256_file(path)
+    bundle_digest = mlbom.sha256_file(bundle)
+    check_verifier(a.workspace)
+    ok, reason = mlbom.verify_signature(cfg, root)
+    if not ok:
+        raise ValueError(reason)
+    bom = mlbom.load_bom(path)
+    if mlbom.sha256_file(path) != before or mlbom.validate_schema(bom):
+        raise ValueError("invalid or changed ML-BOM")
+    components = mlbom.ml_components(bom)
+    if len(components) != sum(c["type"] == "machine-learning-model" for c in bom["components"]):
+        raise ValueError("duplicate model")
+    component = components[model.model]
+    files = [c["name"] for c in component.get("components", []) if c["type"] == "file"]
+    if mlbom.component_problems(component) or len(files) != len(set(files)):
+        raise ValueError("incomplete model or duplicate files")
+    release = {"name": model.name, "endpoint": model.base_url, "model": model.model,
+               "version": component["version"], "bom_sha256": before}
+    inventory = a.inventory.read_bytes()
+    if not model.base_url or not component["version"] or json.loads(inventory, object_pairs_hook=unique_inventory) != release:
+        raise ValueError("deployment inventory mismatch")
+    if a.weights.is_symlink() or any(p.is_symlink() for p in a.weights.rglob("*")):
+        raise ValueError("symlink in weights")
+    problems = mlbom.verify_dir(bom, model.model, a.weights)
+    if problems:
+        raise ValueError(", ".join(problems))
+    if (inventory != a.inventory.read_bytes() or config_digest != mlbom.sha256_file(a.config)
+            or before != mlbom.sha256_file(path) or bundle_digest != mlbom.sha256_file(bundle)):
+        raise ValueError("deployment evidence changed")
+    print(json.dumps(release, sort_keys=True))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -180,11 +245,16 @@ def main() -> int:
     s.add_argument("--bundle", type=Path)
     s = sub.add_parser("check")
     s.add_argument("--config", type=Path, default=ROOT / "config" / "mara.yaml")
+    s = sub.add_parser("deploy-check")
+    for option in ("--inventory", "--weights", "--config"):
+        s.add_argument(option, type=Path, required=True)
+    s.add_argument("--name", required=True)
     a = ap.parse_args()
     a.workspace = Workspace.from_env()
     try:
         return {"hash-dir": cmd_hash_dir, "registry-hashes": cmd_registry_hashes, "build": cmd_build, "validate": cmd_validate, "verify": cmd_verify,
-                "verify-signature": cmd_verify_signature, "sign-command": cmd_sign_command, "check": cmd_check}[a.cmd](a)
+                "verify-signature": cmd_verify_signature, "sign-command": cmd_sign_command, "check": cmd_check,
+                "deploy-check": cmd_deploy_check}[a.cmd](a)
     except (mlbom.PickleWeightsError, FileNotFoundError, ValueError, KeyError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2

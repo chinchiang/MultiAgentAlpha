@@ -48,6 +48,7 @@ jobs:
           cache-dependency-path: tools/*.txt
       - name: Install the locked scorecard (SLSA provenance verified with the locked slsa-verifier)
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
           python3 scripts/install_tools.py --only slsa-verifier scorecard
           cat .mara-tools/manifest.json
@@ -99,6 +100,7 @@ jobs:
           cache-dependency-path: tools/*.txt
       - name: Install the locked scorecard (SLSA provenance verified with the locked slsa-verifier)
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
           python3 scripts/install_tools.py --only slsa-verifier scorecard
           cat .mara-tools/manifest.json

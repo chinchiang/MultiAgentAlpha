@@ -200,7 +200,7 @@ def neutral_configs(out_dir: Path) -> dict[str, Path]:
 
 
 # Flags that stop each tool from honouring suppressions the reviewed repository controls (verified
-# against the pinned versions: semgrep 1.179.0, osv-scanner 2.5.1, zizmor 1.30.1, trivy 0.74.0).
+# against the pinned versions: semgrep 1.190.0, osv-scanner 2.5.1, zizmor 1.30.1, trivy 0.74.0).
 # semgrep's `# nosemgrep` needs nothing: its SARIF keeps those results, marked kind inSource, and
 # read_sarif only drops status "accepted". gitleaks gets an explicit config and no allowlist below.
 SEMGREP_TARGET_FLAGS = ["--x-ignore-semgrepignore-files"]

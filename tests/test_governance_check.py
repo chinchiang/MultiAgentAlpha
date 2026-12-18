@@ -29,7 +29,7 @@ def test_every_item_has_a_verdict_and_evidence(results):
 
 
 def test_verdicts_on_this_repository(results):
-    passing = ("G-2", "G-3", "G-5", "G-6")
+    passing = ("G-2", "G-3", "G-6")
     assert {k: results[k].status for k in passing} == dict.fromkeys(passing, PASS)
     # G-11 fails until the ticket sync has run for real (the human-queue job is in dry-run): it used to pass on a
     # workflow merely naming the human queue
@@ -39,7 +39,7 @@ def test_verdicts_on_this_repository(results):
     assert results["G-9"].status == FAIL and "`docs/calibration-2026-09-11.md`（2026-09-11，mode 未標示）" in results["G-9"].evidence
     # G-14 warns rather than fails (docs/adr/0014-panel-admission.md); every other item is machine-decidable now
     # (templates for G-1, G-4, G-10)
-    assert [k for k, r in results.items() if r.status == MANUAL] == ["G-14"]
+    assert [k for k, r in results.items() if r.status == MANUAL] == ["G-5", "G-14"]
     assert "沒有成立的 live 校準報告（見 G-9）" in results["G-14"].evidence
 
 

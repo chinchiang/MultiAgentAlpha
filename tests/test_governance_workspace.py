@@ -256,3 +256,13 @@ def test_with_the_workspace_equal_to_the_root_g10_g11_and_g13_say_what_they_said
     (root / "training" / "records.yaml").unlink()
     after = [(r.id, r.status, r.evidence) for r in gc.run_all(root, config, TODAY, Workspace(root)) if r.id in ids]
     assert after == BEFORE_BARE
+
+
+def test_g11_invalid_records_are_not_sync_evidence(tmp_path):
+    root = _root(tmp_path)
+    _backlog(root)
+    records = root / "calib/decisions"
+    (records / "invalid.json").write_text("{}")
+    for invalid in ("{", "[]", "{}", '{"open":true}', '{"open":-1}'):
+        (records / "backlog.json").write_text(invalid)
+        assert gc.check_g11(root, root / "config/mara.yaml", workspace=Workspace(root)).status == gc.FAIL

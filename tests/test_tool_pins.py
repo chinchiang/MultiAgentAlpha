@@ -181,3 +181,27 @@ def test_the_workbench_shows_a_tool_installed_at_another_version_as_a_version_mi
     (tools / "manifest.json").write_text(json.dumps({"tools": {"gitleaks": {"version": "0.0.1", "signature_verified": True}}}),
                                          encoding="utf-8")
     assert {r["name"]: r["status"] for r in env.tools(home)["rows"]}["gitleaks"] == "version_mismatch"
+
+
+def test_g5_rehashes_the_installed_verifier(tmp_path, monkeypatch):
+    import hashlib
+
+    import governance_check as gc
+
+    directory = tmp_path / "installed"
+    monkeypatch.setenv("MARA_TOOLS_DIR", str(directory))
+    (directory / "bin").mkdir(parents=True)
+    (tmp_path / "tools").mkdir()
+    digest = hashlib.sha256(b"verified").hexdigest()
+    spec = dict(kind="binary", version="1", sha256=digest, verify={"method": "cosign-keyless"})
+    lock = tmp_path / pins.LOCK
+    lock.write_text(json.dumps({"tools": {"cosign": spec}}))
+    assert gc.check_g5(tmp_path).status == gc.MANUAL
+    entry = dict(**spec, installed_sha256=digest, signature_verified=True, verified_by="cosign-keyless")
+    record = dict(tools={"cosign": entry}, lock_sha256=hashlib.sha256(lock.read_bytes()).hexdigest())
+    (directory / "manifest.json").write_text(json.dumps(record))
+    exe = directory / "bin/cosign"
+    exe.write_bytes(b"verified")
+    assert gc.check_g5(tmp_path).status == gc.PASS
+    exe.write_bytes(b"changed")
+    assert gc.check_g5(tmp_path).status == gc.FAIL
