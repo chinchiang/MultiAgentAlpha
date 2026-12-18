@@ -37,8 +37,8 @@ python -m pip install --no-deps --no-build-isolation -e .
 mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out out   # or `mara`: the same in the browser
 ```
 
-It writes `out/report.md`, `report.json`, `report.sarif`, `pipeline.log`, `human_queue.md`, `human_queue.json`, and
-(when the context agent runs) `context.json`. Where to read next:
+It writes `out/report.md`, `report.json`, `report.sarif`, `pipeline.log`, `report-publication.json`, `human_queue.md`,
+`human_queue.json`, and (when the context agent runs) `context.json`. Where to read next:
 [Architecture](#architecture) for how a review runs, [Live mode](#live-mode) for real models,
 [Status](#status) for what has and has not been validated, and [INSTALL.md](INSTALL.md) for every installation layer.
 The sections in between are reference material for one subject each.
@@ -58,8 +58,10 @@ other `docs/` files still answered 200 to an anonymous request (the Pages API re
 is the owner's decision of 2026-09-24; to take the report offline instead, unpublish the site under Settings → Pages.
 While private, the repository therefore protects the source tree, the fixtures and the history, not `docs/`.
 Everything under `docs/` is reachable at that address, so it must contain only intended public documentation:
-the report, its parts, the appendices, the dated assessment, calibration, inventory, governance and
-ground-truth records, the runbooks, the changelog and the read-only workbench demo (`docs/workbench/`, below). Before the 2026-09-18 remediation, Pages served
+the report, its parts, the appendices, the dated assessment, calibration, inventory, governance, ground-truth and
+exception-review records, the ADRs (`docs/adr/`), the agent workflow docs (`docs/agents/`), the policy and prompt
+templates (`docs/policy/`, `docs/prompts/`), the research notes, the runbooks, the changelog and the read-only workbench
+demo (`docs/workbench/`, below). Before the 2026-09-18 remediation, Pages served
 the repository root; it now serves `/docs` only, and the deliberately vulnerable fixture URLs return
 404. Two files at the repository root are defence in depth for the day someone switches the source
 back to the root by mistake: `index.html` is a self-contained redirect to `docs/`, and `_config.yml`
@@ -199,7 +201,8 @@ flowchart LR
 
 One review, stage by stage. In the ballot round the skeptic rules first, the red team then rules on the findings the
 skeptic did not refute, and the jury gets every finding: each judge family rules, in a forward and a mirrored reverse
-pass, on those it did not find (when too few independent judges are left, see the L4 row), seeing the skeptic's verdicts
+pass, on those it is independent of, neither among their finders nor among their co-reporting families (GLOSSARY.md;
+when too few independent judges are left, see the L4 row), seeing the skeptic's verdicts
 and never the red team's notes, which scoring reads only for the SSVC decision (the human queue and the PSIRT hand-off
 show them too). A finding's jury outcome is decided from its jury signals alone; a usable decision, where one exists,
 gives its final outcome.
@@ -238,8 +241,8 @@ flowchart TB
 | L0 deterministic anchors | semgrep, gitleaks, osv-scanner, zizmor, trivy, csp-evaluator → SARIF. Ground truth and calibration set. | `mara/tools`, `mara/tool_triage.py` |
 | L1 context | Repo map, entry points, workflows, manifests; strips authorship signals. The context agent's quote-verified facts for the architecture and authn_authz reviewers. Facts, not judgements. | `mara/context`, `mara/agents/context_agent.py` |
 | L2 reviewers | 11 dimensions × ≥2 model families, independent, structured JSON only. | `mara/reviewer_round.py`, `mara/agents/reviewer.py`, `mara/prompts`, `mara/exchange.py` (every role's exchanges) |
-| L3 adversarial | Skeptic tries to refute; red team states exploitability. Each is taken per finding from a family outside its finders where one is available (the role's model, then the judges, then the reviewers), else the role's model, counted in `skeptic_same_family` / `redteam_same_family`. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a reply that does not cover every finding exactly once counts one invalid item per gap, and its findings stay unchallenged (no tier B). | `mara/ballot_round.py`, `mara/bias/diversity.py`, `mara/agents/skeptic.py`, `redteam.py` |
-| L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order; a family does not judge a finding it found when enough independent judges exist. When too few do, finder corroboration (`gate.finder_corroboration`, on in `config/mara.yaml`; GLOSSARY.md) leaves a finding two families found to its independent judges alone; otherwise its finders vote at `gate.self_judge_discount` and it goes to a human. | `mara/ballot_round.py`, `mara/agents/judge.py`, `mara/bias`, `mara/scoring/jury.py` |
+| L3 adversarial | Skeptic tries to refute; red team states exploitability. Each is taken per finding from a family outside its finders and co-reporting families where one is available (the role's model, then the judges, then the reviewers), else the role's model, counted in `skeptic_same_family` / `redteam_same_family`. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a reply that does not cover every finding exactly once counts one invalid item per gap, and its findings stay unchallenged (no tier B). | `mara/ballot_round.py`, `mara/bias/diversity.py`, `mara/agents/skeptic.py`, `redteam.py` |
+| L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order; a family does not judge a finding it found, or reported beside it as a co-reporting family, when enough independent judges exist. When too few do, finder corroboration (`gate.finder_corroboration`, on in `config/mara.yaml`; GLOSSARY.md) leaves a finding two families found to its independent judges alone; otherwise its finders vote at `gate.self_judge_discount` and it goes to a human. | `mara/ballot_round.py`, `mara/agents/judge.py`, `mara/bias`, `mara/scoring/jury.py` |
 | L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted score, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs corroboration by a tool alert — `mara.tools.evidence.corroborates`: a tool that scans the finding's dimension, at level error or warning and not ruled a false positive by tool triage, in the same file within ±3 lines with a matching CWE when the alert names any), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/settlement.py`, `mara/review_status.py` (the gate, docs/adr/0007-review-status-and-gate.md), `mara/human_queue.py`, `mara/audit.py`, `mara/report` |
 
 Three rules are enforced by code, not by prompt:
@@ -467,7 +470,8 @@ for the reviewers, the findings with their verbatim quotes for the skeptic, red 
 every repository-derived field and checks every role's prompt). The OpenAI-compatible provider never uses the
 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` environment variables: its endpoints are on-prem, and a proxy
 would receive the source code (in cleartext for an `http://` loopback endpoint). `SSL_CERT_FILE` and
-`SSL_CERT_DIR` still apply, for an internal CA.
+`SSL_CERT_DIR` still apply, for an internal CA; with `ca_bundle` set, only `SSL_CERT_FILE` (or certifi's bundle) is
+read, and the bundle's CA is added to it.
 
 ### Incremental review
 
@@ -516,8 +520,10 @@ note would pass it), so the block is never presented as trusted context or as an
 label-driven mock families and produces `docs/calibration-<date>.md` with per-family, per-CWE
 precision and recall, refusal, provider-error and canary rates, per-role refusal and invalid-output
 rates, skeptic refutation rates, judge-family agreement, a Dawid-Skene reliability
-estimate and suggested weights (discounted by refutation and invalid-output rates; never written to
-the config automatically):
+estimate, each family's measurements against the panel admission threshold (`docs/adr/0014-panel-admission.md`; it
+only warns, and governance check G-14 reads them) and suggested weights (discounted by refutation and invalid-output
+rates, and by `model_eval.weight_penalty_on_fail` for a family that fails G-8; never written to the config
+automatically):
 
 ```bash
 for s in calib/samples/*/; do mara review "$s" --provider mock --out calib-out/$(basename "$s"); done
@@ -548,7 +554,7 @@ chance agreement of the two label distributions (one-sided exact binomial test, 
 pipeline that always gives one answer never passes. Rejection safety: among the findings the pipeline
 would itself reject unsupervised (the set P8 unlocks), the share humans confirmed as real must have a
 95% Clopper-Pearson upper bound of at most 5%, which takes at least 59 decided rejections without a
-miss. Decisions bind to findings one to one by their v2 key, and P8 only accepts results tagged with
+miss. Decisions bind to findings one to one by their v3 queue key (`docs/adr/0011-claim-identity.md`), and P8 only accepts results tagged with
 the current method.
 
 ## Policies enforced by the config
@@ -560,7 +566,7 @@ refuses to load a violating file, so the pipeline cannot run outside policy:
 |---|---|
 | P1 covered-models | Fable/Mythos-class Anthropic models, direct or on Bedrock (30-day retention, not ZDR-eligible), need `anthropic_covered_models_authorized: true` and an authorization reference |
 | P2 deepseek-on-prem | DeepSeek, Qwen and GLM only through an OpenAI-compatible endpoint on an RFC 1918, loopback, IPv6 unique-local, `.internal`/`.local`/`.lan` or declared `private_dns_suffixes` host; the DeepSeek, DashScope and Zhipu (bigmodel.cn, z.ai) vendor APIs are rejected, and so are link-local and documentation addresses. A model is PRC-affiliated by its family, its model id or its host, so a misdeclared `family: other` fails instead of switching P2 off |
-| P3 panel-size | reviewers and judges each span at least three model families; exactly two only with a stated `reduced_panel_reason` (see `config/examples/prc-site.yaml`) |
+| P3 panel-size | reviewers and judges each span at least three model families; exactly two only with a stated `reduced_panel_reason` (see `config/examples/prc-site.yaml`); each judge from a different family; the skeptic not of the only reviewer family |
 | P4 gate-bounds | `gate.self_judge_discount` at most 0.5, `gate.human_threshold_alpha` at least 0.3, every judge's `weight` at least 0.25, `gate.accept_threshold` above 0.5 and at most 0.6667, `gate.min_independent_judges` at least 2 (docs/adr/0012-gate-bounds.md) |
 | P5 data-residency | every non-mock model is `on_prem` or `vendor_api_zdr`, or `vendor_api_retained` with its own `retention_approval_ref`, unless `allow_source_code_to_non_on_prem` is set; `on_prem` must match the endpoint (an OpenAI-compatible server on a private host, not a vendor API or a public URL); an OpenAI-compatible model may claim `vendor_api_zdr`/`vendor_api_retained` only for a host listed in `vendor_api_hosts` |
 | P6 psirt-scope | when the PSIRT hand-off is enabled: HTTPS webhook, product set, token from the environment, trigger tiers within A/B and severities within Critical/High |
@@ -627,13 +633,15 @@ and installs into `.mara-tools/bin`, writing `.mara-tools/manifest.json`. Any mi
 `mara/tools/runner.py` executes tools only from that directory, and only at the version the workspace's
 `tools/versions.lock` pins, as `manifest.json` records the install (`mara/tools/pins.py`, the rule the CI scripts
 apply too). A tool missing, or installed at another version, is recorded as not run with the reason, which keeps the
-review incomplete; re-run `scripts/install_tools.py` after a relock. For a tool that is one binary (gitleaks,
-osv-scanner, trivy, zizmor) the installer also records the SHA-256 of the file it installed, and the runner compares
-it each time before it runs the tool: a binary that changed since, or one installed before this was recorded, is not
+review incomplete; re-run `scripts/install_tools.py` after a relock. For a tool that is one file (every `archive`
+or `binary` kind) the installer also records the SHA-256 of the file it installed, and for the four the runner runs
+(gitleaks, osv-scanner, trivy, zizmor) the runner compares it each time before it runs the tool: a binary that changed since, or one installed before this was recorded, is not
 run. It is one more thing to get past, not a boundary, since whoever can write `.mara-tools` can write its manifest;
 semgrep's virtual environment and csp-evaluator's package directory are checked only when installed. PATH is never consulted. `docs/tools-provenance.md` records source, licence, what each verification
-proves and the remaining gaps (gitleaks, semgrep and csp-evaluator publish no signature). CI installs and verifies
-the whole set on every run. The lock also has a `git` kind: `semgrep-rules` is a checkout of
+proves and the remaining gaps (gitleaks, semgrep and csp-evaluator publish no signature). CI's L0 job installs and verifies
+the whole set on every run; the `tests + mock review` job installs gitleaks, semgrep, semgrep-rules and csp-evaluator,
+and with `MARA_REQUIRE_LOCKED_TOOLS` set a test that needs a locked tool fails there when it is missing, instead of
+being skipped (`tests/locked_tools.py`). The lock also has a `git` kind: `semgrep-rules` is a checkout of
 `semgrep/semgrep-rules` at a pinned commit, verified by commit id, by a SHA-256 digest over every
 file under the pinned security rulesets, and by the commit's GPG signature (GitHub's web-flow key);
 the rules are read from `.mara-tools/semgrep-rules` at scan time (without them semgrep is recorded as
@@ -790,16 +798,16 @@ finds, decidable from files or not, and never FAIL. `.github/workflows/governanc
 every Monday and posts the table to a `governance-check` tracking issue.
 The first run (2026-09-12) had G-2, G-3, G-5, G-6 pass; G-7 (ML-BOM), G-8 (garak/CyberSecEval), G-9 (a live
 calibration), G-11 (human-queue ticketing), G-12 (PSIRT hook) and G-13 (AI-literacy records) failed
-on that first run; G-1, G-4 and G-10 needed human evidence. Since then every item has a mechanism
-and is machine-decidable: G-11 requires the config to file GitHub issues, a runner of the ticket sync (a workflow step, or the Pilot
+on that first run; G-1, G-4 and G-10 needed human evidence. Since then every item from G-1 to G-13 has a
+mechanism and is machine-decidable: G-11 requires the config to file GitHub issues, a runner of the ticket sync (a workflow step, or the Pilot
 poller's Sync record in the MARA workspace) and evidence that it ran for real (a backlog it wrote or a decision it recorded; it fails while the job stays in dry-run); G-12 requires a successful endpoint handshake and no overdue confirmed stage;
 G-7 once the platform team has hashed and signed the weights (`docs/ml-bom.md`); G-13 once one
 person per role holds a valid training record (`docs/ai-literacy-training.md`); G-1, G-4 and G-10
 once the policy is approved, live swap drills are recorded and the rollout has started
 (`docs/governance-templates.md`); G-8 once the quarterly red-team evaluation has run on a host with the
-endpoints (`docs/model-eval-runbook.md`). G-9 passes since the first live calibration (2026-10-08,
-`docs/calibration-2026-10-08.md`: Claude Opus 5.5 on Bedrock, Gemini 3.8 Flash and GLM on the five labelled
-samples, 51 labels; its Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked:
+endpoints (`docs/model-eval-runbook.md`). G-9 passes on the live calibrations of 2026-10-08 and
+2026-12-08 (`docs/calibration-2026-10-08.md`, `docs/calibration-2026-12-08.md`: Claude Opus 5.5 on Bedrock, Gemini
+3.8 Flash and GLM on the five labelled samples, 51 labels each; the newer is the evidence once the older passes 90 days; its Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked:
 `docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-10, G-11 and G-13 read their evidence (the baseline
 report, the backlog and decision records, the Sync record, the training register) from the MARA workspace: on the
 shadow phase's host the Weekly governance check (`scripts/governance_weekly.py`, `docs/pilot-runbook.md` section 6)
@@ -913,7 +921,8 @@ governance check G-13 fails naming the three roles. See `docs/ai-literacy-traini
 
 ## Human queue (governance item G-11)
 
-Findings the pipeline will not decide on its own (any L5 `human_reasons`: a judge majority of
+Findings the pipeline will not decide on its own (any L5 `human_reasons`, `mara.scoring.outcome.JURY_HUMAN_REASONS`: an unverified quote, a spliced finding
+(`docs/adr/0013-spliced-findings.md`), a skeptic that abstained, a judge majority of
 `needs_human`, the per-finding `agreement_proxy` below `gate.human_threshold_alpha`, too few independent
 judges, invalid or incomplete judge passes or CVSS vector, position inconsistency, a skeptic refutation
 the jury overrode, tier C at High or above; and, while policy P8 is locked, as it stays on the shipped panel
@@ -921,8 +930,10 @@ the jury overrode, tier C at High or above; and, while policy P8 is locked, as i
 become `HumanQueueItem`s in
 `out/human_queue.md/json` with the full un-blinded context: finder families, the skeptic's verdict,
 the red team's call and every judge vote from both passes. `scripts/human_queue_issues.py` opens one
-GitHub issue per item (deduplicated by its v2 key: a SHA-256 over the target identity, the reviewed tree's
-revision, the context hash, file, line and CWE; legacy 12-hex keys are never auto-synced; a key with an open ticket, a closed
+GitHub issue per item (deduplicated by its v3 queue key: a SHA-256 over the target identity, the reviewed tree's
+revision, the context hash, the finding's dimension, file, line, CWE and whether its quote is verified; a decision under
+a v2 key, which names only a place, answers its ticket but is never usable (`docs/adr/0011-claim-identity.md`); legacy
+12-hex keys are never auto-synced; a key with an open ticket, a closed
 one that was not withdrawn as not planned, or a recorded decision is never filed again) and, with `--sync-decisions`,
 turns closed tickets labelled `decision:true-positive` / `decision:false-positive` into
 `calib/decisions/<key>.json` (several closed tickets for one key: a trained adjudicator's decision when they
@@ -1057,7 +1068,8 @@ Prototype. The CVSS 4.0 calculator is verified against FIRST's reference impleme
 weighted score, tiering and blinding logic are unit-tested. The live providers have been exercised against
 the production panel (Claude on Bedrock, Gemini, self-hosted GLM): live calibrations ran on 2026-10-08
 (`docs/calibration-2026-10-08.md`, exchange version 1) and 2026-12-08 (`docs/calibration-2026-12-08.md`, G-9,
-`mara.exchange.EXCHANGE_VERSION` 6, setting the current baseline). The vote weights in `config/mara.yaml` are still
+exchange version 6). `mara.exchange.EXCHANGE_VERSION` is now 8, so the next live calibration starts a new comparable
+series and is the first to measure the panel admission threshold (G-14). The vote weights in `config/mara.yaml` are still
 1.0: both calibrations ran on 51 synthetic labels without human adjudications, and adopting suggested weights waits for
 human decisions and review of the 2026-12-08 reliability signals (`docs/assessment-2026-10-12.md`, question 59). Since
 v0.9.0 reviews can also be started and read from the local workbench (`mara serve`); its end-to-end tests and browser
