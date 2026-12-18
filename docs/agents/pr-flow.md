@@ -4,7 +4,9 @@ A change that becomes a pull request goes through these steps in order. Each end
 
 1. **Branch from the latest main.** `git fetch`, then `git switch -c <name> origin/main`. Done when
    `git log origin/main..HEAD` is empty and, for a change started from an issue, the issue carries its `## Agent Brief`
-   comment (`docs/agents/issue-tracker.md`, "Agent briefs", for the rule and its lookup).
+   comment (`docs/agents/issue-tracker.md`, "Agent briefs", for the rule and its lookup). When the issue has a handoff
+   (`GLOSSARY.md`), the change is one of the pull requests its open work names, with the scope it gives that pull
+   request.
 2. **Red first.** Write the failing test at a seam the owner has confirmed (`mattpocock-skills:tdd`). Done when it fails
    for the reason you meant: read the failure message, not only the exit code. A change of documents or tests only has
    no red stage: say so in the body, and say which assertions you proved sensitive some other way (a test that fails
@@ -190,17 +192,21 @@ A change that becomes a pull request goes through these steps in order. Each end
    -n l0-sarif`, `<run>` from the `Change run <run>` line, or, when the semgrep line is not clean and no such line is
    printed, from the `/actions/runs/<run>/` of the job's link) by `scripts/semgrep_diff.py`, which names each timeout
    of either: a rule that timed out on a file drops that rule's hits there.
+   Every push to the branch after the first, while its pull request is open, is yours: a new commit with `git push
+   origin <branch>`, a rebuilt or rebased branch with `git push --force-with-lease origin <branch>`. GitHub answers each
+   with a `Bypassed rule violations` list, `Cannot update this protected ref` among its lines: the ruleset R1
+   (`.github/dependabot.yml`, its opening comment) is bypassed by the owner's account the push runs as. Look at GitHub
+   as above, and run `pr_checks.py` again on the new head.
 7. **Give the owner the merge command once step 6's `pr_checks.py` has exited 0**, with the full 40-character head SHA,
    and do not run it. Until then, say what you are waiting for and leave the command out: a command in the conversation
    is one the owner may run, and GitHub refuses a merge while a required check is pending. `git fetch` once more and
-   check that `origin/main` has not moved since step 6; if it has, rebase and push again, because the branch would no
-   longer be up to date and CI runs again, and give the command once `pr_checks.py` has exited 0 on the new head. When
-   the owner runs that push and says so with no `<bash-input>` block, look at GitHub as in step 6, here by the pull
-   request's head (`gh pr view <n> --repo chinchiang/MultiAgentAlpha --json headRefOid`) giving the SHA `git rev-parse
-   HEAD` gives. The ruleset R1 `update` rule keeps the state `BLOCKED` even when the checks pass, which is why the
-   command has `--admin`: `! gh pr merge <n> --repo chinchiang/MultiAgentAlpha --merge --admin --delete-branch
-   --match-head-commit <sha>`. A `HTTP 404: Reference does not exist` from `--delete-branch` only means the remote
-   branch was already deleted; it is not a failure.
+   check that `origin/main` has not moved since step 6; if it has, rebase and push again (`--force-with-lease`, step 6),
+   because the branch would no longer be up to date and CI runs again, and give the command once `pr_checks.py` has
+   exited 0 on the new head: the pull request's head (`gh pr view <n> --repo chinchiang/MultiAgentAlpha --json
+   headRefOid`) gives the SHA `git rev-parse HEAD` gives. The ruleset R1 `update` rule keeps the state `BLOCKED` even
+   when the checks pass, which is why the command has `--admin`: `! gh pr merge <n> --repo chinchiang/MultiAgentAlpha
+   --merge --admin --delete-branch --match-head-commit <sha>`. A `HTTP 404: Reference does not exist` from
+   `--delete-branch` only means the remote branch was already deleted; it is not a failure.
 8. **After the owner says it is merged, look at GitHub before anything else.** `gh pr view <n> --repo
    chinchiang/MultiAgentAlpha --json state,mergeCommit` says `MERGED`, and `origin/main` carries the new version. When
    it does not, find the cause: when no `<bash-input>` block shows either, the command did not run (step 6). When GitHub
