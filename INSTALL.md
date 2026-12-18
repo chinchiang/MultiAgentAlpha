@@ -92,9 +92,9 @@ source .venv/bin/activate            # Windows PowerShell: .venv\Scripts\Activat
 python -m pip install -e ".[dev]"
 ```
 
-這樣安裝失去 hash 保護，pip 會依 `pyproject.toml` 的版本下限自行解析，適合個人試用，不適合當作受控環境。要在其他平台得到同等保護，可在該平台上執行 `python scripts/relock_requirements.py --from-pyproject dev --any-platform --out <檔名>` 自行產生該平台的閉包。
+這樣安裝失去 hash 保護，pip 會在 `pyproject.toml` 宣告的版本範圍內自行解析（上限怎麼定見該檔的註解），仍可能裝到 CI 沒跑過的版本。適合個人試用，不適合當作受控環境。要在其他平台得到同等保護，可在該平台上執行 `python scripts/relock_requirements.py --from-pyproject dev --any-platform --out <檔名>` 自行產生該平台的閉包。
 
-This loses the hash protection: pip resolves from the lower bounds in `pyproject.toml`. Fine for trying the tool out, not for a controlled environment. For the same protection elsewhere, run `python scripts/relock_requirements.py --from-pyproject dev --any-platform --out <file>` on that platform to produce its own closure.
+This loses the hash protection: pip resolves within the version ranges `pyproject.toml` declares (its comments say how the upper bounds are set), so it can still pick versions CI has not run. Fine for trying the tool out, not for a controlled environment. For the same protection elsewhere, run `python scripts/relock_requirements.py --from-pyproject dev --any-platform --out <file>` on that platform to produce its own closure.
 
 ### 2.4 驗證 / Verification
 
