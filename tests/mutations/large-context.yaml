@@ -3,7 +3,7 @@ mutations:
   - name: the pipeline ignores the repository limit
     file: src/mara/pipeline.py
     caught_by: tests/test_large_context.py::test_pipeline_budget
-    old: 'ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars)'
+    old: 'ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars, store=store)'
     new: 'ctx = build_context(target)'
   - name: incremental rereads ignore the repository limit
     file: src/mara/context/repo_map.py

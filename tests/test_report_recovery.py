@@ -128,3 +128,25 @@ def test_backup_rejects_a_source_replaced_during_copy(tmp_path, monkeypatch):
         recovery.copy_publication(out, backup, None)
     assert pub.read_publication(backup) is None
     assert pub.read_publication(out).id == "next"
+
+
+def test_file_backed_scale(tmp_path):
+    from mara.context import repo_map
+    from mara.context.snapshot import content_store
+
+    target = tmp_path / "repo"
+    target.mkdir()
+    lines = int(os.environ.get("MARA_SCALE_LINES", "10000"))
+    assert lines in (10000, 100000, 1000000)
+    for i in range(lines // 1000):
+        (target / f"entry{i}.py").write_text(f"entry = {i:04d}\n" + "sample_value = 123456789\n" * 999, newline="")
+    with content_store(True, target, tmp_path) as store:
+        ctx = repo_map.build_context(target, max_repository_chars=32_000_000, store=store)
+        assert ctx.complete and len(ctx.content) == lines // 1000
+        paths = []
+        for batch in ctx.batches():
+            assert len(batch.bundle()) <= repo_map.MAX_TOTAL_CHARS
+            paths.extend(batch.content)
+        assert paths == list(ctx.content)
+        if lines == 1000000:
+            assert ctx.content_hash == "7eaaaaec43fba87f3595fa54facb87440343668cb17717f774064003034b21de"

@@ -27,7 +27,7 @@ mutations:
   - name: a review of the whole target counts zero changed files
     file: src/mara/pipeline.py
     caught_by: tests/test_context_increment.py::test_a_review_of_the_whole_target_counts_no_increment
-    old: 'ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars)'
+    old: 'ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars, store=store)'
     new: |-
-      ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars)
+      ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars, store=store)
               self.audit.set(Count.BUNDLE_FILES_CHANGED, 0)

@@ -253,6 +253,10 @@ class LimitsConfig(BaseModel):
 
     model_config = {"extra": "forbid"}
 
+    spool_context: bool = Field(
+        default=False, strict=True, exclude_if=lambda value: not value,
+        description="Keep redacted review content in a private temporary file instead of retaining all source text in memory",
+    )
     max_repository_chars: int | None = Field(
         default=None, ge=1, le=REPOSITORY_CEILING, strict=True, exclude_if=lambda value: value is None,
         description="Total characters retained after redaction across all batches (default 16 million)",

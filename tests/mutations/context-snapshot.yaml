@@ -1,0 +1,13 @@
+focused: [tests/test_snapshot.py]
+mutations:
+  - name: a corrupted snapshot is accepted
+    file: src/mara/context/snapshot.py
+    caught_by: tests/test_snapshot.py::test_disk_content
+    error: Failed
+    old: 'if hashlib.sha256(raw).digest() != digest:'
+    new: 'if False:'
+  - name: the pipeline silently retains the entire repository
+    file: src/mara/pipeline.py
+    caught_by: tests/test_snapshot.py::test_pipeline_disk_mode
+    old: 'with content_store(self.cfg.limits.spool_context, target, self.out_dir) as store:'
+    new: 'with content_store(False, target, self.out_dir) as store:'

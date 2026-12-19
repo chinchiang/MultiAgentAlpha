@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import functools
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +19,7 @@ from .audit import Audit, Count, log_tags
 from .config import MaraConfig
 from .context import repo_map
 from .context.repo_map import RepoContext, build_context, bundle_cost, restrict_to_increment
+from .context.snapshot import content_store
 from .decisions import Selection
 from .invocation import ProviderMode, calibration_answer_key, check_base, check_increment_head, check_provider_mode
 from .progress import Progress
@@ -195,33 +196,34 @@ class Pipeline:
         if base_ref:  # an empty one is no base; a refused one leaves no output directory behind
             check_base(target, base_ref)
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        ctx = self._bundle(target, base_ref)
-        tools, egress = self._tools(target, sarif_dir, provider_mode, answer_key)
-        if base_ref:
-            check_increment_head(target, ctx.commit)
-        # The context calls and the reviewer round are counted before any is made: a round asked in part leaves some
-        # of the bundle unread by some reviewer, at the cost of every exchange it did make. What the ballot round needs
-        # depends on the findings, so it is held by the budget alone, call by call.
-        planned = reviewer_round.planned_exchanges(ctx, self.cfg)
-        over_limit = not egress.blocked and not self.budget.covers(planned)
-        if over_limit:
-            self._say(f"L2: the context and reviewer calls need {planned} exchange(s), the exchange limit is {self.budget.limit}: none is made")
-        if not egress.blocked and not over_limit:  # only a review that will send its bundle asks
-            if self._context_windows(ctx):
-                planned = reviewer_round.planned_exchanges(ctx, self.cfg)
-                if not self.budget.covers(planned):
-                    over_limit = True
-                    self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
-                              f"the exchange limit is {self.budget.limit}: none is made")
-        context_view = self._context(ctx, egress, over_limit)
-        reviewed = reviewer_round.run(ctx, context_view, cfg=self.cfg, providers=self.providers, audit=self.audit, say=self._say,
-                                      progress=self.progress, egress_blocked=egress.blocked, over_exchange_limit=over_limit)
-        ballots = ballot_round.run(ctx, reviewed.findings, cfg=self.cfg, providers=self.providers, audit=self.audit,
-                                   say=self._say, progress=self.progress)
-        if self.budget.refused:
-            self.audit.set(Count.EXCHANGES_REFUSED_AT_LIMIT, self.budget.refused)
-            self._say(f"L5: {self.budget.refused} exchange(s) refused: the exchange limit of {self.budget.limit} was reached")
-        stages = self._score(ctx, tools, egress, context_view, reviewed, ballots, base_ref, over_limit)
+        with content_store(self.cfg.limits.spool_context, target, self.out_dir) as store:
+            ctx = self._bundle(target, base_ref, store)
+            tools, egress = self._tools(target, sarif_dir, provider_mode, answer_key)
+            if base_ref:
+                check_increment_head(target, ctx.commit)
+            # The context calls and the reviewer round are counted before any is made: a round asked in part leaves some
+            # of the bundle unread by some reviewer, at the cost of every exchange it did make. What the ballot round needs
+            # depends on the findings, so it is held by the budget alone, call by call.
+            planned = reviewer_round.planned_exchanges(ctx, self.cfg)
+            over_limit = not egress.blocked and not self.budget.covers(planned)
+            if over_limit:
+                self._say(f"L2: the context and reviewer calls need {planned} exchange(s), the exchange limit is {self.budget.limit}: none is made")
+            if not egress.blocked and not over_limit:  # only a review that will send its bundle asks
+                if self._context_windows(ctx):
+                    planned = reviewer_round.planned_exchanges(ctx, self.cfg)
+                    if not self.budget.covers(planned):
+                        over_limit = True
+                        self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
+                                  f"the exchange limit is {self.budget.limit}: none is made")
+            context_view = self._context(ctx, egress, over_limit)
+            reviewed = reviewer_round.run(ctx, context_view, cfg=self.cfg, providers=self.providers, audit=self.audit, say=self._say,
+                                          progress=self.progress, egress_blocked=egress.blocked, over_exchange_limit=over_limit)
+            ballots = ballot_round.run(ctx, reviewed.findings, cfg=self.cfg, providers=self.providers, audit=self.audit,
+                                       say=self._say, progress=self.progress)
+            if self.budget.refused:
+                self.audit.set(Count.EXCHANGES_REFUSED_AT_LIMIT, self.budget.refused)
+                self._say(f"L5: {self.budget.refused} exchange(s) refused: the exchange limit of {self.budget.limit} was reached")
+            stages = self._score(ctx, tools, egress, context_view, reviewed, ballots, base_ref, over_limit)
         assessment, signature = self._assess(stages, fail_on_gate)
         self.progress.begin("report")
         report = assemble(stages, assessment, self._metadata(signature), cfg=self.cfg, target=target, provider_mode=provider_mode,
@@ -245,10 +247,10 @@ class Pipeline:
         return report
 
     # ------------------------------------------------------------------ stages
-    def _bundle(self, target: Path, base_ref: str | None) -> RepoContext:
+    def _bundle(self, target: Path, base_ref: str | None, store: MutableMapping[str, str] | None = None) -> RepoContext:
         prog = self.progress
         prog.begin("bundle")
-        ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars)
+        ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars, store=store)
         if base_ref:
             # incremental review (assessment #14): keep the changed files, their import
             # neighbours and the manifests/workflows; everything else is excluded, not silently kept

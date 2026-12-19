@@ -10,7 +10,7 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
@@ -127,7 +127,7 @@ class RepoContext:
     workflows: list[Path] = field(default_factory=list)
     entry_points: list[str] = field(default_factory=list)
     entry_points_skipped: int = 0
-    content: dict[str, str] = field(default_factory=dict)
+    content: MutableMapping[str, str] = field(default_factory=dict)
     omitted_imports: dict[str, set[str]] = field(default_factory=dict)
     content_hash: str = ""
     revision: str = ""
@@ -183,9 +183,10 @@ class RepoContext:
     def bundle(self, paths: list[str] | None = None) -> str:
         """Untrusted-data bundle handed to reviewers: every file is fenced and labelled."""
         parts = []
-        for rel, text in self.content.items():
+        for rel in self.content:
             if paths is not None and rel not in paths:
                 continue
+            text = self.content[rel]
             numbered = "\n".join(f"{i + 1:5d}| {line}" for i, line in enumerate(source_lines(fence_safe(text))))
             parts.append(f'<file path="{escape(rel, quote=True)}">\n{numbered}\n</file>')
         return "\n".join(parts)
@@ -328,7 +329,7 @@ def looks_like_text(data: bytes) -> bool:
     return True
 
 
-def _content_hash(content: dict[str, str]) -> str:
+def _content_hash(content: Mapping[str, str]) -> str:
     """Stable hash over the bundled (rel path, sanitized text) pairs, in bundle order."""
     h = hashlib.sha256()
     for rel, sanitized in content.items():
@@ -782,12 +783,15 @@ def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[
     return in_bundle, related
 
 
-def build_context(root: str | Path, *, max_repository_chars: int | None = None) -> RepoContext:
+def build_context(root: str | Path, *, max_repository_chars: int | None = None,
+                  store: MutableMapping[str, str] | None = None) -> RepoContext:
     root = Path(root).resolve()
     limit = MAX_REPOSITORY_CHARS if max_repository_chars is None else max_repository_chars
     if type(limit) is not int or not 1 <= limit <= REPOSITORY_CEILING:
         raise ValueError("invalid repository character limit")
-    ctx = RepoContext(root=root, repository_limit=limit)
+    if store:
+        raise ValueError("expected an empty review snapshot")
+    ctx = RepoContext(root=root, repository_limit=limit, content={} if store is None else store)
     # A git target - a repository root, or a directory tracked in a repository's HEAD (a subdirectory
     # such as fixtures/vuln-sample) - is read through `git ls-files`, which honours the subdirectory and
     # leaves out untracked and ignored local files (an .env, an old out/ with un-blinded reports). A

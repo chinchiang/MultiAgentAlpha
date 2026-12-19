@@ -1053,3 +1053,6 @@ exercise overlapping paths on disk and replace mount and identity queries only f
 
 The streaming mutation list uses a batch iterator that checks the preceding batch was recorded before yielding another,
 and synthetic upstream dependency metadata to check the daily advisory watch without network access.
+
+The snapshot tests exercise a real temporary stream, including concurrent reads, forced corruption and interruption.
+The pipeline test records the context returned by the bundle stage to check the stream has closed after scoring.
