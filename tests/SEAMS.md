@@ -1022,3 +1022,5 @@ Compatibility tests exercise publication on the native filesystem and compare th
 Promotion tests replace only the fixed platform executable path in the shell controller and assert ordered calls and exit codes.
 
 CI permissions tests read workflow YAML and check effective job scopes, checkout credentials and required status names.
+
+The supply signature test substitutes verifier installation and the cosign process, retaining real file and digest checks.

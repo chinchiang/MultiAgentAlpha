@@ -1,0 +1,7 @@
+focused: [tests/test_supply_signature.py]
+mutations:
+  - name: Ignore changed inventory bytes after signature verification
+    file: scripts/supply_signature.py
+    caught_by: tests/test_supply_signature.py::test_signature_policy_and_exact_bytes
+    old: 'if before != (bom.read_bytes(), bundle.read_bytes()):'
+    new: 'if False:'
