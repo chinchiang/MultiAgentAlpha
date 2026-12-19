@@ -52,3 +52,21 @@ Semgrep 回報 6 筆，CyberSecEval 回報 9 筆（CVE-2026-59890 重複一次�
 在 /etc/mara/approvals.toml 的 [sbom] 表填入核准的 identity 與 issuer 完整字串。
 正式流程在核對清單前執行 `python scripts/supply_signature.py`，缺檔、簽署人不符、驗證失敗或內容變更均停止。
 這是審查工具的清單簽章。待部署產出物仍須由平台驗證其來源證明。
+
+## 6C　全專案覆蓋率
+
+使用 Linux x86_64、CPython 3.11 或 3.12 的獨立開發環境，先安裝鎖定的開發與建置相依套件、專案及外部工具。
+以下命令須在同一個 Bash 工作階段執行。每次使用新的暫存目錄，避免合併歷史執行資料。
+
+    set -e
+    export GITHUB_WORKSPACE="$PWD" RUNNER_TEMP="$(mktemp -d)"
+    export COVERAGE_RCFILE="$PWD/tools/coverage.ini"
+    python -m pip install --require-hashes --only-binary=:all: -r tools/coverage-requirements.txt
+    COVERAGE_PROCESS_START="$COVERAGE_RCFILE" MARA_REQUIRE_LOCKED_TOOLS=1 python -m pytest -q -rs
+    python -m coverage combine
+    python -m coverage json -o "$RUNNER_TEMP/coverage.json"
+    python scripts/coverage_gate.py "$RUNNER_TEMP/coverage.json"
+
+CI 在安裝鎖定工具的測試工作執行。依實際敘述數加權，核心至少 97%、腳本 85%、整體 90%，分支另計至少 85%。
+缺少任何 Python 模組或沒有分支資料均失敗。子程序須使用已安裝量測工具的 Python 且繼承啟動設定。
+隔離環境及遭強制終止的程序可能不回報。覆蓋率不代表每項安全性質均經驗證。

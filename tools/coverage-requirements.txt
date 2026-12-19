@@ -1,0 +1,4 @@
+# Coverage.py for Linux x86_64 CPython 3.11 and 3.12
+coverage==7.18.0 \
+    --hash=sha256:14574d625824113d0447912fe0b67ac98f89c2fbd53e4216d00f832b76b05bd6 \
+    --hash=sha256:d1a1a25e4b1090df14e09d75f6d9d72540533861ddc1c42e496aa00a92a49155

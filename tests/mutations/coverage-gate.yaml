@@ -1,0 +1,7 @@
+focused: [tests/test_coverage_gate.py]
+mutations:
+  - name: Ignore small deficits by rounding to the nearest integer
+    file: scripts/coverage_gate.py
+    caught_by: tests/test_coverage_gate.py::test_gate_checks_each_threshold_without_rounding
+    old: 'failed |= 100 * a < minimum * b'
+    new: 'failed |= round(100 * a / b) < minimum'

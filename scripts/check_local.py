@@ -189,6 +189,7 @@ OSV_SCANS = {
                     "--lockfile", "tools/dev-requirements.txt",
                     "--lockfile", "tools/dev-requirements-py312.txt", "--lockfile", "tools/dev-requirements-py313.txt",
                     "--lockfile", "tools/compat-requirements.txt",
+                    "--lockfile", "tools/coverage-requirements.txt",
                     "--lockfile", "tools/typecheck-requirements.txt", "--lockfile", "tools/build-requirements.txt",
                     "--config", "tools/osv-scanner.toml"),
     "osv-model-eval": ("--lockfile", "tools/model-eval-requirements.txt", "--config", "tools/osv-model-eval.toml"),
