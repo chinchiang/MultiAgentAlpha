@@ -1,0 +1,12 @@
+focused: [tests/test_reviewer_round.py, tests/test_upstream_watch.py]
+mutations:
+  - name: all batches are materialized before the first review
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_reviewer_round.py::test_batch_is_audited_before_reading_next
+    old: 'for batch in ctx.batches():'
+    new: 'for batch in list(ctx.batches()):'
+  - name: an upstream import removal goes unnoticed
+    file: scripts/upstream_watch.py
+    caught_by: tests/test_upstream_watch.py::test_changed_constraints_require_review
+    old: 'changed.append(module)'
+    new: 'pass'

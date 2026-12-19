@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import partial
 from itertools import combinations
 
 from .agents import reviewer
@@ -77,29 +79,29 @@ def _review(ctx: RepoContext, context_view: ContextView | None, *, cfg: MaraConf
     their unknown standard references stripped. Distinct reviewer models run concurrently across families (one worker
     per reviewer, so no provider is called concurrently), and replies are recorded in deterministic batch/dimension/
     reviewer order."""
-    batches = list(ctx.batches())
     reviewers = list(cfg.roles.reviewers)
 
-    def _ask_reviewer(name: str):
+    def _ask_reviewer(batch: RepoContext, name: str):
         prov = providers[name]
-        # every exchange plants a canary of its own (agents.base.extraction_exchange)
         return [reviewer.review_dimension(prov, batch, dim, context_view=context_view,
                                           context_dimensions=cfg.context_dimensions, verify_ctx=ctx)
-                for batch in batches for dim in cfg.dimensions]
+                for dim in cfg.dimensions]
 
-    if len(reviewers) > 1 and batches and cfg.dimensions:
-        with ThreadPoolExecutor(max_workers=len(reviewers)) as pool:
-            by_reviewer = dict(zip(reviewers, pool.map(_ask_reviewer, reviewers), strict=True))
-    else:
-        by_reviewer = {name: _ask_reviewer(name) for name in reviewers}
     raw: list[Finding] = []
-    for idx, (_batch, dim) in enumerate((batch, dim) for batch in batches for dim in cfg.dimensions):
-        for name in reviewers:
-            prov = providers[name]
-            findings, rec = by_reviewer[name][idx]
-            audit.record(rec)
-            raw.extend(findings)
-            say(f"L2: {dim} × {prov.family.value}: {len(findings)} finding(s)" + log_tags(rec))
+    with ExitStack() as stack:
+        pool = None
+        if len(reviewers) > 1 and cfg.dimensions:
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=len(reviewers)))
+        for batch in ctx.batches():
+            ask = partial(_ask_reviewer, batch)
+            answers = list(pool.map(ask, reviewers)) if pool else list(map(ask, reviewers))
+            for idx, dim in enumerate(cfg.dimensions):
+                for name, replies in zip(reviewers, answers, strict=True):
+                    prov = providers[name]
+                    findings, rec = replies[idx]
+                    audit.record(rec)
+                    raw.extend(findings)
+                    say(f"L2: {dim} × {prov.family.value}: {len(findings)} finding(s)" + log_tags(rec))
     # assign ids and strip unknown standard references. Ids are content-ordered (file, line,
     # cwe, dimension, title) rather than call-ordered: consecutive ids no longer reveal which
     # findings shared a reviewer call, so the blinded view leaks no grouping (judge.md promises

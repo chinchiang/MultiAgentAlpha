@@ -1050,3 +1050,6 @@ replace the independent signature verifier. The production gate test records cla
 
 `runner-guard.yaml` checks the hosted shell against a substitute gh command and real jq. The Linux runner tests
 exercise overlapping paths on disk and replace mount and identity queries only for the privileged layout.
+
+The streaming mutation list uses a batch iterator that checks the preceding batch was recorded before yielding another,
+and synthetic upstream dependency metadata to check the daily advisory watch without network access.

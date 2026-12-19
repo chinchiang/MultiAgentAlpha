@@ -23,7 +23,7 @@ mutations:
   - name: reviewer round runs families sequentially
     file: src/mara/reviewer_round.py
     caught_by: tests/test_reviewer_round.py::test_reviewer_families_run_concurrently_and_record_in_deterministic_order
-    old: '    if len(reviewers) > 1 and batches and cfg.dimensions:'
+    old: '    if len(reviewers) > 1 and cfg.dimensions:'
     new: '    if False:'
   - name: ballot round runs judge families sequentially
     file: src/mara/ballot_round.py

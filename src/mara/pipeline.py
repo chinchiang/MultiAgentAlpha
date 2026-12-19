@@ -156,13 +156,14 @@ class Pipeline:
         or said a window: its context window against what the largest batch's prompt needs (mara.context_window), a
         warning when it is smaller, never a refusal. When a model reports a smaller window, tightens ctx.max_batch_chars
         so subsequent batches fit that window and returns True."""
-        sizes = [sum(bundle_cost(path, text) for path, text in batch.content.items()) for batch in ctx.batches()]
-        if not sizes:
+        sizes = (sum(bundle_cost(path, text) for path, text in batch.content.items()) for batch in ctx.batches())
+        largest = max(sizes, default=None)
+        if largest is None:
             return False
         readers = dict.fromkeys([*self.cfg.roles.reviewers, *([self.cfg.roles.context] if self.cfg.roles.context else [])])
         windows = [context_window.Window(name, self.providers[name].asks_context_window, self.providers[name].context_window())
                    for name in readers]
-        for line in context_window.lines(windows, max(sizes)):
+        for line in context_window.lines(windows, largest):
             self._say(line)
         current = ctx.max_batch_chars if ctx.max_batch_chars is not None else repo_map.MAX_TOTAL_CHARS
         limit = context_window.batch_char_limit(windows, current)

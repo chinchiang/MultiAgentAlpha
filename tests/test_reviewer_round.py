@@ -185,3 +185,20 @@ def test_ballot_judge_families_run_concurrently_and_preserve_order(tmp_path):
     judge_logs = [line for line in logs if line.startswith("L4: judge ")]
     assert len(judge_logs) == 2 and "deepseek" in judge_logs[0] and "nemotron" in judge_logs[1]
     assert len(ballots.votes) == 4
+
+
+def test_batch_is_audited_before_reading_next(tmp_path, monkeypatch):
+    cfg = load_config(ROOT / "config/mara.mock.yaml", Workspace(ROOT))
+    providers = {n: _answering(cfg.model_by_name(n), _reply()) for n in cfg.roles.reviewers}
+    said = []
+    width = len(cfg.roles.reviewers) * len(cfg.dimensions)
+    ctx = RepoContext(root=tmp_path, content=CONTENT)
+
+    def batches():
+        for index, (name, text) in enumerate(CONTENT.items()):
+            assert len(said) == index * width
+            yield RepoContext(root=tmp_path, content={name: text})
+
+    monkeypatch.setattr(ctx, "batches", batches)
+    assert reviewer_round._review(ctx, None, cfg=cfg, providers=providers, audit=Audit(), say=said.append) == []
+    assert len(said) == 2 * width and said[:width] == said[width:]

@@ -50,3 +50,6 @@ jobs:
       - name: Check dated exceptions and warn 30 days before expiry
         if: ${{ !cancelled() }}
         run: python3 scripts/ignore_expiry.py
+      - name: Check upstream constraints without installing candidate releases
+        if: ${{ !cancelled() }}
+        run: python3 scripts/upstream_watch.py
