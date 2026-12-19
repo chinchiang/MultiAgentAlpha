@@ -29,3 +29,17 @@
 
 流程依序查驗可信工具清單、企業治理與實際審查，只有全部成功才呼叫部署介面。執行器和部署介面由平台提供。
 僅可採認該提交成功執行的 release 工作，略過、取消或逾時都不得發布。
+
+## 跨平台相容性檢查
+
+`compatibility.yml` 於 work、main 推送、合併請求或手動觸發時，在 Ubuntu 24.04 x64、Windows 2025 x64
+與 macOS 15 arm64 使用 Python 3.12。測試涵蓋命令列、中文路徑下的報告更新、檔案鎖、評分、裁決與 SARIF 格式。
+須分別查閱三個工作結果。此矩陣未驗證各平台的外部掃描工具，完整回歸仍在 Linux 執行。
+
+更新 `tools/compat-requirements.txt` 時，沿用 `tools/dev-requirements-py312.txt` 的版本，另固定 Windows
+所需的 colorama。每個平台以 `python -m pip download --only-binary=:all: --no-deps -r pins.txt -d wheels`
+取得安裝檔。pins.txt 每行只放套件名稱、雙等號與版本。將同一套件的三平台 SHA-256 去重後一併列入鎖定檔。
+重新產生清單並核對 PyPI，再以三平台測試確認相依套件完整。
+
+    python scripts/supply_bom.py --verify-index --out sbom/tools.cdx.json
+    python scripts/check_local.py --only osv
