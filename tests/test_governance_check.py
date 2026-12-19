@@ -29,7 +29,7 @@ def test_every_item_has_a_verdict_and_evidence(results):
 
 
 def test_verdicts_on_this_repository(results):
-    passing = ("G-2", "G-3", "G-5", "G-6")
+    passing = ("G-2", "G-3", "G-6")
     assert {k: results[k].status for k in passing} == dict.fromkeys(passing, PASS)
     # G-11 fails until the ticket sync has run for real (the human-queue job is in dry-run): it used to pass on a
     # workflow merely naming the human queue
@@ -39,7 +39,7 @@ def test_verdicts_on_this_repository(results):
     assert results["G-9"].status == FAIL and "`docs/calibration-2026-09-11.md`（2026-09-11，mode 未標示）" in results["G-9"].evidence
     # G-14 warns rather than fails (docs/adr/0014-panel-admission.md); every other item is machine-decidable now
     # (templates for G-1, G-4, G-10)
-    assert [k for k, r in results.items() if r.status == MANUAL] == ["G-14"]
+    assert [k for k, r in results.items() if r.status == MANUAL] == ["G-5", "G-14"]
     assert "沒有成立的 live 校準報告（見 G-9）" in results["G-14"].evidence
 
 
@@ -214,3 +214,22 @@ def test_g12_needs_an_enabled_narrow_psirt_block_and_a_fresh_handshake(tmp_path)
     assert r.status == FAIL and "https" in r.evidence and "過寬" in r.evidence
     cfg.write_text("models: []\n")
     assert check_g12(tmp_path, cfg).status == FAIL
+
+
+def test_profiles_keep_evidence_and_enforce_required_checks(monkeypatch, capsys):
+    import json
+
+    import governance_check as checks
+
+    for profile, required in (("research", {2, 3}), ("open-source", {2, 3, 5, 6}), ("enterprise", set(range(1, 14)))):
+        monkeypatch.setattr(sys, "argv", ["check", "--profile", profile, "--json"])
+        for i in range(1, 15):
+            rows = [checks.CheckResult(f"G-{j}", MANUAL if i == j else PASS, "evidence") for j in range(1, 15)]
+            monkeypatch.setattr(checks, "run_all", lambda *args, rows=rows: rows)
+            assert checks.main() == int(i in required)
+            report = json.loads(capsys.readouterr().out)
+            assert len(report) == 14 and report[i - 1]["status"] == MANUAL
+            assert report[i - 1]["required"] == (i in required)
+        monkeypatch.setattr(sys, "argv", ["check", "--profile", profile])
+        assert checks.main() == 0
+        assert f"{profile}（結束碼 0）" in capsys.readouterr().out

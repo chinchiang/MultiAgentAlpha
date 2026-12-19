@@ -46,5 +46,5 @@ mutations:
   - name: the 3.11 environment is installed without the hashes
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_the_3_11_environment_is_built_from_the_dev_closure_and_again_only_when_it_changes
-    old: 'lambda python: _pip(python, "--require-hashes", "--only-binary=:all:", "-r", str(ROOT / PY311_REQUIREMENTS))'
-    new: 'lambda python: _pip(python, "--only-binary=:all:", "-r", str(ROOT / PY311_REQUIREMENTS))'
+    old: '_pip(python, "--require-hashes", "--only-binary=:all:", "-r", str(ROOT / lock))'
+    new: '_pip(python, "--only-binary=:all:", "-r", str(ROOT / lock))'

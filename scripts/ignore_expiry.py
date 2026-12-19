@@ -62,3 +62,67 @@ def warn(path: Path, entries: list[tuple[str, dt.date | None]], today: dt.date |
     for m in msgs:
         print(f"::warning file={path.as_posix()}::{m}")
     return len(msgs)
+
+
+def review(root: Path, today: dt.date, *, require_approval: bool) -> list[str]:
+    """Bind each approval to one scanner configuration and the exact dependency lock."""
+    import hashlib
+
+    import yaml
+
+    tools = root / "tools"
+    owners = tomllib.loads((tools / "exception-owners.toml").read_text())
+    problems = []
+    expected = {}
+    if osv_entries(tools / "osv-scanner.toml"):
+        problems.append("runtime exceptions are forbidden")
+    for name in ("semgrep", "cyberseceval", "model-eval"):
+        policy = tools / f"osv-{name}.toml"
+        lock = tools / f"{name}-requirements.txt"
+        rows = tomllib.loads(policy.read_text()).get("IgnoredVulns", [])
+        owner = owners[name]
+        for row in rows:
+            key = (row["id"], lock.relative_to(root).as_posix())
+            until = _as_date(row.get("ignoreUntil"))
+            if (key in expected or not key[0].strip() or not row.get("reason", "").strip()
+                    or not until or until <= today or not owner["owner"].strip()):
+                problems.append(f"{name}: invalid, duplicate or expired exception {key[0]}")
+            expected[key] = until
+        digest = hashlib.sha256(policy.read_bytes() + b"\0" + lock.read_bytes()).hexdigest()
+        if rows and (require_approval or owner["approval"] or owner["sha256"]):
+            if not owner["approval"].strip() or owner["sha256"] != digest:
+                problems.append(f"{name}: approval required for {len(rows)} exceptions sha256={digest}")
+    trivy = yaml.safe_load((tools / "trivyignore.yaml").read_text())
+    if any(v for k, v in trivy.items() if k != "vulnerabilities"):
+        problems.append("unexpected Trivy exceptions")
+    actual = {}
+    for item in trivy.get("vulnerabilities") or []:
+        if not item.get("statement", "").strip() or not item.get("paths") or set(item) - {"id", "statement", "expired_at", "paths"}:
+            problems.append(f"invalid Trivy exception {item['id']}")
+        for path in item.get("paths", []):
+            key = (item["id"], path)
+            if key in actual:
+                problems.append(f"duplicate Trivy exception {key}")
+            actual[key] = _as_date(item.get("expired_at"))
+    if expected != actual:
+        problems.append("Trivy exception paths, IDs or dates differ from OSV")
+    return problems
+
+
+def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--require-approval", action="store_true")
+    args = ap.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    for path in sorted((root / "tools").glob("osv-*.toml")):
+        warn(path, osv_entries(path))
+    errors = review(root, dt.date.today(), require_approval=args.require_approval)
+    for error in errors:
+        print(error)
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

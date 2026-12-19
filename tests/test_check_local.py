@@ -80,12 +80,12 @@ def test_the_suite_runs_with_the_options_ci_runs_it_with():
 
 
 def test_the_type_check_environment_is_the_closure_the_ci_type_check_job_installs_in_its_order():
-    """The type-check job (CPython 3.12) installs three hash-pinned requirement files, the package itself between the
-    second and the third; a local environment built from anything else would type-check against other versions."""
+    """The type-check job (CPython 3.12) installs four hash-pinned requirement files, the package itself between the
+    third and the fourth; a local environment built from anything else would type-check against other versions."""
     job = WORKFLOW[:WORKFLOW.index("Type check (mypy")]
     steps = job[job.rindex("- name: Install"):]
     installed = re.findall(r"-r (tools/\S+\.txt)|(-e \.)", steps)
-    assert [r or e for r, e in installed] == [*check_local.TYPECHECK_REQUIREMENTS[:2], "-e .", check_local.TYPECHECK_REQUIREMENTS[2]]
+    assert [r or e for r, e in installed] == [*check_local.TYPECHECK_REQUIREMENTS[:-1], "-e .", check_local.TYPECHECK_REQUIREMENTS[-1]]
     assert "run: python3 -m mypy\n" in WORKFLOW
 
 
@@ -618,7 +618,8 @@ def test_the_3_11_environment_is_built_from_the_dev_closure_and_again_only_when_
     monkeypatch.setattr(check_local, "_pip", lambda python, *args: installed.append(args))
     assert check_local.py311_python("/py311") == venv / "bin" / "python"
     assert made == [["/py311", "-m", "venv", str(venv)]]
-    assert installed == [("--require-hashes", "--only-binary=:all:", "-r", str(reqs))]
+    assert installed == [("--require-hashes", "--only-binary=:all:", "-r", str(path))
+                         for path in (check_local.ROOT / "tools/pip-requirements.txt", reqs)]
     assert check_local.py311_python("/py311") == venv / "bin" / "python" and len(made) == 1, "the stamp matches: reused"
     reqs.write_text("pyyaml==6.0.4\n", encoding="utf-8")
     assert check_local.py311_python("/py311") == venv / "bin" / "python" and len(made) == 2, "the closure changed: rebuilt"

@@ -1010,3 +1010,19 @@ change to any of these changes what that test expects. `test_tools_csp.py`, `tes
 calls `count` and `main(parts, threshold)` directly (so CLI argument parsing lives in `_cli`, leaving `main`'s signature
 intact), and runs `scripts/build_html.py` and `scripts/count_words.py` as child processes for `--help` and unknown
 flags.
+
+Governance profiles use governance_check.main with patched run_all results and sys.argv, checking JSON and Markdown.
+
+Production dispatch tests run the workflow shell with temporary substitutes for the trusted interpreter and deployment program.
+
+Release evidence tests substitute registry responses and verifier metadata, keeping hashes, schema checks and CLI parsing real.
+
+Compatibility tests exercise publication on the native filesystem and compare the matrix pins with the Python 3.12 lock.
+
+Promotion tests replace only the fixed platform executable path in the shell controller and assert ordered calls and exit codes.
+
+CI permissions tests read workflow YAML and check effective job scopes, checkout credentials and required status names.
+
+The supply signature test substitutes verifier installation and the cosign process, retaining real file and digest checks.
+
+Coverage tests use synthetic per-module counts. Operational script tests substitute network and Git calls and isolate file writes.

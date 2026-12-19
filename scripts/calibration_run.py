@@ -31,10 +31,13 @@ import json
 import os
 import subprocess
 import sys
+import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
 from mara import process_group  # noqa: E402
 from mara.audit import failed_calls  # noqa: E402
 from mara.config import load_config  # noqa: E402
@@ -45,6 +48,37 @@ def said(r: subprocess.CompletedProcess) -> str:
     """Every line a child said, its stdout's then its stderr's, for a failure to show what it said before the line that
     ends it."""
     return "\n".join([*r.stdout.strip().splitlines(), *r.stderr.strip().splitlines()])
+
+
+def live_inputs(cfg) -> list[str]:
+    from mara.credentials import credential
+
+    errors = []
+    for m in cfg.models:
+        if m.provider == "gemini" or (m.api_key_env and m.provider in {"anthropic", "openai_compatible"}):
+            info = credential(m.provider, m.api_key_env, os.environ)
+            if not info["present"]:
+                errors.append(f"{m.name}: missing {info['env']}")
+        if m.provider == "openai_compatible":
+            host = (urlsplit(m.base_url or "").hostname or "").rstrip(".")
+            if host in {"", "example", "invalid"} or host.endswith((".example", ".invalid")):
+                errors.append(f"{m.name}: placeholder endpoint")
+    return errors
+
+
+def live_reports(samples: list[Path], out: Path, cfg, ids: dict[str, str]) -> None:
+    from review_gate import published, verify_roster
+
+    from mara.invocation import ProviderMode, ReviewInvocation
+
+    if {p.parent.name for p in out.glob("*/report.json")} != set(ids):
+        raise ValueError("unexpected sample reports")
+    for sample in samples:
+        inv = ReviewInvocation(sample, None, ProviderMode.live, out / sample.name, publication_id=ids[sample.name])
+        report = published(inv, cfg)
+        verify_roster(report, cfg)
+        if report.coverage["complete"] is not True or report.coverage["omitted"]:
+            raise ValueError(f"{sample.name}: incomplete coverage")
 
 
 def main() -> int:
@@ -85,10 +119,21 @@ def main() -> int:
         print("ERROR: check-config failed; fix the policies before calibrating", file=sys.stderr)
         return 2
     print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr.strip()[-200:])
+    a.out_dir = a.out_dir.resolve()
+    a.samples_dir = a.samples_dir.resolve()
     samples = sorted(p for p in a.samples_dir.iterdir() if p.is_dir())
     if not samples:
         print(f"ERROR: no samples under {a.samples_dir}", file=sys.stderr)
         return 2
+    ids = {s.name: uuid.uuid4().hex for s in samples}
+    if a.mode == "live":
+        errors = live_inputs(cfg)
+        if a.out_dir.exists() and (not a.out_dir.is_dir() or any(a.out_dir.iterdir())):
+            errors.append("use a new output directory")
+        errors.extend(f"{s.name}: missing labels.json" for s in samples if not (s / "labels.json").is_file())
+        if errors:
+            print("ERROR: " + ", ".join(errors), file=sys.stderr)
+            return 2
     for s in samples:
         out = a.out_dir / s.name
         # a previous run's report must never stand in for this one
@@ -97,6 +142,8 @@ def main() -> int:
         # Only for the labelled samples under calib/samples/; anything else (calib/corpora/...) keeps the strict preflight.
         seeded = resolve("calib/samples", ws.root).resolve() in s.resolve().parents
         cmd = [*base, "review", str(s), "--config", str(config), "--provider", a.mode, "--out", str(out)] + (["--calibration-sample"] if seeded else [])
+        if a.mode == "live":
+            cmd.extend(["--publication-id", ids[s.name]])
         print(f"+ {' '.join(cmd)}")
         r = process_group.run_child(cmd, **io)
         # exit 2 is a blocked gate in the blocking phase, still a completed review - but a usage error
@@ -117,6 +164,13 @@ def main() -> int:
                   "no report, calib/history.json or calib/latest.json is written", file=sys.stderr)
             return 1
 
+    if a.mode == "live":
+        try:
+            live_reports(samples, a.out_dir, cfg, ids)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+
     # assessment #10: the calibration reference set must not rely on human labels alone. Run the
     # locked deterministic tools on every sample; calibrate.py uses their SARIF as a second
     # reference label set and reports each family's recall against it. The SARIF lives under
@@ -130,6 +184,8 @@ def main() -> int:
     report = a.report or ROOT / "docs" / f"calibration-{a.date}.md"
     cmd = [sys.executable, str(ROOT / "scripts" / "calibrate.py"), "--mode", a.mode, "--out-dir", str(a.out_dir), "--samples-dir", str(a.samples_dir),
            "--report", str(report), "--date", a.date.isoformat()]
+    if a.mode == "live":
+        cmd.extend(["--config", str(config)])
     print(f"+ {' '.join(cmd)}")
     r = process_group.run_child(cmd, text=True)
     if a.mode == "live" and r.returncode == 0:

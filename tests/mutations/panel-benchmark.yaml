@@ -1,0 +1,12 @@
+focused: [tests/test_panel_benchmark.py]
+mutations:
+  - name: forget the pending positive in recall
+    file: scripts/panel_benchmark.py
+    caught_by: tests/test_panel_benchmark.py::test_compare_abstentions_and_measurements
+    old: 'positives = sum(case.truth for case in cases)'
+    new: 'positives = tp + counts[True, False]'
+  - name: report partial costs as the full cost
+    file: scripts/panel_benchmark.py
+    caught_by: tests/test_panel_benchmark.py::test_incomplete_study_does_not_impute_zero
+    old: 'complete = len(samples) == len(cases)'
+    new: 'complete = bool(samples)'

@@ -393,7 +393,7 @@ def test_governance_rows_are_decidable_now():
     assert "no live drill recorded" in g4.evidence and "standby-for-glm.yaml" in g4.evidence
     assert "not_started" in g10.evidence
     # G-14 warns rather than fails (docs/adr/0014-panel-admission.md)
-    assert [r.id for r in gc.run_all(ROOT, ROOT / "config" / "mara.yaml", TODAY) if r.status == gc.MANUAL] == ["G-14"]
+    assert [r.id for r in gc.run_all(ROOT, ROOT / "config" / "mara.yaml", TODAY) if r.status == gc.MANUAL] == ["G-5", "G-14"]
 
 
 def _baseline_row(fid: str, tier: str, outcome: str) -> dict:

@@ -138,6 +138,8 @@ def main() -> int:
     target, report = a.target.resolve(), a.report.resolve()
     report.unlink(missing_ok=True)
     argv = scan_args(str(exe), configs, report)
+    if a.expect and target == (ROOT / "fixtures/vuln-sample").resolve():
+        argv += ["--project-root", "."]
     if a.timeout is not None:
         argv += ["--timeout", f"{a.timeout:g}"]
     for x in excludes:

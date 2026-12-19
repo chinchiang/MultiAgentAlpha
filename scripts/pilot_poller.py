@@ -320,7 +320,8 @@ class Poller:
                     queue.write_bytes(published.queue)
                     pull["heads"][head]["keys"] = queue_keys(queue)
                     if run([sys.executable, str(TICKET_SCRIPT), "--queue", str(queue), "--repo", self.a.tickets,
-                            "--config", str(self.a.config)], self.env) != 0:
+                            "--publication", str(self.root / PILOT_REVIEWS / str(number) / head),
+                            "--publication-id", published.id, "--head", head, "--config", str(self.a.config)], self.env) != 0:
                         print(f"ERROR: filing the queue of pull request #{number} at {head} failed; the next run files it",
                               file=sys.stderr)
                         return False

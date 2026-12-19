@@ -80,7 +80,7 @@ def problems(loaded: tool_triage.Loaded, *, today: dt.date, max_days: int, train
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, today: dt.date | None = None) -> int:
     import yaml
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--config", type=Path)
     a = ap.parse_args(argv)
     workspace = Workspace.from_env()
-    today = dt.date.today()
+    today = today or dt.date.today()
     if a.cmd == "draft":
         try:
             report = json.loads(a.report.read_text(encoding="utf-8"))

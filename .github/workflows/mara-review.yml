@@ -36,10 +36,9 @@
 #   - trivy runs only against a database fetched once by scripts/trivy_db.py (OCI digests, UpdatedAt and the
 #     SHA-256 of trivy.db recorded; refused when stale or tampered) with every network path disabled; the
 #     same flow (export/import a bundle) feeds runners without egress
-#   - live model calls are never made in CI: every review step passes --provider mock and no workflow has a
+#   - live model calls are never made in CI: every review step uses a mock fixture and no workflow has a
 #     live switch; a live review runs on a host that reaches the endpoints (docs/model-eval-runbook.md)
-#   - the human-queue job (G-11) is the only job with issues: write (the code-scanning job above has only
-#     security-events: write, and no job has contents: write); it runs on push to
+#   - the human-queue job reads existing decisions only. It runs on push to
 #     main, never on pull_request, and stays in --dry-run until the repository variable
 #     MARA_HUMAN_QUEUE_ISSUES is set to "true"; it never commits (no contents: write), the decisions it syncs
 #     are uploaded as an artifact and mirrored into calib/decisions/ by a person
@@ -53,9 +52,7 @@ on:
     branches: [main]
 # One run per pull request: a newer push cancels the superseded run. Pushes to main do not cancel a running
 # run, but GitHub keeps only one pending run per group: when three merges land while one run is in progress,
-# the middle one's pending run is replaced and its human-queue job does not run (the next run queues the same
-# findings under the same v2 keys (target identity, reviewed-tree revision, context hash, file:line:cwe) while the
-# fixture is unchanged; its commits were scanned by the PR's own gitleaks run).
+# the middle run may be replaced. The next run synchronizes all existing decisions.
 concurrency:
   group: mara-review-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -102,6 +99,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # gh attestation verify
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
           python3 scripts/install_tools.py
           cat .mara-tools/manifest.json
@@ -139,7 +137,7 @@ jobs:
       - name: osv-scanner must report the seeded fixture's known-vulnerable dependency (requests==2.19.0)
         run: python3 scripts/osv_ci.py --target fixtures/vuln-sample --report fixture-osv.sarif --expect-package requests
       - name: osv-scanner on the hash-locked closures this repository installs; any un-ignored advisory fails the job
-        run: python3 scripts/osv_ci.py --lockfile tools/bootstrap-requirements.txt --lockfile tools/dev-requirements.txt --lockfile tools/dev-requirements-py312.txt --lockfile tools/dev-requirements-py313.txt --lockfile tools/typecheck-requirements.txt --lockfile tools/build-requirements.txt --config tools/osv-scanner.toml --report osv.sarif
+        run: python3 scripts/osv_ci.py --lockfile tools/pip-requirements.txt --lockfile tools/bootstrap-requirements.txt --lockfile tools/dev-requirements.txt --lockfile tools/dev-requirements-py312.txt --lockfile tools/dev-requirements-py313.txt --lockfile tools/compat-requirements.txt --lockfile tools/coverage-requirements.txt --lockfile tools/typecheck-requirements.txt --lockfile tools/build-requirements.txt --config tools/osv-scanner.toml --report osv.sarif
       - name: osv-scanner on the isolated model-evaluation closure only
         if: ${{ !cancelled() }}  # scanned even when an earlier closure's scan failed
         run: python3 scripts/osv_ci.py --lockfile tools/model-eval-requirements.txt --config tools/osv-model-eval.toml --report osv-model-eval.sarif
@@ -240,6 +238,7 @@ jobs:
         # extra, every wheel pinned by SHA-256 (scripts/relock_requirements.py); the editable install
         # adds only this repository's own code. No pip install here runs without hashes.
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/dev-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/build-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation -e .
@@ -252,6 +251,7 @@ jobs:
         # page's Content-Security-Policy is assembled at start-up, so scripts/csp_ci.py cannot see it; tests/test_web_static.py
         # grades it with this csp-evaluator (docs/adr/0006-local-web-workbench.md). No token needed.
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
           python3 scripts/install_tools.py --only gitleaks semgrep semgrep-rules csp-evaluator
       - name: Lint
@@ -268,16 +268,30 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: python3 scripts/control_chars.py --base "$BASE_SHA"
+      - name: Install pinned coverage instrumentation
+        run: |
+          python3 -m pip install --require-hashes --only-binary=:all: -r tools/coverage-requirements.txt
       - name: Unit and end-to-end tests (mock providers, no network; tool tests against the locked binaries)
         # the tools are installed above, so a test that needs one fails rather than skips when it is missing
         # (tests/locked_tools.py); the 3.12 and 3.13 jobs install none and leave it unset
         env:
           MARA_REQUIRE_LOCKED_TOOLS: "1"
+          COVERAGE_PROCESS_START: ${{ github.workspace }}/tools/coverage.ini
         run: pytest -q -rs
-      - name: Mock review of the seeded fixture (gate expected to block)
+      - name: Enforce statement and branch thresholds
+        env:
+          COVERAGE_RCFILE: ${{ github.workspace }}/tools/coverage.ini
         run: |
-          mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out out
-          test -s out/report.sarif
+          python3 -m coverage combine
+          python3 -m coverage json -o "$RUNNER_TEMP/coverage.json"
+          python3 scripts/coverage_gate.py "$RUNNER_TEMP/coverage.json"
+      - name: Check scanner exception ownership and expiry
+        run: python3 scripts/ignore_expiry.py
+      - name: Verify dependency and tool inventory against the reviewed baseline
+        run: python3 scripts/supply_bom.py --baseline sbom/tools.cdx.json
+      - name: Verify seeded fixture block (no release approval)
+        run: |
+          python3 scripts/review_gate.py fixture --out out
       - name: Mock review in incremental mode vs the merge base (assessment L1 #14)
         # The same fixture, with the bundle narrowed to the files changed since the base commit
         # plus their import neighbours and the manifests/workflows; everything else is excluded
@@ -291,8 +305,7 @@ jobs:
             echo "no base commit for this event; skipping the incremental review"
             exit 0
           fi
-          mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out out-incremental --base "$BASE_SHA"
-          test -s out-incremental/report.sarif
+          python3 scripts/review_gate.py fixture --out out-incremental --base "$BASE_SHA"
       - name: ML-BOM validates against CycloneDX 1.6 and matches its manifest (G-7)
         run: python3 scripts/ml_bom.py validate --bom sbom/ml-bom.cdx.json --manifest sbom/models.yaml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -325,6 +338,7 @@ jobs:
           cache-dependency-path: tools/*.txt
       - name: Install (hash-pinned 3.12 closure, then the package itself without dependencies)
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/dev-requirements-py312.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/build-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation -e .
@@ -355,6 +369,7 @@ jobs:
           cache-dependency-path: tools/*.txt
       - name: Install (hash-pinned 3.13 closure, then the package itself without dependencies)
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/dev-requirements-py313.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/build-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation -e .
@@ -369,7 +384,7 @@ jobs:
     if: github.event_name == 'push'
     permissions:
       contents: read
-      issues: write     # gh issue create / gh label create; nothing else
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -381,15 +396,11 @@ jobs:
           cache-dependency-path: tools/*.txt
       - name: Install
         run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/pip-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/dev-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/build-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation -e .
-      - name: Mock review of the seeded fixture (produces out/human_queue.json)
-        run: mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out out
-      - name: Open one ticket per queued finding and sync decisions from closed tickets
-        # dry-run (prints the gh commands) until the repository variable MARA_HUMAN_QUEUE_ISSUES is "true".
-        # The synced decisions land in calib/decisions/ on the runner and are uploaded below; this job has no
-        # contents: write, so a person mirrors them into the repository (see docs/human-queue.md).
+      - name: Sync existing decisions only (never file fixture tickets)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -397,11 +408,9 @@ jobs:
         run: |
           flag=--dry-run
           if [ "$LIVE" = "true" ]; then flag=""; fi
-          python3 scripts/human_queue_issues.py --queue out/human_queue.json --repo "$REPO" --sync-decisions $flag
+          python3 scripts/human_queue_issues.py --repo "$REPO" --sync-decisions $flag
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mara-human-queue
           path: |
-            out/human_queue.md
-            out/human_queue.json
             calib/decisions/

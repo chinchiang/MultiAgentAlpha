@@ -72,3 +72,22 @@ def test_warn_prints_github_annotations(capsys):
     n = ie.warn(Path("tools/x.toml"), [("CVE-A", D(2026, 10, 1))], today=D(2026, 9, 27))
     assert n == 1
     assert capsys.readouterr().out.startswith("::warning file=tools/x.toml::CVE-A: exception expires on 2026-10-01 (4 days)")
+
+
+def test_review_binds_approval_to_dependencies_and_policy(tmp_path):
+    import shutil
+
+    shutil.copytree(ROOT / "tools", tmp_path / "tools")
+    today = D(2026, 12, 18)
+    owners = tmp_path / "tools/exception-owners.toml"
+    assert not ie.review(tmp_path, today, require_approval=False)
+    pending = ie.review(tmp_path, today, require_approval=True)
+    assert len(pending) == 2
+    for error in pending:
+        text = owners.read_text().replace('approval = ""', 'approval = "review-1"', 1)
+        owners.write_text(text.replace('sha256 = ""', f'sha256 = "{error.split("=")[-1]}"', 1))
+    assert not ie.review(tmp_path, today, require_approval=True)
+    for name in ("osv-semgrep.toml", "cyberseceval-requirements.txt"):
+        path = tmp_path / "tools" / name
+        path.write_bytes(path.read_bytes() + b"\n")
+    assert len(ie.review(tmp_path, today, require_approval=True)) == 2

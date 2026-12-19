@@ -434,3 +434,78 @@ def test_registry_hashes_cli_writes_files_and_revision_and_refuses_non_hf_source
     assert mlbom.component_problems(c) == [] and mlbom.validate_schema(bom) == []
     assert cli.cmd_registry_hashes(argparse.Namespace(model_id="m-ngc", revision=None, manifest=manifest, write_manifest=None)) == 2
     assert "not huggingface" in capsys.readouterr().err
+
+
+def test_deploy_check_binds_route_signature_and_weights(tmp_path, monkeypatch):
+    import argparse
+
+    from scripts import ml_bom as cli
+
+    weights = _weights(tmp_path)
+    _signed_bom_in(tmp_path, weights)
+    path = tmp_path / "sbom/ml-bom.cdx.json"
+    cfg = _cfg_with(tmp_path, path, "example/model-7b", required=True, require_signature=True, bundle=str(path) + ".sigstore.json")
+    model = cfg.models[1]
+    inventory = tmp_path / "inventory.json"
+    route = dict(name=model.name, model=model.model, endpoint=model.base_url, version="7b", bom_sha256=mlbom.sha256_file(path))
+    args = argparse.Namespace(workspace=Workspace(tmp_path), config=tmp_path / "mara.yaml", name=model.name, inventory=inventory, weights=weights)
+    monkeypatch.setattr(cli, "check_verifier", lambda ws: None)
+    monkeypatch.setattr(mlbom, "verify_signature", lambda *args: (False, "bad signature"))
+    inventory.write_text(json.dumps(route))
+    with pytest.raises(ValueError, match="bad signature"):
+        cli.cmd_deploy_check(args)
+    monkeypatch.setattr(mlbom, "verify_signature", lambda *args: (True, ""))
+    assert cli.cmd_deploy_check(args) == 0
+    inventory.write_text(json.dumps({**route, "version": "other"}))
+    with pytest.raises(ValueError, match="inventory mismatch"):
+        cli.cmd_deploy_check(args)
+    inventory.write_text(json.dumps(route))
+    (weights / "config.json").write_text("{}")
+    with pytest.raises(ValueError, match="config.json"):
+        cli.cmd_deploy_check(args)
+
+
+def test_inventory_cli_reports_incomplete_and_invalid_evidence(tmp_path, monkeypatch, capsys):
+    from scripts import ml_bom as cli
+
+    def run(*args):
+        monkeypatch.setattr(sys, "argv", ["ml_bom", *map(str, args)])
+        return cli.main()
+
+    path = tmp_path / "bom.json"
+    assert run("build", "--out", path) == 2 and not path.exists()
+    assert run("build", "--allow-pending", "--out", path) == 0
+    assert run("validate", "--bom", path, "--manifest", ROOT / "sbom/models.yaml") == 0
+    text = capsys.readouterr().out
+    assert "incomplete" in text and "matches" in text
+    assert run("check") == 0 and "Signature enforcement: DISABLED" in capsys.readouterr().out
+    weights = _weights(tmp_path)
+    assert run("hash-dir", weights, "--write-manifest", tmp_path / "missing") == 2
+    assert "needs --model-id" in capsys.readouterr().err
+    _signed_bom_in(tmp_path, weights)
+    args = ("verify", "--bom", tmp_path / "sbom/ml-bom.cdx.json", "--model-id", "example/model-7b", "--weights", weights)
+    assert run(*args) == 0
+    (weights / "config.json").write_bytes(b"changed")
+    assert run(*args) == 1 and "MISMATCH" in capsys.readouterr().out
+
+
+def test_verifier_requires_verified_binary_with_matching_hash(tmp_path, monkeypatch):
+    from mara.tools import pins, runner
+    from scripts import ml_bom as cli
+
+    exe = tmp_path / ".mara-tools/bin/cosign"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"binary")
+    spec = {"version": "1", "kind": "binary", "verify": {"method": "cosign-keyless"}, "sha256": mlbom.sha256_file(exe)}
+    entry = {"version": "1", "signature_verified": True}
+    monkeypatch.setattr(pins, "read_lock", lambda path: {})
+    monkeypatch.setattr(pins, "locked_tools", lambda lock: {"cosign": spec})
+    monkeypatch.setattr(runner, "installed_manifest_entry", lambda *args, **kwargs: entry)
+    cli.check_verifier(Workspace(tmp_path))
+    for key, value in (("version", "2"), ("signature_verified", 1)):
+        with monkeypatch.context() as patch, pytest.raises(ValueError, match="unverified"):
+            patch.setitem(entry, key, value)
+            cli.check_verifier(Workspace(tmp_path))
+    exe.write_bytes(b"replacement")
+    with pytest.raises(ValueError, match="unverified"):
+        cli.check_verifier(Workspace(tmp_path))

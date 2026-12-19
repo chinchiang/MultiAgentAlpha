@@ -1,0 +1,13 @@
+focused: [tests/test_release_evidence.py]
+mutations:
+  - name: file a mock queue
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_release_evidence.py::test_mock_queue_never_authorizes_writes
+    error: Failed
+    old: 'report.provider_mode != "live" or '
+    new: ''
+  - name: accept revoked release approval
+    file: scripts/review_gate.py
+    caught_by: tests/test_release_evidence.py::test_release_requires_independent_approval_and_recent_sync
+    old: 'entry.get("active") is not True or '
+    new: ''

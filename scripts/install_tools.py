@@ -304,9 +304,14 @@ def git_paths_digest(checkout: Path, paths: list[str]) -> str:
     h = hashlib.sha256()
     for rel in sorted(paths):
         base = checkout / rel
-        if not base.is_dir():
+        if (not base.is_dir() or Path(rel).is_absolute() or ".." in Path(rel).parts
+                or any((checkout / part).is_symlink() for part in (Path(rel), *Path(rel).parents))):
             raise InstallError(f"pinned path {rel!r} is not a directory in the checkout")
-        for f in sorted(p for p in base.rglob("*") if p.is_file()):
+        for f in sorted(base.rglob("*")):
+            if f.is_symlink() or not (f.is_file() or f.is_dir()):
+                raise InstallError(f"unsafe entry in pinned rules: {f}")
+            if f.is_dir():
+                continue
             h.update(f"{f.relative_to(checkout).as_posix()}\0{sha256_file(f)}\n".encode())
     return h.hexdigest()
 
@@ -536,7 +541,11 @@ def install_pip(name: str, spec: dict, *, install_dir: Path, bin_dir: Path, pyth
     if cp.returncode != 0:
         raise InstallError(f"{name}: could not create venv with {python}\n{cp.stderr.strip()[-800:]}")
     pip = [str(venv_dir / "bin" / "python"), "-m", "pip"]
-    cp = run(pip + ["install", "--quiet", "--disable-pip-version-check", "--require-hashes", "--only-binary=:all:", "-r", str(req)])
+    args = ["install", "--quiet", "--disable-pip-version-check", "--require-hashes", "--only-binary=:all:", "-r"]
+    cp = run(pip + args + [str(ROOT / "tools/pip-requirements.txt")])
+    if cp.returncode:
+        raise InstallError(f"{name}: pinned pip install failed: {cp.stderr[-800:]}")
+    cp = run(pip + args + [str(req)])
     if cp.returncode != 0:
         shutil.rmtree(venv_dir, ignore_errors=True)
         raise InstallError(f"{name}: pip --require-hashes install FAILED\n{(cp.stderr or cp.stdout).strip()[-2000:]}")

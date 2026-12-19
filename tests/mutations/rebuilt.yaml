@@ -1,0 +1,28 @@
+focused: [tests/test_tool_pins.py::test_g5_rehashes_the_installed_verifier, tests/test_review_gate.py, tests/test_ignore_expiry.py, tests/test_ml_bom.py::test_deploy_check_binds_route_signature_and_weights]
+mutations:
+  - name: accept the prior review
+    file: scripts/review_gate.py
+    caught_by: tests/test_review_gate.py::test_fixture_is_bound_to_one_publication
+    old: ' or record.id != inv.publication_id'
+    new: ''
+  - name: allow a changed exception lock
+    file: scripts/ignore_expiry.py
+    caught_by: tests/test_ignore_expiry.py::test_review_binds_approval_to_dependencies_and_policy
+    old: ' or owner["sha256"] != digest'
+    new: ''
+  - name: deploy against the wrong inventory
+    file: scripts/ml_bom.py
+    error: Failed
+    caught_by: tests/test_ml_bom.py::test_deploy_check_binds_route_signature_and_weights
+    old: ' or json.loads(inventory, object_pairs_hook=unique_inventory) != release'
+    new: ''
+  - name: accept an undeployed calibration endpoint
+    file: scripts/calibration_run.py
+    caught_by: tests/test_review_gate.py::test_live_calibration_refuses_placeholders_and_stale_evidence
+    old: ' or host.endswith((".example", ".invalid"))'
+    new: ''
+  - name: trust the install record after the executable changes
+    file: scripts/governance_check.py
+    caught_by: tests/test_tool_pins.py::test_g5_rehashes_the_installed_verifier
+    old: 'or installed_file_problem(name, path, e, kind)'
+    new: 'or False'

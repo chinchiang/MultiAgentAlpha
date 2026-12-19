@@ -1075,3 +1075,8 @@ human decisions and review of the 2026-12-08 reliability signals (`docs/assessme
 v0.9.0 reviews can also be started and read from the local workbench (`mara serve`); its end-to-end tests and browser
 walkthrough use the mock providers. A live review started from the page runs the same `mara review` command, but none
 has yet been run against the production panel.
+
+### 正式審查與部署前檢查
+
+依序查閱[供應鏈例外與部署驗證](docs/supply-chain-review.md)、
+[評審門檻與敏感度](docs/phase2-review.md)和[正式校準與證據核對](docs/phase3-review.md)。

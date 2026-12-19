@@ -24,7 +24,8 @@ paramiko>=5.0.0  # GHSA-r374-rxx8-8654 / CVE-2026-44405 (rsakey.py allows SHA-1)
 langchain-core>=1.3.3  # GHSA-pjwx-r37v-7724 / CVE-2026-44843 (unsafe deserialization through `load()` allowlists), fixed in 1.3.3; upstream pin 1.2.28
 urllib3>=2.8.0  # 1.26.20, which semgrep 1.51.0 held it at, has advisories (GHSA-8988-9cw3-xx77, GHSA-vxq7-64xx-v4gw and others) fixed in 2.6.0 to 2.8.0
 setuptools==81.0.0  # the newest release that still has pkg_resources, which benchmark/autopatching_benchmark.py and arvo_utils.py import (removed in 82.0.0)
-semgrep==1.179.0  # upstream pins 1.51.0, which requires urllib3 ~=1.26 and would hold urllib3 at 1.26.20; this is the version
+semgrep==1.190.0  # upstream pins 1.51.0, which requires urllib3 ~=1.26 and would hold urllib3 at 1.26.20; this is the version
 #   of tools/semgrep-requirements.txt. CodeShield's insecure-code detector looks up semgrep-core when it is imported
 #   (CodeShield/insecure_code_detector/oss.py), and benchmark/run.py imports instruct_or_autocomplete_benchmark.py, which
 #   imports CodeShield; the benchmarks that run semgrep (instruct, autocomplete) are not run here.
+langsmith>=0.18.0
