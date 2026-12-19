@@ -1020,3 +1020,5 @@ Release evidence tests substitute registry responses and verifier metadata, keep
 Compatibility tests exercise publication on the native filesystem and compare the matrix pins with the Python 3.12 lock.
 
 Promotion tests replace only the fixed platform executable path in the shell controller and assert ordered calls and exit codes.
+
+CI permissions tests read workflow YAML and check effective job scopes, checkout credentials and required status names.

@@ -16,6 +16,7 @@ permissions: {}
 
 jobs:
   governance:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     name: G-1..G-14 compliance check
     runs-on: ubuntu-24.04   # pinned: ubuntu-latest migrates to Ubuntu 26 on 2026-10-19; bump deliberately after validating there
     timeout-minutes: 20

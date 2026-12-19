@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   osv-watch:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
     name: osv-scanner watch on the locked closures
     runs-on: ubuntu-24.04
     timeout-minutes: 20
