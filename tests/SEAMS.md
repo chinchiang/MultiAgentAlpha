@@ -1018,3 +1018,5 @@ Production dispatch tests run the workflow shell with temporary substitutes for 
 Release evidence tests substitute registry responses and verifier metadata, keeping hashes, schema checks and CLI parsing real.
 
 Compatibility tests exercise publication on the native filesystem and compare the matrix pins with the Python 3.12 lock.
+
+Promotion tests replace only the fixed platform executable path in the shell controller and assert ordered calls and exit codes.
