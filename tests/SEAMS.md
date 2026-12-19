@@ -1026,3 +1026,5 @@ CI permissions tests read workflow YAML and check effective job scopes, checkout
 The supply signature test substitutes verifier installation and the cosign process, retaining real file and digest checks.
 
 Coverage tests use synthetic per-module counts. Operational script tests substitute network and Git calls and isolate file writes.
+
+Report recovery exercises a real child exit and injected ENOSPC at publication. Snapshot copies use real temporary files.

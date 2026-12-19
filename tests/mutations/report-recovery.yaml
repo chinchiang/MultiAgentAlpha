@@ -1,0 +1,7 @@
+focused: [tests/test_report_recovery.py]
+mutations:
+  - name: Accept a different backup receipt
+    file: scripts/report_recovery.py
+    caught_by: tests/test_report_recovery.py::test_verified_backup_and_restore_do_not_overwrite_or_copy_secrets
+    old: 'if expected is not None and digest != expected:'
+    new: 'if False:'

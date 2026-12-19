@@ -18,7 +18,11 @@ from tests.test_live_providers import GOOD, _call, _chat, _spec
 
 def test_service_recovers_under_contention(tmp_path):
     duration = int(os.environ.get("MARA_SOAK_SECONDS", "0"))
-    assert 0 <= duration <= 86400
+    workers = int(os.environ.get("MARA_SOAK_WORKERS", "8"))
+    assert workers in (8, 16, 32)
+    assert 0 <= duration <= 72 * 3600
+    started_cpu = time.process_time()
+    next_report = 0.0
     destination = tmp_path / "published"
     destination.mkdir()
     started = time.monotonic()
@@ -47,14 +51,20 @@ def test_service_recovers_under_contention(tmp_path):
         return index
 
     count = 0
-    with ThreadPoolExecutor(max_workers=8) as executor:
+    with ThreadPoolExecutor(max_workers=workers) as executor:
         while True:
-            batch = set(executor.map(review, range(count, count + 16)))
+            batch = set(executor.map(review, range(count, count + workers * 2)))
             count += len(batch)
             result = read_publication(destination)
             assert result and int(result.id) in batch
             assert all((destination / name).read_text() == result.id for name in REQUIRED_REPORT_FILES)
-            if count >= 80 and time.monotonic() - started >= duration:
+            elapsed = time.monotonic() - started
+            if duration and (elapsed >= next_report or elapsed >= duration):
+                print(json.dumps({"workers": workers, "completed": count, "elapsed": elapsed,
+                                  "cpu_seconds": time.process_time() - started_cpu,
+                                  "report_bytes": sum(p.stat().st_size for p in destination.iterdir() if p.is_file())}), flush=True)
+                next_report = elapsed + 60
+            if count >= 80 and elapsed >= duration:
                 break
             if duration:
                 time.sleep(.12)
