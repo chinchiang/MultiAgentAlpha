@@ -1014,3 +1014,5 @@ flags.
 Governance profiles use governance_check.main with patched run_all results and sys.argv, checking JSON and Markdown.
 
 Production dispatch tests run the workflow shell with temporary substitutes for the trusted interpreter and deployment program.
+
+Release evidence tests substitute registry responses and verifier metadata, keeping hashes, schema checks and CLI parsing real.

@@ -94,3 +94,45 @@ def test_calibration_preserves_refusals_but_refuses_missing_providers(mock_repor
     report.provider_manifest.pop()
     with pytest.raises(ValueError, match="manifest"):
         calibration_run.live_reports([tmp_path / "seed"], out, cfg, {"seed": "current"})
+
+
+def test_preflight_stops_before_verification_on_missing_approval(mock_report, tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    cfg, _ = clean_review(mock_report)
+    workspace = gate.Workspace(tmp_path)
+    config = tmp_path / "config.yaml"
+    (tmp_path / "sbom").mkdir()
+    baseline = tmp_path / "sbom/tools.cdx.json"
+    baseline.write_text(json.dumps({"components": []}))
+    monkeypatch.setattr(gate.supply_bom, "inventory", lambda root: {"components": []})
+    monkeypatch.setattr(gate, "rollout_status", lambda *args: SimpleNamespace(problems=[]))
+    monkeypatch.delenv("MARA_SEMGREP_CONFIG", raising=False)
+    monkeypatch.delenv("MARA_APPROVAL_REGISTRY", raising=False)
+    rows = [gate.governance.CheckResult(f"G-{i}", gate.governance.PASS, "ok") for i in range(1, 14)]
+    rows.append(gate.governance.CheckResult("G-14", gate.governance.MANUAL, "warning"))
+    monkeypatch.setattr(gate.governance, "run_all", lambda *args: rows)
+    monkeypatch.setattr(gate.ignore_expiry, "review", lambda *args, require_approval: [] if require_approval else ["missing"])
+    verified = []
+    monkeypatch.setattr(gate.ml_bom, "check_verifier", verified.append)
+    monkeypatch.setattr(gate.mlbom, "verify_signature", lambda *args: (False, "bad signature"))
+    with pytest.raises(ValueError, match="external approval registry missing"):
+        gate.preflight(cfg, workspace, config)
+    monkeypatch.setattr(gate, "release_evidence", lambda *args: [])
+    with monkeypatch.context() as patch, pytest.raises(ValueError, match="rule override"):
+        patch.setenv("MARA_SEMGREP_CONFIG", "custom")
+        gate.preflight(cfg, workspace, config)
+    rows.append(gate.governance.CheckResult("G-5", gate.governance.MANUAL, "missing"))
+    with pytest.raises(ValueError, match="G-5"):
+        gate.preflight(cfg, workspace, config)
+    rows.pop()
+    assert not verified
+    with pytest.raises(ValueError, match="bad signature"):
+        gate.preflight(cfg, workspace, config)
+    assert verified == [workspace]
+    monkeypatch.setattr(gate.mlbom, "verify_signature", lambda *args: (True, ""))
+    gate.preflight(cfg, workspace, config)
+    baseline.write_text("{}")
+    with pytest.raises(ValueError, match="inventory drift"):
+        gate.preflight(cfg, workspace, config)

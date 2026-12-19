@@ -463,3 +463,49 @@ def test_deploy_check_binds_route_signature_and_weights(tmp_path, monkeypatch):
     (weights / "config.json").write_text("{}")
     with pytest.raises(ValueError, match="config.json"):
         cli.cmd_deploy_check(args)
+
+
+def test_inventory_cli_reports_incomplete_and_invalid_evidence(tmp_path, monkeypatch, capsys):
+    from scripts import ml_bom as cli
+
+    def run(*args):
+        monkeypatch.setattr(sys, "argv", ["ml_bom", *map(str, args)])
+        return cli.main()
+
+    path = tmp_path / "bom.json"
+    assert run("build", "--out", path) == 2 and not path.exists()
+    assert run("build", "--allow-pending", "--out", path) == 0
+    assert run("validate", "--bom", path, "--manifest", ROOT / "sbom/models.yaml") == 0
+    text = capsys.readouterr().out
+    assert "incomplete" in text and "matches" in text
+    assert run("check") == 0 and "Signature enforcement: DISABLED" in capsys.readouterr().out
+    weights = _weights(tmp_path)
+    assert run("hash-dir", weights, "--write-manifest", tmp_path / "missing") == 2
+    assert "needs --model-id" in capsys.readouterr().err
+    _signed_bom_in(tmp_path, weights)
+    args = ("verify", "--bom", tmp_path / "sbom/ml-bom.cdx.json", "--model-id", "example/model-7b", "--weights", weights)
+    assert run(*args) == 0
+    (weights / "config.json").write_bytes(b"changed")
+    assert run(*args) == 1 and "MISMATCH" in capsys.readouterr().out
+
+
+def test_verifier_requires_verified_binary_with_matching_hash(tmp_path, monkeypatch):
+    from mara.tools import pins, runner
+    from scripts import ml_bom as cli
+
+    exe = tmp_path / ".mara-tools/bin/cosign"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"binary")
+    spec = {"version": "1", "kind": "binary", "verify": {"method": "cosign-keyless"}, "sha256": mlbom.sha256_file(exe)}
+    entry = {"version": "1", "signature_verified": True}
+    monkeypatch.setattr(pins, "read_lock", lambda path: {})
+    monkeypatch.setattr(pins, "locked_tools", lambda lock: {"cosign": spec})
+    monkeypatch.setattr(runner, "installed_manifest_entry", lambda *args, **kwargs: entry)
+    cli.check_verifier(Workspace(tmp_path))
+    for key, value in (("version", "2"), ("signature_verified", 1)):
+        with monkeypatch.context() as patch, pytest.raises(ValueError, match="unverified"):
+            patch.setitem(entry, key, value)
+            cli.check_verifier(Workspace(tmp_path))
+    exe.write_bytes(b"replacement")
+    with pytest.raises(ValueError, match="unverified"):
+        cli.check_verifier(Workspace(tmp_path))
