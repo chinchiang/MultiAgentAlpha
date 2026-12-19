@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_valid
 
 from .. import exchange
 from ..audit import ReplyRecord
+from ..checkpoints import ProviderOutage
 from ..context.repo_map import RepoContext
 from ..identity import norm_path
 from ..providers.base import Provider
@@ -116,6 +117,8 @@ def run_context_agent(provider: Provider, ctx: RepoContext) -> tuple[ContextView
             saved = state.restore(name, codec, [provider], 1)
             if saved is None:
                 items, rec = _context_call(provider, batch)
+                if rec.kind == "error":
+                    raise ProviderOutage("context provider failed, resume with the same checkpoint directory after recovery")
                 if items is not None and not rec.voided:
                     state.save(name, codec, [provider], (items, rec))
             else:

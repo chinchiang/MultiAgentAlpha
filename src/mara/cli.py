@@ -16,6 +16,7 @@ from rich.console import Console
 from rich.table import Table
 from typer.core import TyperGroup
 
+from .checkpoints import ProviderOutage
 from .invocation import (
     EXIT_GATE,
     EXIT_PSIRT,
@@ -172,6 +173,9 @@ def _review_staged(admitted: AdmittedInvocation, staging: Path) -> tuple[ReviewR
         with _usage_errors():
             report = pipe.run(target, sarif_dir=inv.sarif_dir, provider_mode=inv.provider, base_ref=base,
                               calibration_sample=inv.calibration_sample, psirt_event=event, fail_on_gate=inv.fail_on_gate)
+    except ProviderOutage as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(code=1) from e
     except WorkspaceInsideTarget as e:
         raise typer.BadParameter(str(e), param_hint="TARGET") from e
     write_sarif(report, staging / "report.sarif")

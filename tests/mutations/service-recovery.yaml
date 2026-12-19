@@ -1,0 +1,19 @@
+focused: [tests/test_checkpoints.py, tests/test_scale_review.py]
+mutations:
+  - name: later calls follow a failed context request
+    file: src/mara/agents/context_agent.py
+    caught_by: tests/test_checkpoints.py::test_provider_outage_does_not_seal
+    old: 'if rec.kind == "error":'
+    new: 'if False:'
+  - name: released results ignore a changed digest
+    file: scripts/scale_review.py
+    caught_by: tests/test_scale_review.py::test_service_recovery
+    error: Failed
+    old: 'normal["digest"] != resumed["digest"] or '
+    new: ''
+  - name: the recovery credits requests not actually avoided
+    file: scripts/scale_review.py
+    caught_by: tests/test_scale_review.py::test_service_recovery
+    error: Failed
+    old: ' or saved != resumed["restored"]'
+    new: ''

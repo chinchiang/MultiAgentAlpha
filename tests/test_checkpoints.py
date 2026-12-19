@@ -154,8 +154,39 @@ def test_failed_batch_is_not_reused(folder, tmp_path, monkeypatch):
         return [], ReplyRecord("reviewer", "mock", "error")
 
     monkeypatch.setattr(reviewer, "review_dimension", fail)
-    interrupted(tmp_path, monkeypatch)
+    with pytest.raises(checkpoints.ProviderOutage, match="reviewer"):
+        review(pipeline(tmp_path))
     monkeypatch.setattr(reviewer, "review_dimension", original)
     result = review(pipeline(tmp_path))
     assert result.bias_audit["restored_exchanges"] == 1
     assert result.findings
+
+
+@pytest.mark.parametrize("role", ["context", "judge"])
+def test_provider_outage_does_not_seal(folder, tmp_path, monkeypatch, role):
+    from mara.providers.mock import MockProvider
+
+    original = MockProvider.complete
+    roles = []
+
+    def unavailable(self, **kwargs):
+        roles.append(kwargs["role"])
+        if kwargs["role"].split(":")[0] == role:
+            raise RuntimeError("provider_service_unavailable:503")
+        return original(self, **kwargs)
+
+    with monkeypatch.context() as patch, pytest.raises(checkpoints.ProviderOutage):
+        patch.setattr(MockProvider, "complete", unavailable)
+        review(pipeline(tmp_path))
+    if role == "context":
+        assert roles == ["context"]
+    assert not (folder / "finished").exists()
+    result = review(pipeline(tmp_path))
+    assert result.findings and (folder / "finished").is_file()
+    assert result.bias_audit.get("restored_exchanges", 0) == (0 if role == "context" else 34)
+
+
+def test_exchange_limit_is_not_a_service_outage(folder, tmp_path):
+    result = review(pipeline(tmp_path, 34))
+    assert "exchange_limit_reached" in result.incomplete_reasons
+    assert (folder / "finished").is_file()

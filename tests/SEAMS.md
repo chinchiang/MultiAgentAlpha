@@ -1062,3 +1062,6 @@ compare the resumed report with an uninterrupted run. The tested key and directo
 
 The panel quality tests use the checked-in calibration labels, offline providers and all three standby configurations.
 The comparison rejects a different decision policy or roles outside the replacement.
+
+Service recovery tests inject a simulated 503 in individual provider roles and compare calls made by independent
+Linux workers. An exchange limit still produces an incomplete report, without a service outage.

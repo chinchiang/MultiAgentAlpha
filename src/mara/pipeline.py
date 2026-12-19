@@ -25,7 +25,7 @@ from .invocation import ProviderMode, calibration_answer_key, check_base, check_
 from .progress import Progress
 from .providers import make_provider
 from .providers.base import Provider
-from .providers.budget import ExchangeBudget, Limited
+from .providers.budget import LIMIT_REACHED, ExchangeBudget, Limited
 from .report.assembly import ReportMetadata, assemble
 from .review_status import Assessment, GatePolicy, ReviewFacts, SecretPreflight, assess, secret_preflight
 from .reviewed_content import ReviewedContent
@@ -228,6 +228,8 @@ class Pipeline:
                     self._say(f"L2: {resume.reused} exchange(s) restored from checkpoints")
                 ballots = ballot_round.run(ctx, reviewed.findings, cfg=self.cfg, providers=self.providers, audit=self.audit,
                                            say=self._say, progress=self.progress)
+                if ctx.checkpoints and any(set(p.error_codes) - {LIMIT_REACHED} for p in self.providers.values()):
+                    raise checkpoints.ProviderOutage("ballot provider failed, resume with the same checkpoint directory after recovery")
                 if self.budget.refused:
                     self.audit.set(Count.EXCHANGES_REFUSED_AT_LIMIT, self.budget.refused)
                     self._say(f"L5: {self.budget.refused} exchange(s) refused: the exchange limit of {self.budget.limit} was reached")

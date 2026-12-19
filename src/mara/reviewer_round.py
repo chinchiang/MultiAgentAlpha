@@ -24,6 +24,7 @@ from pydantic import TypeAdapter
 from .agents import reviewer
 from .agents.context_agent import ContextView
 from .audit import Audit, Count, ReplyRecord, log_tags
+from .checkpoints import ProviderOutage
 from .config import MaraConfig
 from .context.repo_map import RepoContext
 from .identity import norm_path, same_place
@@ -114,6 +115,8 @@ def _review(ctx: RepoContext, context_view: ContextView | None, *, cfg: MaraConf
                     audit.record(rec)
                     raw.extend(findings)
                     say(f"L2: {dim} × {prov.family.value}: {len(findings)} finding(s)" + log_tags(rec))
+            if state and any(rec.kind == "error" for group in answers for _, rec in group):
+                raise ProviderOutage("reviewer provider failed, resume with the same checkpoint directory after recovery")
     # assign ids and strip unknown standard references. Ids are content-ordered (file, line,
     # cwe, dimension, title) rather than call-ordered: consecutive ids no longer reveal which
     # findings shared a reviewer call, so the blinded view leaks no grouping (judge.md promises

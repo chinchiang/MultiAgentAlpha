@@ -42,6 +42,10 @@ def _private(path: Path, target: Path, output: Path, *, directory: bool) -> None
         raise ValueError("private checkpoint storage outside target and output required")
 
 
+class ProviderOutage(RuntimeError):
+    """A provider failed during an opted-in review. Keep the session open for another attempt."""
+
+
 class Checkpoints:
     def __init__(self, folder: Path, key: bytes, fd: int, budget: ExchangeBudget):
         self.folder = folder
