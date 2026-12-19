@@ -1068,3 +1068,5 @@ Linux workers. An exchange limit still produces an incomplete report, without a 
 
 Scale billing tests use synthetic statement lines and a temporary publication to reject mismatched model counts,
 source data and totals. These inputs provide no evidence about actual provider charges.
+
+The offline soak tests monitor a separate short Linux worker and use boundary samples for the stop conditions.

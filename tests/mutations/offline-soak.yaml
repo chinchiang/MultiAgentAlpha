@@ -1,0 +1,12 @@
+focused: [tests/test_offline_soak.py]
+mutations:
+  - name: a stalled worker is not detected
+    file: scripts/offline_soak.py
+    caught_by: tests/test_offline_soak.py::test_guard_limits
+    old: 'row["idle_s"] >= 180'
+    new: 'row["idle_s"] > 180'
+  - name: a process at the resident limit is accepted
+    file: scripts/offline_soak.py
+    caught_by: tests/test_offline_soak.py::test_guard_limits
+    old: 'row["rss_kib"] >= 512 * 1024'
+    new: 'row["rss_kib"] > 512 * 1024'
