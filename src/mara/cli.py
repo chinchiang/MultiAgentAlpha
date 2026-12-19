@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import io
 import json
 import os
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -48,6 +50,10 @@ def main(ctx: typer.Context,
          version: bool = typer.Option(False, "--version", callback=_version, is_eager=True,
                                       help="Show the MARA version and exit")) -> None:
     """Without a command, start the workbench as `mara serve` with no options does."""
+    # A redirected Windows stream may default to a legacy code page even with a Unicode filesystem.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and not stream.isatty() and stream.encoding.lower() != "utf-8":
+            stream.reconfigure(encoding="utf-8")
     if ctx.invoked_subcommand is None:
         # serve's own command parses an empty argument list, so its options' defaults are the ones used (ctx.invoke on
         # the command would parse sys.argv; on the bare function it would pass Typer's OptionInfo objects as the values)

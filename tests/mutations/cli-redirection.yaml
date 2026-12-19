@@ -1,0 +1,7 @@
+focused: [tests/test_compatibility.py]
+mutations:
+  - name: Retain legacy code pages for redirected output
+    file: src/mara/cli.py
+    caught_by: tests/test_compatibility.py::test_redirected_review_output_preserves_chinese_paths
+    old: 'stream.reconfigure(encoding="utf-8")'
+    new: 'pass'

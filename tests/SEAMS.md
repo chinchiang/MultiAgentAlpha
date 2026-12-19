@@ -1034,3 +1034,5 @@ Panel experiment tests exercise project-level holdouts and version pairing with 
 Approval tests replace verifier invocation and installation, keeping real registry, time, identity and file checks.
 
 Local installation tests substitute venv and pip calls. The platform matrix executes both installation paths in full.
+
+The CLI redirect regression runs a real mock review with CP1252 standard streams and a Chinese output directory.

@@ -44,3 +44,17 @@ def test_matrix_rebuilds_without_index_and_uninstalls():
     script = "\n".join(step.get("run", "") for step in steps)
     assert "scripts/setup_local.py" in script and "--offline" in script
     assert "pip uninstall" in script and "安裝 測試" in script
+
+
+def test_redirected_review_output_preserves_chinese_paths(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    out = tmp_path / "示範"
+    cmd = [sys.executable, "-m", "mara", "review", "fixtures/vuln-sample", "--provider", "mock",
+           "--sarif-dir", "fixtures/vuln-sample-sarif", "--out", str(out)]
+    env = dict(os.environ, PYTHONIOENCODING="cp1252", MARA_HOME=str(sb.ROOT), NO_COLOR="1", COLUMNS="500")
+    result = subprocess.run(cmd, cwd=sb.ROOT, capture_output=True, env=env, timeout=90)
+    assert result.returncode == 0, result.stderr[-500:]
+    assert "示範" in result.stdout.decode("utf-8") and read_publication(out)
