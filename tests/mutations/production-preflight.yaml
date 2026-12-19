@@ -1,0 +1,12 @@
+focused: [tests/test_review_gate.py]
+mutations:
+  - name: preflight omits independent tool inventory signature verification
+    file: scripts/review_gate.py
+    caught_by: tests/test_review_gate.py::test_preflight_only_never_runs_review
+    old: 'supply_signature.verify(workspace.root, registry)'
+    new: 'pass'
+  - name: preflight skips the final approval check
+    file: scripts/review_gate.py
+    caught_by: tests/test_review_gate.py::test_preflight_only_never_runs_review
+    old: '                approval.current(workspace.root, args.commit, inv.config)'
+    new: '                pass'

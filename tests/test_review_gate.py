@@ -136,3 +136,37 @@ def test_preflight_stops_before_verification_on_missing_approval(mock_report, tm
     baseline.write_text("{}")
     with pytest.raises(ValueError, match="inventory drift"):
         gate.preflight(cfg, workspace, config)
+
+
+@pytest.mark.parametrize("stop", ["approval", "signature", "policy", "recheck", None])
+def test_preflight_only_never_runs_review(tmp_path, monkeypatch, capsys, stop):
+    import json
+
+    out = tmp_path / "out"
+    (tmp_path / "target").mkdir()
+    commit = "a" * 40
+    monkeypatch.setattr(sys, "argv", ["review_gate", "preflight", "--config", str(gate.ROOT / "config/mara.yaml"),
+                                     "--target", str(tmp_path / "target"), "--commit", commit, "--out", str(out)])
+    monkeypatch.setenv("MARA_HOME", str(gate.ROOT))
+    monkeypatch.setenv("MARA_APPROVAL_REGISTRY", str(tmp_path / "registry"))
+    monkeypatch.setattr(gate, "repo_prefix", lambda path: "")
+    calls = []
+
+    def check(step):
+        calls.append(step)
+        if stop == step:
+            raise ValueError("blocked")
+
+    monkeypatch.setattr(gate, "check_increment_tree", lambda target, head: check("tree"))
+    monkeypatch.setattr(gate.approval, "current", lambda *args: check("recheck" if "approval" in calls else "approval"))
+    monkeypatch.setattr(gate.supply_signature, "verify", lambda *args: check("signature"))
+    monkeypatch.setattr(gate, "preflight", lambda *args: check("policy"))
+    monkeypatch.setattr(gate.process_group, "run_child", lambda *a, **kw: pytest.fail("unexpected model invocation"))
+    assert gate.main() == (1 if stop else 0)
+    assert not out.exists()
+    result = capsys.readouterr()
+    if stop:
+        assert calls[-1] == stop and "blocked" in result.err and not result.out
+    else:
+        assert calls == ["tree", "approval", "signature", "policy", "tree", "recheck"]
+        assert json.loads(result.out) == {"commit": commit, "preflight": "passed", "reviewed": False, "promoted": False}

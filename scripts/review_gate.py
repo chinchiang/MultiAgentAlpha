@@ -19,6 +19,7 @@ import governance_check as governance  # noqa: E402
 import ignore_expiry  # noqa: E402
 import ml_bom  # noqa: E402
 import supply_bom  # noqa: E402
+import supply_signature  # noqa: E402
 
 from mara import audit, invocation, mlbom, process_group  # noqa: E402
 from mara.config import MaraConfig  # noqa: E402
@@ -202,14 +203,15 @@ def main() -> int:
     sub = ap.add_subparsers(dest="mode", required=True)
     fixture = sub.add_parser("fixture")
     fixture.add_argument("--base")
-    prod = sub.add_parser("production")
-    prod.add_argument("--config", type=Path, required=True)
-    prod.add_argument("--target", type=Path, required=True)
-    prod.add_argument("--commit", required=True)
-    for parser in (fixture, prod):
-        parser.add_argument("--out", type=Path, required=True)
+    fixture.add_argument("--out", type=Path, required=True)
+    for mode in ("production", "preflight"):
+        prod = sub.add_parser(mode)
+        prod.add_argument("--config", type=Path, required=True)
+        prod.add_argument("--target", type=Path, required=True)
+        prod.add_argument("--commit", required=True)
+        prod.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    live = args.mode == "production"
+    live = args.mode in ("production", "preflight")
     workspace = Workspace.from_env()
     inv = ReviewInvocation(target=args.target.resolve() if live else ROOT / "fixtures/vuln-sample",
                            config=args.config.resolve() if live else ROOT / "config/mara.mock.yaml",
@@ -223,7 +225,14 @@ def main() -> int:
                 raise ValueError("production requires repository root")
             check_increment_tree(inv.target, head=args.commit)
             approval.current(workspace.root, args.commit, inv.config)
+            registry = Path(os.environ["MARA_APPROVAL_REGISTRY"])
+            supply_signature.verify(workspace.root, registry)
             preflight(cfg, workspace, args.config)
+            if args.mode == "preflight":
+                check_increment_tree(inv.target, head=args.commit)
+                approval.current(workspace.root, args.commit, inv.config)
+                print(json.dumps({"commit": args.commit, "preflight": "passed", "reviewed": False, "promoted": False}))
+                return 0
         inv.out.mkdir(parents=True, exist_ok=False)
         cmd = [sys.executable, "-m", "mara", *invocation.review_args(inv)]
         result = process_group.run_child(cmd, env={**os.environ, "PYTHONPATH": str(ROOT / "src")})

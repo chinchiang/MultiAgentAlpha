@@ -1039,3 +1039,6 @@ The CLI redirect regression runs a real mock review with CP1252 standard streams
 
 `large-context.yaml` checks the repository limit across the pipeline and incremental rereads and the exchange
 boundary in the offline estimate. Set `MARA_SCALE_LINES=1000000` for the full synthetic corpus in test_report_recovery.
+
+`production-preflight.yaml` covers verification of the tool inventory and rechecking the approval after policy checks.
+`test_preflight_only_never_runs_review` fails if a dry run creates a review directory or starts the review process.
