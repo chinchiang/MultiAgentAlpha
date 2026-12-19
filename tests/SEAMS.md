@@ -1012,3 +1012,5 @@ intact), and runs `scripts/build_html.py` and `scripts/count_words.py` as child 
 flags.
 
 Governance profiles use governance_check.main with patched run_all results and sys.argv, checking JSON and Markdown.
+
+Production dispatch tests run the workflow shell with temporary substitutes for the trusted interpreter and deployment program.

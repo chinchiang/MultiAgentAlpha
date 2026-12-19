@@ -1,0 +1,32 @@
+name: Production review and promotion
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mara-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    environment: production
+    runs-on:
+      group: mara-production
+      labels: linux
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Require independent approval and live evidence for this commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MARA_HOME=/opt/mara MARA_APPROVAL_REGISTRY=/etc/mara/approvals.toml
+          cd "$MARA_HOME"
+          ./python scripts/supply_bom.py --baseline sbom/tools.cdx.json --verify-index
+          ./python scripts/governance_check.py --profile enterprise
+          ./python scripts/review_gate.py production --config config/mara.yaml \
+            --commit "$GITHUB_SHA" --target "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/review"
+          ./promote "$GITHUB_SHA" "$RUNNER_TEMP/review"
