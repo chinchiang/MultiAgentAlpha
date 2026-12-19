@@ -36,3 +36,11 @@ def test_native_publication_replaces_files_in_non_ascii_directory(tmp_path):
         assert read_publication(target).id == revision
         for name in REQUIRED_REPORT_FILES:
             assert json.loads((target / name).read_bytes()) == [revision, "臺灣"]
+
+
+def test_matrix_rebuilds_without_index_and_uninstalls():
+    path = sb.ROOT / ".github/workflows/compatibility.yml"
+    steps = yaml.safe_load(path.read_bytes())["jobs"]["compatibility"]["steps"]
+    script = "\n".join(step.get("run", "") for step in steps)
+    assert "scripts/setup_local.py" in script and "--offline" in script
+    assert "pip uninstall" in script and "安裝 測試" in script

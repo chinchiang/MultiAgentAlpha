@@ -34,3 +34,15 @@ jobs:
           python -m mara --help
           python -m pytest -q tests/test_compatibility.py tests/test_cross_platform_fixes.py \
             tests/test_bias_and_scoring.py tests/test_jury_outcome.py tests/test_sarif_shape.py
+      - name: Install from a checkout and rebuild offline in a separate environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/setup_local.py --env "scratch/安裝 測試" --wheels scratch/wheels
+          python scripts/setup_local.py --env "scratch/離線 測試" --wheels scratch/wheels --offline
+          interpreter=bin/python
+          if [[ "$RUNNER_OS" == Windows ]]; then interpreter=Scripts/python.exe; fi
+          "scratch/離線 測試/$interpreter" -I -m mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out "scratch/示範"
+          "scratch/離線 測試/$interpreter" -I -m pip uninstall -y mara
+          "scratch/離線 測試/$interpreter" -I -c 'import importlib.util; assert importlib.util.find_spec("mara") is None'
+          "scratch/安裝 測試/$interpreter" -I -m mara --version

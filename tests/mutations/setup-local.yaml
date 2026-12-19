@@ -1,0 +1,7 @@
+focused: [tests/test_setup_local.py]
+mutations:
+  - name: Permit resolution from an index in the offline installation
+    file: scripts/setup_local.py
+    caught_by: tests/test_setup_local.py::test_offline_never_contacts_index_and_uses_verified_wheels
+    old: 'run(*pip, "install", "--no-index", "--find-links",'
+    new: 'run(*pip, "install", "--find-links",'

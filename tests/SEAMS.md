@@ -1032,3 +1032,5 @@ Report recovery exercises a real child exit and injected ENOSPC at publication. 
 Panel experiment tests exercise project-level holdouts and version pairing with reproducible synthetic observations.
 
 Approval tests replace verifier invocation and installation, keeping real registry, time, identity and file checks.
+
+Local installation tests substitute venv and pip calls. The platform matrix executes both installation paths in full.

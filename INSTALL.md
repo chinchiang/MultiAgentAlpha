@@ -4,6 +4,40 @@
 
 This document explains how to obtain and install the MARA (Multi-Agent Review Architecture) prototype on a machine. There are three layers: the Python package (required), the L0 scanning tools (only for scanning a real repository), and the live model endpoints (only for reviews with real models). For the offline demonstration and the test suite, section 2 is enough and no API key is needed.
 
+## 快速安裝與離線重建
+
+新使用者可先在可信的原始碼目錄執行以下命令，無須管理員權限或模型金鑰。
+此流程支援 CPython 3.12 的 Linux x86_64、Windows x64、macOS arm64。其他版本請看第 2 節。
+請使用全新環境路徑。Windows 可將第一行的 python 換為 py -3.12。
+
+```text
+python scripts/setup_local.py --env ../mara-local --wheels ../mara-wheels
+```
+
+程式下載並核對安裝檔雜湊、在獨立環境建置 MARA、檢查相依關係、顯示版本並驗證模擬設定。
+同時安裝測試與建置工具，未安裝外部掃描器。看到「安裝及模擬設定檢查完成」後，依平台執行其中一行。
+
+```text
+../mara-local/bin/python -m mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out ../mara-demo
+..\mara-local\Scripts\python.exe -m mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out ..\mara-demo
+```
+
+第一行適用 Linux 與 macOS，第二行適用 Windows。開啟 mara-demo 下的 report.md。範例刻意包含問題，
+模擬模式會記錄攔阻，未啟用正式發布。請勿省略 --provider mock。
+
+離線主機需有相同平台與架構的 CPython 3.12（含 venv、ensurepip），以及相同版本原始碼和整個 mara-wheels 目錄。
+離線重建時執行下列命令，套件不足或雜湊不符會停止，不自動連線補裝。
+
+```text
+python scripts/setup_local.py --env ../mara-offline --wheels ../mara-wheels --offline
+```
+
+更新時在另一份可信的新版本原始碼中另建環境及套件目錄，通過示範後切換執行路徑與工作目錄。
+回復時切回原始碼與舊環境配對，勿覆寫原環境。解除安裝可用該環境的 Python 執行
+`-m pip uninstall mara`，相依套件仍留在虛擬環境中。保留報告與設定備份後再自行清理。
+目錄已存在時換新路徑。下載失敗時確認平台、代理與憑證設定，雜湊錯誤請重新取得已核准的套件，
+不要關閉驗證。原始碼需可寫入建置暫存檔。
+
 ## 1. 取得原始碼 / Getting the source
 
 repo 自 2026-10-12 起是公開的（2026-09-21 至 2026-10-12 之間曾為私有），任何人都可以直接 `git clone https://github.com/chinchiang/MultiAgentAlpha.git`，或在網頁上按 **Code → Download ZIP**，不需要邀請。以下 1.1 的 collaborator 邀請、1.2 的壓縮檔交付與 1.3 的限制，只在 repo 再度轉為私有時適用。
