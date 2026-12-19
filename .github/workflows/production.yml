@@ -32,4 +32,5 @@ jobs:
           ./python scripts/governance_check.py --profile enterprise
           ./python scripts/review_gate.py production --config config/mara.yaml \
             --commit "$GITHUB_SHA" --target "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/review"
+          ./python scripts/release_ledger.py --authorize "$RUNNER_TEMP/review"
           ./promote "$GITHUB_SHA" "$RUNNER_TEMP/review"

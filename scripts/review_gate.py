@@ -18,6 +18,7 @@ import approval  # noqa: E402
 import governance_check as governance  # noqa: E402
 import ignore_expiry  # noqa: E402
 import ml_bom  # noqa: E402
+import release_ledger  # noqa: E402
 import supply_bom  # noqa: E402
 import supply_signature  # noqa: E402
 
@@ -112,11 +113,14 @@ def preflight(cfg: MaraConfig, workspace: Workspace, config: Path) -> None:
             raise ValueError(reason)
 
 
-def published(inv: ReviewInvocation, cfg: MaraConfig) -> ReviewReport:
+def published(inv: ReviewInvocation, cfg: MaraConfig, reviewed_digest: str = "") -> ReviewReport:
     record = read_publication(inv.out)
     if not record or record.id != inv.publication_id:
         raise ValueError("missing, changed or stale publication")
-    report = ReviewReport.model_validate_json((inv.out / "report.json").read_bytes(), strict=True)
+    raw = (inv.out / "report.json").read_bytes()
+    if reviewed_digest and hashlib.sha256(raw).hexdigest() != reviewed_digest:
+        raise ValueError("report changed before validation")
+    report = ReviewReport.model_validate_json(raw, strict=True)
     if (report.provider_mode != inv.provider or report.review_scope != ("incremental" if inv.base else "full")
             or report.target != str(inv.target.resolve()) or report.rollout_phase != cfg.rollout.phase
             or report.config_hash != hashlib.sha256(cfg.model_dump_json().encode()).hexdigest()
@@ -233,19 +237,17 @@ def main() -> int:
                 approval.current(workspace.root, args.commit, inv.config)
                 print(json.dumps({"commit": args.commit, "preflight": "passed", "reviewed": False, "promoted": False}))
                 return 0
+            release_ledger.claim(inv.publication_id)
         inv.out.mkdir(parents=True, exist_ok=False)
         cmd = [sys.executable, "-m", "mara", *invocation.review_args(inv)]
         result = process_group.run_child(cmd, env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
         if live:
             check_increment_tree(inv.target, head=args.commit)
             approval.current(workspace.root, args.commit, inv.config)
-        code = decide(published(inv, cfg), result.returncode, cfg, args.commit if live else None)
+        reviewed_digest = mlbom.sha256_file(inv.out / "report.json") if live else ""
+        code = decide(published(inv, cfg, reviewed_digest), result.returncode, cfg, args.commit if live else None)
         if live and code == 0:
-            receipt = {"commit": args.commit, "approval_sha256": os.environ["MARA_APPROVAL_SHA256"],
-                       "run": os.environ["GITHUB_RUN_ID"], "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
-                       "report_sha256": mlbom.sha256_file(inv.out / "report.json"), "publication_id": inv.publication_id}
-            with (inv.out / "approval-receipt.json").open("x", encoding="utf-8") as handle:
-                json.dump(receipt, handle, sort_keys=True)
+            release_ledger.seal(inv.out, inv.publication_id, reviewed_digest)
         return code
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         print(f"review gate: {exc}", file=sys.stderr)

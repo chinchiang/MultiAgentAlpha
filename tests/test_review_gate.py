@@ -170,3 +170,33 @@ def test_preflight_only_never_runs_review(tmp_path, monkeypatch, capsys, stop):
     else:
         assert calls == ["tree", "approval", "signature", "policy", "tree", "recheck"]
         assert json.loads(result.out) == {"commit": commit, "preflight": "passed", "reviewed": False, "promoted": False}
+
+
+def test_production_consumes_before_child_and_seals_after_success(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    target, out = tmp_path / "repo", tmp_path / "review"
+    target.mkdir()
+    monkeypatch.setattr(sys, "argv", ["review_gate", "production", "--config", str(gate.ROOT / "config/mara.yaml"),
+                                     "--target", str(target), "--commit", "a" * 40, "--out", str(out)])
+    monkeypatch.setenv("MARA_HOME", str(gate.ROOT))
+    monkeypatch.setenv("MARA_APPROVAL_REGISTRY", str(tmp_path / "registry"))
+    monkeypatch.setattr(gate, "repo_prefix", lambda path: "")
+    monkeypatch.setattr(gate, "check_increment_tree", lambda target, head: None)
+    monkeypatch.setattr(gate.approval, "current", lambda *args: None)
+    monkeypatch.setattr(gate.supply_signature, "verify", lambda *args: None)
+    monkeypatch.setattr(gate, "preflight", lambda *args: None)
+    calls = []
+
+    def child(*args, **kwargs):
+        calls.append("review")
+        (out / "report.json").write_bytes(b"{}")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(gate.process_group, "run_child", child)
+    monkeypatch.setattr(gate, "published", lambda *args: None)
+    monkeypatch.setattr(gate, "decide", lambda *args: 0)
+    monkeypatch.setattr(gate.release_ledger, "claim", lambda pub: calls.append(("claim", pub)))
+    monkeypatch.setattr(gate.release_ledger, "seal", lambda folder, pub, digest: calls.append(("seal", pub, digest)))
+    assert gate.main() == 0
+    assert calls == [("claim", calls[0][1]), "review", ("seal", calls[0][1], gate.mlbom.sha256_file(out / "report.json"))]

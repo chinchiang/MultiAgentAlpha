@@ -1,0 +1,23 @@
+focused: [tests/test_release_ledger.py, tests/test_release_workflow.py]
+mutations:
+  - name: an altered local receipt is allowed
+    file: scripts/release_ledger.py
+    caught_by: tests/test_release_ledger.py::test_tampered_release
+    error: Failed
+    old: 'json.loads(local.read_bytes()) != stored or '
+    new: ''
+  - name: a changed report is sealed
+    file: scripts/release_ledger.py
+    caught_by: tests/test_release_ledger.py::test_changed_approval
+    error: Failed
+    old: 'if data["report_sha256"] != reviewed_digest:'
+    new: 'if False:'
+  - name: authorization skips the revocation check
+    file: scripts/release_ledger.py
+    caught_by: tests/test_release_ledger.py::test_revocation
+    error: FileExistsError
+    old: |-
+      active()
+          append("decision", {**stored,
+    new: |-
+      append("decision", {**stored,

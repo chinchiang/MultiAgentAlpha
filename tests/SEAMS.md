@@ -1044,3 +1044,6 @@ boundary in the offline estimate. Set `MARA_SCALE_LINES=1000000` for the full sy
 `test_preflight_only_never_runs_review` fails if a dry run creates a review directory or starts the review process.
 
 `exception-scope.yaml` exercises unfiltered OSV advisory groups and the exact pin and stale exception checks.
+
+`release-ledger.yaml` checks the final receipt, digest and revocation. Tests inject a private POSIX ledger and
+replace the independent signature verifier. The production gate test records claim, child and seal in order.
