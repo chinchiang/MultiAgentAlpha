@@ -1028,3 +1028,5 @@ The supply signature test substitutes verifier installation and the cosign proce
 Coverage tests use synthetic per-module counts. Operational script tests substitute network and Git calls and isolate file writes.
 
 Report recovery exercises a real child exit and injected ENOSPC at publication. Snapshot copies use real temporary files.
+
+Panel experiment tests exercise project-level holdouts and version pairing with reproducible synthetic observations.

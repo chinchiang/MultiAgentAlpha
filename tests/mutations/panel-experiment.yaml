@@ -1,0 +1,12 @@
+focused: [tests/test_panel_experiment.py]
+mutations:
+  - name: Ignore worsening recall and F1 scores
+    file: scripts/panel_experiment.py
+    caught_by: tests/test_panel_experiment.py::test_regression_detected_and_cost_measured_on_holdout_only
+    old: 'if (after < before if metric in'
+    new: 'if (False if metric in'
+  - name: Accept an example as observed evidence
+    file: scripts/panel_experiment.py
+    caught_by: tests/test_panel_experiment.py::test_synthetic_examples_never_satisfy_check
+    old: 'result["source"] != "observed" or bool(result["warnings"])'
+    new: 'bool(result["warnings"])'
