@@ -102,6 +102,12 @@ def test_large_context_reports_budget_omissions(tmp_path):
     assert ctx.complete == (lines < 1000000)
     assert all(reason == "repository_size_limit" for reason in ctx.omitted.values())
     print(f"lines={lines} included={len(ctx.content)} omitted={len(ctx.omitted)} elapsed={time.monotonic() - start:.3f}s")
+    expanded = repo_map.build_context(tmp_path, max_repository_chars=32_000_000)
+    batches = list(expanded.batches())
+    assert expanded.complete and len(expanded.content) == lines // 1000
+    assert [path for batch in batches for path in batch.content] == list(expanded.content)
+    assert all(len(batch.bundle()) <= repo_map.MAX_TOTAL_CHARS for batch in batches)
+    print(f"expanded={len(expanded.content)} batches={len(batches)}")
 
 
 def test_backup_rejects_a_source_replaced_during_copy(tmp_path, monkeypatch):

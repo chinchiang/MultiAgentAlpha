@@ -87,6 +87,7 @@ CANARY_PATH = "__mara_canary__.md"
 MAX_FILE_BYTES = 200_000
 MAX_TOTAL_CHARS = 400_000
 MAX_REPOSITORY_CHARS = 16_000_000
+REPOSITORY_CEILING = 64_000_000
 
 
 def source_lines(text: str) -> list[str]:
@@ -140,6 +141,7 @@ class RepoContext:
     related: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
     max_batch_chars: int | None = None
+    repository_limit: int = field(default_factory=lambda: MAX_REPOSITORY_CHARS)
 
     @property
     def complete(self) -> bool:
@@ -756,7 +758,7 @@ def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[
         except (OSError, ValueError, UnicodeError):
             ctx.omitted[rel] = "unreadable_unsafe_or_oversize"
             continue
-        if total + len(text) <= MAX_REPOSITORY_CHARS and bundle_cost(rel, text) <= MAX_TOTAL_CHARS:
+        if total + len(text) <= ctx.repository_limit and bundle_cost(rel, text) <= MAX_TOTAL_CHARS:
             total += len(text)
             ctx.content[rel] = text
             del ctx.omitted[rel]
@@ -780,9 +782,12 @@ def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[
     return in_bundle, related
 
 
-def build_context(root: str | Path) -> RepoContext:
+def build_context(root: str | Path, *, max_repository_chars: int | None = None) -> RepoContext:
     root = Path(root).resolve()
-    ctx = RepoContext(root=root)
+    limit = MAX_REPOSITORY_CHARS if max_repository_chars is None else max_repository_chars
+    if type(limit) is not int or not 1 <= limit <= REPOSITORY_CEILING:
+        raise ValueError("invalid repository character limit")
+    ctx = RepoContext(root=root, repository_limit=limit)
     # A git target - a repository root, or a directory tracked in a repository's HEAD (a subdirectory
     # such as fixtures/vuln-sample) - is read through `git ls-files`, which honours the subdirectory and
     # leaves out untracked and ignored local files (an .env, an old out/ with un-blinded reports). A
@@ -868,7 +873,7 @@ def build_context(root: str | Path) -> RepoContext:
             ctx.omitted_imports[rel] = _import_specs(rel, sanitized)
             ctx.omitted[rel] = "request_size_limit"
             continue
-        if total + len(sanitized) > MAX_REPOSITORY_CHARS:
+        if total + len(sanitized) > ctx.repository_limit:
             ctx.omitted_imports[rel] = _import_specs(rel, sanitized)
             ctx.omitted[rel] = "repository_size_limit"
             continue

@@ -1,0 +1,17 @@
+focused: [tests/test_large_context.py, tests/test_context_increment.py]
+mutations:
+  - name: the pipeline ignores the repository limit
+    file: src/mara/pipeline.py
+    caught_by: tests/test_large_context.py::test_pipeline_budget
+    old: 'ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars)'
+    new: 'ctx = build_context(target)'
+  - name: incremental rereads ignore the repository limit
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_increment_honours_configured_limit
+    old: 'len(text) <= ctx.repository_limit and'
+    new: 'len(text) <= MAX_REPOSITORY_CHARS and'
+  - name: an exact exchange budget is rejected
+    file: scripts/review_plan.py
+    caught_by: tests/test_large_context.py::test_pipeline_budget
+    old: 'calls <= cap'
+    new: 'calls < cap'

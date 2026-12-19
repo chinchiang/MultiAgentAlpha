@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
+from .context.repo_map import REPOSITORY_CEILING
 from .schemas import DIMENSIONS, SEVERITY_ORDER, EvidenceTier, ModelFamily, RolloutPhase
 
 if TYPE_CHECKING:
@@ -252,6 +253,10 @@ class LimitsConfig(BaseModel):
 
     model_config = {"extra": "forbid"}
 
+    max_repository_chars: int | None = Field(
+        default=None, ge=1, le=REPOSITORY_CEILING, strict=True, exclude_if=lambda value: value is None,
+        description="Total characters retained after redaction across all batches (default 16 million)",
+    )
     max_exchanges: int | None = Field(
         default=None, ge=0,
         description="The exchanges (prompts sent to a model, a provider's own retries inside each) one review may make; "

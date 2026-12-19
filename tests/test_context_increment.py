@@ -198,3 +198,9 @@ def test_budget_omissions_on_both_sides_of_a_changed_import(tmp_path, monkeypatc
     else:
         assert not ctx.complete and ctx.omitted == {"z.py": "repository_size_limit"}
     assert not {"y.py", "z.py"} & ctx.excluded.keys()
+
+
+def test_increment_honours_configured_limit(repo):
+    ctx = build_context(repo, max_repository_chars=5)
+    restrict_to_increment(ctx, "HEAD~1")
+    assert ctx.omitted.get("z.py") == "repository_size_limit" and not ctx.complete

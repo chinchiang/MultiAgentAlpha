@@ -1036,3 +1036,6 @@ Approval tests replace verifier invocation and installation, keeping real regist
 Local installation tests substitute venv and pip calls. The platform matrix executes both installation paths in full.
 
 The CLI redirect regression runs a real mock review with CP1252 standard streams and a Chinese output directory.
+
+`large-context.yaml` checks the repository limit across the pipeline and incremental rereads and the exchange
+boundary in the offline estimate. Set `MARA_SCALE_LINES=1000000` for the full synthetic corpus in test_report_recovery.

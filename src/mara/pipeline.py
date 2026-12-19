@@ -247,7 +247,7 @@ class Pipeline:
     def _bundle(self, target: Path, base_ref: str | None) -> RepoContext:
         prog = self.progress
         prog.begin("bundle")
-        ctx = build_context(target)
+        ctx = build_context(target, max_repository_chars=self.cfg.limits.max_repository_chars)
         if base_ref:
             # incremental review (assessment #14): keep the changed files, their import
             # neighbours and the manifests/workflows; everything else is excluded, not silently kept
