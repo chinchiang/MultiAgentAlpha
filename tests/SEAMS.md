@@ -1047,3 +1047,6 @@ boundary in the offline estimate. Set `MARA_SCALE_LINES=1000000` for the full sy
 
 `release-ledger.yaml` checks the final receipt, digest and revocation. Tests inject a private POSIX ledger and
 replace the independent signature verifier. The production gate test records claim, child and seal in order.
+
+`runner-guard.yaml` checks the hosted shell against a substitute gh command and real jq. The Linux runner tests
+exercise overlapping paths on disk and replace mount and identity queries only for the privileged layout.

@@ -1,0 +1,26 @@
+focused: [tests/test_runner_guard.py, tests/test_release_workflow.py, tests/test_ci_permissions.py]
+mutations:
+  - name: a nested runner directory is accepted
+    file: scripts/runner_guard.py
+    caught_by: tests/test_runner_guard.py::test_directory_isolation
+    error: Failed
+    old: 'left.is_relative_to(right) or '
+    new: ''
+  - name: writable trust policy mount allowed
+    file: scripts/runner_guard.py
+    caught_by: tests/test_runner_guard.py::test_runner_identity_and_mounts
+    error: Failed
+    old: 'for path in (HOME, POLICY):'
+    new: 'for path in (HOME,):'
+  - name: reviewers may approve their own deployment
+    file: .github/workflows/production.yml
+    caught_by: tests/test_runner_guard.py::test_hosted_guard
+    old: '.prevent_self_review == true and'
+    new: 'true and'
+  - name: the dedicated runner inherits extra read scopes
+    file: .github/workflows/production.yml
+    caught_by: tests/test_ci_permissions.py::test_workflow_permissions_are_explicit_and_scoped
+    old: '    needs: verify'
+    new: |2-
+          needs: verify
+          permissions: {contents: read, actions: read}

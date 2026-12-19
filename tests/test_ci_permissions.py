@@ -18,6 +18,8 @@ def verify_permissions(name, flow):
             expected[scope] = "write"
         if (name, key) == ("mara-review", "human-queue"):
             expected["issues"] = "read"
+        if (name, key) == ("production", "verify"):
+            expected.update(actions="read", deployments="read")
         assert job.get("permissions", flow["permissions"]) == expected
         if scope == "issues":
             assert job.get("if") == "github.ref == 'refs/heads/main' && github.ref_protected"
@@ -51,3 +53,14 @@ def test_required_checks_run_on_every_pull_request_and_propagate_failures():
         assert job["name"] == context and "if" not in job and "needs" not in job
         assert "continue-on-error" not in job
         assert all("continue-on-error" not in step for step in job["steps"])
+
+
+@pytest.mark.parametrize(("job", "scope", "access"), [
+    ("verify", "actions", "write"), ("verify", "deployments", "write"),
+    ("release", "actions", "read"), ("release", "deployments", "read"), ("release", "contents", "write"),
+])
+def test_production_token_isolation(job, scope, access):
+    flow = yaml.safe_load((FLOWS / "production.yml").read_bytes())
+    flow["jobs"][job].setdefault("permissions", dict(flow["permissions"]))[scope] = access
+    with pytest.raises(AssertionError):
+        verify_permissions("production", flow)

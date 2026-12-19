@@ -26,3 +26,36 @@ GITHUB_REPOSITORY=org/project GITHUB_RUN_ID=123 GITHUB_RUN_ATTEMPT=1 \
 
 撤銷與授權只有先寫入者生效。若授權已寫入，須由平台立即停止部署或回復版本。
 本機測試涵蓋 32 次競爭、撤銷、報告與收據竄改及權限錯誤。正式共用磁碟與獨立保存仍待實機驗證。
+
+## 7C　GitHub 與執行器隔離
+
+2026-12-19 唯讀查核。此公開儲存庫屬於個人帳號。main、work 套用 R1 的刪除、非快轉及更新限制。
+R1 有 5 筆 always 例外（2 個角色、1 個整合、2 個使用者）。work 沒有必要狀態檢查，本次推送使用更新例外。
+管理者應逐筆確認必要性，分開管理 main 與工作分支的更新權限，並稽核略過紀錄。
+main 要求 GitHub Actions 提供兩項必要檢查。詳細分支保護、執行器與預設權杖權限查詢回傳 403。
+環境清單只有 github-pages，production 查詢回傳 404。**請維持停用正式發布。**
+
+在有讀取權限的管理工作站執行以下命令，不要將管理權杖交給工作流程。
+
+```sh
+repo=repos/chinchiang/MultiAgentAlpha
+gh api "$repo/rulesets/25093525" --jq .bypass_actors
+gh api "$repo/branches/main/protection"
+gh api "$repo/actions/permissions/workflow"
+gh api "$repo/actions/runners"
+gh api "$repo/environments/production"
+gh api "$repo/environments/production/deployment-branch-policies"
+```
+
+正式流程先由 GitHub 託管的 Ubuntu 主機查驗受保護的 main 最新版本、必要檢查來源、
+同一提交的 mara-review 推送工作流程與兩項成功工作。另確認環境有審核者、禁止自行核准、
+只允許 main 分支。權限不足、略過、資料缺漏或不符均中止。驗證工作不取出原始碼。
+管理者另須確認禁止管理員略過、預設權杖唯讀且禁止自動核准合併請求。
+實際權杖能否查閱環境規則須在正式設定後重驗。禁止以長效管理權杖作為替代。
+
+只有前述工作成功才能要求正式執行器。依[正式發布門檻](phase5e.md)限制群組與工作流程。
+個人儲存庫尚未證明能使用受限的組織執行器群組。若無法達成，維持停用，禁止改用共用標籤。
+主機須為單次、非 root 的 Linux，使用獨立唯讀掛載的 /opt/mara 與 /etc/mara，
+平台程式、專用 Python 執行檔與 promote 由 root 持有，禁止使用符號連結或允許執行帳號寫入。
+在啟動前由平台確保映像檔可信、環境乾淨、工作目錄與帳本分離，不得以繫結掛載建立其他別名。
+主機檢查無法替代群組存取控制或證明主機只使用一次。平台仍須在實際部署前重查 main 與核准狀態。

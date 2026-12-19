@@ -7,7 +7,52 @@ concurrency:
   group: mara-production
   cancel-in-progress: false
 jobs:
+  verify:
+    if: github.repository_id == '1360944092' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    steps:
+      - name: Verify production protections before requesting a dedicated runner
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/branches/main" | jq -es --arg sha "$GITHUB_SHA" '
+            length == 1 and (.[0] |
+            .protected == true and .commit.sha == $sha and
+            (.protection.required_status_checks |
+              .enforcement_level == "everyone" and
+              ([.checks[] | select(.app_id == 15368) | .context] |
+               index("tests + mock review") != null and index("L0 deterministic tools") != null)))'
+          runs="$repo/actions/workflows/mara-review.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&per_page=1"
+          run=$(gh api "$runs" | jq -er --arg sha "$GITHUB_SHA" '
+            .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and
+              .path == ".github/workflows/mara-review.yml" and .status == "completed" and .conclusion == "success") | .id')
+          [[ $run =~ ^[0-9]+$ ]]
+          gh api "$repo/actions/runs/$run/jobs?filter=latest&per_page=100" | jq -es --arg sha "$GITHUB_SHA" '
+            length == 1 and (.[0] |
+            .total_count == (.jobs | length) and
+            ([.jobs[] | select(.head_sha == $sha) |
+              select(.name == "tests + mock review" or .name == "L0 deterministic tools")] |
+              (map(.name) | sort) == ["L0 deterministic tools", "tests + mock review"] and
+              all(.status == "completed" and .conclusion == "success")))'
+          gh api "$repo/environments/production" | jq -es '
+            length == 1 and (.[0] |
+            .name == "production" and .deployment_branch_policy.custom_branch_policies == true and
+            any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and
+                (.reviewers | length) > 0))'
+          gh api "$repo/environments/production/deployment-branch-policies" | jq -es '
+            length == 1 and (.[0] |
+            .total_count == 1 and (.branch_policies | length) == 1 and
+            .branch_policies[0].type == "branch" and .branch_policies[0].name == "main")'
   release:
+    needs: verify
     if: github.ref == 'refs/heads/main' && github.ref_protected
     environment: production
     runs-on:
@@ -23,8 +68,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin
           export MARA_HOME=/opt/mara MARA_APPROVAL_REGISTRY=/etc/mara/approvals.toml
           cd "$MARA_HOME"
+          ./python -I scripts/runner_guard.py
           MARA_APPROVAL_SHA256=$(./python scripts/approval.py)
           export MARA_APPROVAL_SHA256
           ./python scripts/supply_signature.py
