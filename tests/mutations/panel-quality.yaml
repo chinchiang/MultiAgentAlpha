@@ -1,0 +1,13 @@
+focused: [tests/test_panel_quality.py]
+mutations:
+  - name: a different standby policy passes
+    file: scripts/panel_quality.py
+    caught_by: tests/test_panel_quality.py::test_standby_contract
+    error: Failed
+    old: 'if expected != other.model_dump():'
+    new: 'if False:'
+  - name: a mock rehearsal claims live evidence
+    file: scripts/panel_quality.py
+    caught_by: tests/test_panel_quality.py::test_offline_panel
+    old: '"mode": "live" if live else "mock"'
+    new: '"mode": "live"'

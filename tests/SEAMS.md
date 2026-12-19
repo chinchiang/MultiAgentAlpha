@@ -1059,3 +1059,6 @@ The pipeline test records the context returned by the bundle stage to check the 
 
 Checkpoint tests interrupt the review after saved batches, kill a separate mock review process before voting and
 compare the resumed report with an uninterrupted run. The tested key and directory exist only under the test root.
+
+The panel quality tests use the checked-in calibration labels, offline providers and all three standby configurations.
+The comparison rejects a different decision policy or roles outside the replacement.
