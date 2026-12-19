@@ -1,0 +1,7 @@
+focused: [tests/test_governance_check.py]
+mutations:
+  - name: Treat manual evidence as passing for a required check
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_check.py::test_profiles_keep_evidence_and_enforce_required_checks
+    old: 'passed = {r.id for r in results if r.status == PASS}'
+    new: 'passed = {r.id for r in results if r.status != FAIL}'

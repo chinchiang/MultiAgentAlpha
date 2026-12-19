@@ -1010,3 +1010,5 @@ change to any of these changes what that test expects. `test_tools_csp.py`, `tes
 calls `count` and `main(parts, threshold)` directly (so CLI argument parsing lives in `_cli`, leaving `main`'s signature
 intact), and runs `scripts/build_html.py` and `scripts/count_words.py` as child processes for `--help` and unknown
 flags.
+
+Governance profiles use governance_check.main with patched run_all results and sys.argv, checking JSON and Markdown.

@@ -214,3 +214,22 @@ def test_g12_needs_an_enabled_narrow_psirt_block_and_a_fresh_handshake(tmp_path)
     assert r.status == FAIL and "https" in r.evidence and "過寬" in r.evidence
     cfg.write_text("models: []\n")
     assert check_g12(tmp_path, cfg).status == FAIL
+
+
+def test_profiles_keep_evidence_and_enforce_required_checks(monkeypatch, capsys):
+    import json
+
+    import governance_check as checks
+
+    for profile, required in (("research", {2, 3}), ("open-source", {2, 3, 5, 6}), ("enterprise", set(range(1, 14)))):
+        monkeypatch.setattr(sys, "argv", ["check", "--profile", profile, "--json"])
+        for i in range(1, 15):
+            rows = [checks.CheckResult(f"G-{j}", MANUAL if i == j else PASS, "evidence") for j in range(1, 15)]
+            monkeypatch.setattr(checks, "run_all", lambda *args, rows=rows: rows)
+            assert checks.main() == int(i in required)
+            report = json.loads(capsys.readouterr().out)
+            assert len(report) == 14 and report[i - 1]["status"] == MANUAL
+            assert report[i - 1]["required"] == (i in required)
+        monkeypatch.setattr(sys, "argv", ["check", "--profile", profile])
+        assert checks.main() == 0
+        assert f"{profile}（結束碼 0）" in capsys.readouterr().out

@@ -901,8 +901,16 @@ def render(results: list[CheckResult], *, root: Path, config_path: Path, date: s
     return "\n".join(L)
 
 
+PROFILES = {
+    "research": {2, 3},
+    "open-source": {2, 3, 5, 6},
+    "enterprise": set(range(1, 14)),
+}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--profile", choices=PROFILES, help="require PASS for the selected checks, report all evidence")
     ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--config", type=Path, default=None, help="default: <root>/config/mara.yaml")
     ap.add_argument("--out", type=Path)
@@ -912,16 +920,25 @@ def main() -> int:
     root = args.root.resolve()
     config_path = (args.config or root / "config" / "mara.yaml").resolve()
     results = run_all(root, config_path, dt.date.fromisoformat(args.date), Workspace.from_env())
+    required = {f"G-{i}" for i in PROFILES.get(args.profile, set())}
+    code = int(any(r.status == FAIL for r in results))
+    if args.profile:
+        passed = {r.id for r in results if r.status == PASS}
+        code = int(not required <= passed)
     if args.json:
-        text = json.dumps([{"id": r.id, "title": r.title, "status": r.status, "evidence": r.evidence, "standards": r.standards} for r in results],
-                          ensure_ascii=False, indent=1)
+        rows = [{"id": r.id, "title": r.title, "status": r.status, "evidence": r.evidence, "standards": r.standards,
+                 **({"profile": args.profile, "required": r.id in required} if args.profile else {})} for r in results]
+        text = json.dumps(rows, ensure_ascii=False, indent=1)
     else:
-        text = render(results, root=root, config_path=config_path, date=args.date)
+        text = render(results, root=root, config_path=config_path, date=args.date, fails_the_run=not args.profile)
+        if args.profile:
+            names = "、".join(f"G-{i}" for i in sorted(PROFILES[args.profile]))
+            text += f"\n治理設定 {args.profile}（結束碼 {code}），必須通過 {names}。\n"
     if args.out:
         args.out.write_text(text + "\n", encoding="utf-8")
         print(f"wrote {args.out}")
     print(text if not args.out else "\n".join(f"{r.id:5s} {STATUS_ZH[r.status]}" for r in results))
-    return 1 if any(r.status == FAIL for r in results) else 0
+    return code
 
 
 if __name__ == "__main__":
