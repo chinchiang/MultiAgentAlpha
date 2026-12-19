@@ -1,0 +1,181 @@
+{
+  "source": "synthetic",
+  "cases": [
+    {
+      "id": "case-0",
+      "truth": true,
+      "static": true,
+      "models": {
+        "a": true,
+        "b": true,
+        "c": true
+      },
+      "panel": "accepted",
+      "adjudicated": null,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 100
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 50
+        }
+      }
+    },
+    {
+      "id": "case-1",
+      "truth": true,
+      "static": false,
+      "models": {
+        "a": true,
+        "b": true,
+        "c": false
+      },
+      "panel": "accepted",
+      "adjudicated": null,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 110
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 51
+        }
+      }
+    },
+    {
+      "id": "case-2",
+      "truth": true,
+      "static": true,
+      "models": {
+        "a": false,
+        "b": false,
+        "c": true
+      },
+      "panel": "needs_human",
+      "adjudicated": true,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 120
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 52
+        }
+      }
+    },
+    {
+      "id": "case-3",
+      "truth": true,
+      "static": false,
+      "models": {
+        "a": false,
+        "b": false,
+        "c": false
+      },
+      "panel": "negative",
+      "adjudicated": null,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 130
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 53
+        }
+      }
+    },
+    {
+      "id": "case-4",
+      "truth": false,
+      "static": true,
+      "models": {
+        "a": false,
+        "b": false,
+        "c": false
+      },
+      "panel": "negative",
+      "adjudicated": null,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 140
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 54
+        }
+      }
+    },
+    {
+      "id": "case-5",
+      "truth": false,
+      "static": false,
+      "models": {
+        "a": true,
+        "b": true,
+        "c": false
+      },
+      "panel": "needs_human",
+      "adjudicated": false,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 150
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 55
+        }
+      }
+    },
+    {
+      "id": "case-6",
+      "truth": false,
+      "static": false,
+      "models": {
+        "a": false,
+        "b": false,
+        "c": true
+      },
+      "panel": "negative",
+      "adjudicated": null,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 160
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 56
+        }
+      }
+    },
+    {
+      "id": "case-7",
+      "truth": false,
+      "static": false,
+      "models": {
+        "a": false,
+        "b": false,
+        "c": false
+      },
+      "panel": "negative",
+      "adjudicated": null,
+      "measurements": {
+        "panel": {
+          "usd": 0.03,
+          "milliseconds": 170
+        },
+        "single/a": {
+          "usd": 0.01,
+          "milliseconds": 57
+        }
+      }
+    }
+  ]
+}
