@@ -111,6 +111,7 @@ class Count(StrEnum):
 
     BUNDLE_FILES_CHANGED = "bundle_files_changed"
     BUNDLE_FILES_RELATED = "bundle_files_related"
+    RESTORED_EXCHANGES = "restored_exchanges"
     CONTEXT_VIEW_ITEMS = "context_view_items"
     EXCHANGE_VERSION = "exchange_version"
     EXCHANGES_REFUSED_AT_LIMIT = "exchanges_refused_at_limit"

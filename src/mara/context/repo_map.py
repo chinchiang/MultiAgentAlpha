@@ -14,9 +14,13 @@ from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from . import lockfiles
+
+if TYPE_CHECKING:
+    from ..checkpoints import Checkpoints
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build", "__pycache__", ".mypy_cache", ".ruff_cache"}
 TEXT_EXT = {
@@ -140,6 +144,7 @@ class RepoContext:
     changed: list[str] = field(default_factory=list)
     related: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
+    checkpoints: Checkpoints | None = field(default=None, repr=False, compare=False)
     max_batch_chars: int | None = None
     repository_limit: int = field(default_factory=lambda: MAX_REPOSITORY_CHARS)
 

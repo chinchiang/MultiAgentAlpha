@@ -86,3 +86,37 @@ Linux 上以兩個獨立程序建置相同百萬行合成樣本，逐批產生�
 ```sh
 MARA_SCALE_LINES=1000000 python -m pytest -q tests/test_report_recovery.py::test_file_backed_scale
 ```
+
+## 7D-3　中斷續跑
+
+本機 POSIX 環境可選用。每次新審查準備獨立的空目錄，以及目錄外的 32 位元組隨機金鑰。
+兩者須由本人持有，禁止群組與其他人存取，位於受審專案、輸出目錄與版本控制之外。
+請使用受保護的本機加密磁碟，勿將續跑資料上傳為公開報告。下列指令只在第一次執行時建立目錄與金鑰。
+
+```sh
+umask 077
+session=$(mktemp -d "$HOME/mara-review.XXXXXXXX")
+mkdir "$session/batches"
+python -c 'import secrets, sys; open(sys.argv[1], "xb").write(secrets.token_bytes(32))' "$session/key"
+printf '%s\n' "$session"
+```
+
+保留上述路徑。在同一個工作區使用相同參數執行下列命令。中斷後重新設定 session 指向原路徑並重跑，
+不要重新產生金鑰。未指定 MARA_RESUME_DIR 時不會寫入續跑紀錄。
+
+```sh
+MARA_RESUME_DIR="$session/batches" MARA_RESUME_KEY_FILE="$session/key" \
+  mara review fixtures/vuln-sample --config config/mara.mock.yaml --provider mock \
+  --sarif-dir fixtures/vuln-sample-sarif --out "$session/report"
+```
+
+每輪先重建內容並執行工具與機密檢查。紀錄綁定程式、提示詞、模型設定、內容、涵蓋範圍、
+基準版本及分批限制。模型服務端若更換權重卻沿用識別碼，請另開新審查。
+僅重用完成的情境分析與審查批次，審查資料另綁定情境分析結果。供應商錯誤批次重做。
+紀錄以 HMAC-SHA256 驗證，使用排他鎖、同步寫入與原子替換。金鑰與紀錄須分開保護。
+紀錄包含引文與發現，驗證碼不提供加密。遺失紀錄可能導致重新呼叫，驗證失敗會中止。
+
+投票、評分與報告重新執行。稽核欄位 restored_exchanges 記錄重用次數，已重用的請求照計額度。
+中斷時尚未存檔的請求與先前未完成的投票可能重複計費，請以供應商帳單核對實際費用。
+審查完成後即封存，若後續發布失敗須走報告復原程序。驗收後依保存政策清除目錄及金鑰。
+正式發布執行器會拒絕自訂續跑環境變數，仍須以新的核准與完整審查執行。

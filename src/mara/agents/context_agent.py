@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
 from .. import exchange
 from ..audit import ReplyRecord
@@ -108,8 +108,20 @@ def run_context_agent(provider: Provider, ctx: RepoContext) -> tuple[ContextView
     records: list[ReplyRecord] = []
     merged: list[ContextItem] = []
     seen: set[tuple[str, str, str, int]] = set()
+    state = ctx.checkpoints
+    codec = TypeAdapter(tuple[list[ContextItem] | None, ReplyRecord]) if state else None
     for batch in ctx.batches():
-        items, rec = _context_call(provider, batch)
+        if state and codec:
+            name = state.name("context", batch)
+            saved = state.restore(name, codec, [provider], 1)
+            if saved is None:
+                items, rec = _context_call(provider, batch)
+                if items is not None and not rec.voided:
+                    state.save(name, codec, [provider], (items, rec))
+            else:
+                items, rec = saved
+        else:
+            items, rec = _context_call(provider, batch)
         records.append(rec)
         if items is None:
             return None, records

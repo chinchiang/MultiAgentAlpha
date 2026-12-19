@@ -36,7 +36,7 @@ ROLE_NAMES = (
     "reviewer_items",
 )
 OTHER_NAMES = (
-    "bundle_files_changed", "bundle_files_related", "context_view_items", "exchange_version", "exchanges_refused_at_limit",
+    "restored_exchanges", "bundle_files_changed", "bundle_files_related", "context_view_items", "exchange_version", "exchanges_refused_at_limit",
     "finder_corroborated_quorums",
     "findings_deduped", "findings_raw",
     "global_krippendorff_alpha", "human_decisions_applied", "human_decisions_not_usable", "input_tokens", "judge_agreement",

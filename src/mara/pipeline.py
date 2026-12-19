@@ -12,7 +12,7 @@ from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import ballot_round, context_window, exchange, reviewer_round, settlement
+from . import ballot_round, checkpoints, context_window, exchange, reviewer_round, settlement
 from .agents import context_agent
 from .agents.context_agent import ContextView
 from .audit import Audit, Count, log_tags
@@ -196,55 +196,63 @@ class Pipeline:
         if base_ref:  # an empty one is no base; a refused one leaves no output directory behind
             check_base(target, base_ref)
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        with content_store(self.cfg.limits.spool_context, target, self.out_dir) as store:
-            ctx = self._bundle(target, base_ref, store)
-            tools, egress = self._tools(target, sarif_dir, provider_mode, answer_key)
-            if base_ref:
-                check_increment_head(target, ctx.commit)
-            # The context calls and the reviewer round are counted before any is made: a round asked in part leaves some
-            # of the bundle unread by some reviewer, at the cost of every exchange it did make. What the ballot round needs
-            # depends on the findings, so it is held by the budget alone, call by call.
-            planned = reviewer_round.planned_exchanges(ctx, self.cfg)
-            over_limit = not egress.blocked and not self.budget.covers(planned)
-            if over_limit:
-                self._say(f"L2: the context and reviewer calls need {planned} exchange(s), the exchange limit is {self.budget.limit}: none is made")
-            if not egress.blocked and not over_limit:  # only a review that will send its bundle asks
-                if self._context_windows(ctx):
-                    planned = reviewer_round.planned_exchanges(ctx, self.cfg)
-                    if not self.budget.covers(planned):
-                        over_limit = True
-                        self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
-                                  f"the exchange limit is {self.budget.limit}: none is made")
-            context_view = self._context(ctx, egress, over_limit)
-            reviewed = reviewer_round.run(ctx, context_view, cfg=self.cfg, providers=self.providers, audit=self.audit, say=self._say,
-                                          progress=self.progress, egress_blocked=egress.blocked, over_exchange_limit=over_limit)
-            ballots = ballot_round.run(ctx, reviewed.findings, cfg=self.cfg, providers=self.providers, audit=self.audit,
-                                       say=self._say, progress=self.progress)
-            if self.budget.refused:
-                self.audit.set(Count.EXCHANGES_REFUSED_AT_LIMIT, self.budget.refused)
-                self._say(f"L5: {self.budget.refused} exchange(s) refused: the exchange limit of {self.budget.limit} was reached")
-            stages = self._score(ctx, tools, egress, context_view, reviewed, ballots, base_ref, over_limit)
-        assessment, signature = self._assess(stages, fail_on_gate)
-        self.progress.begin("report")
-        report = assemble(stages, assessment, self._metadata(signature), cfg=self.cfg, target=target, provider_mode=provider_mode,
-                          generated_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
-                          provider_manifest=self._provider_manifest(),
-                          bias_audit={**self.audit, Count.EXCHANGE_VERSION.value: exchange.EXCHANGE_VERSION}, psirt_event=psirt_event)
-        self._say(
-            f"L5: human queue: {len(report.human_queue)} item(s)"
-            + (
-                f" [TIGHTENED: backlog {self.tightening.backlog} > {self.cfg.human_queue.backlog_limit}, "
-                f"alpha threshold {self.outcome_policy.alpha_threshold}"
-                f"{', tier C not queued' if self.outcome_policy.exclude_tier_c else ''}]"
-                if self.queue_tightened
-                else ""
+        with checkpoints.session(target, self.out_dir, self.budget) as resume:
+            with content_store(self.cfg.limits.spool_context, target, self.out_dir) as store:
+                ctx = self._bundle(target, base_ref, store)
+                tools, egress = self._tools(target, sarif_dir, provider_mode, answer_key)
+                if base_ref:
+                    check_increment_head(target, ctx.commit)
+                # The context calls and the reviewer round are counted before any is made: a round asked in part leaves some
+                # of the bundle unread by some reviewer, at the cost of every exchange it did make. What the ballot round needs
+                # depends on the findings, so it is held by the budget alone, call by call.
+                planned = reviewer_round.planned_exchanges(ctx, self.cfg)
+                over_limit = not egress.blocked and not self.budget.covers(planned)
+                if over_limit:
+                    self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
+                              f"the exchange limit is {self.budget.limit}: none is made")
+                if not egress.blocked and not over_limit:  # only a review that will send its bundle asks
+                    if self._context_windows(ctx):
+                        planned = reviewer_round.planned_exchanges(ctx, self.cfg)
+                        if not self.budget.covers(planned):
+                            over_limit = True
+                            self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
+                                      f"the exchange limit is {self.budget.limit}: none is made")
+                if resume is not None and not egress.blocked and not over_limit:
+                    resume.bind(ctx, self.cfg, self.providers, base_ref)
+                    ctx.checkpoints = resume
+                context_view = self._context(ctx, egress, over_limit)
+                reviewed = reviewer_round.run(ctx, context_view, cfg=self.cfg, providers=self.providers, audit=self.audit, say=self._say,
+                                              progress=self.progress, egress_blocked=egress.blocked, over_exchange_limit=over_limit)
+                if resume is not None and resume.reused:
+                    self.audit.set(Count.RESTORED_EXCHANGES, resume.reused)
+                    self._say(f"L2: {resume.reused} exchange(s) restored from checkpoints")
+                ballots = ballot_round.run(ctx, reviewed.findings, cfg=self.cfg, providers=self.providers, audit=self.audit,
+                                           say=self._say, progress=self.progress)
+                if self.budget.refused:
+                    self.audit.set(Count.EXCHANGES_REFUSED_AT_LIMIT, self.budget.refused)
+                    self._say(f"L5: {self.budget.refused} exchange(s) refused: the exchange limit of {self.budget.limit} was reached")
+                stages = self._score(ctx, tools, egress, context_view, reviewed, ballots, base_ref, over_limit)
+            assessment, signature = self._assess(stages, fail_on_gate)
+            self.progress.begin("report")
+            report = assemble(stages, assessment, self._metadata(signature), cfg=self.cfg, target=target, provider_mode=provider_mode,
+                              generated_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                              provider_manifest=self._provider_manifest(),
+                              bias_audit={**self.audit, Count.EXCHANGE_VERSION.value: exchange.EXCHANGE_VERSION}, psirt_event=psirt_event)
+            self._say(
+                f"L5: human queue: {len(report.human_queue)} item(s)"
+                + (
+                    f" [TIGHTENED: backlog {self.tightening.backlog} > {self.cfg.human_queue.backlog_limit}, "
+                    f"alpha threshold {self.outcome_policy.alpha_threshold}"
+                    f"{', tier C not queued' if self.outcome_policy.exclude_tier_c else ''}]"
+                    if self.queue_tightened
+                    else ""
+                )
             )
-        )
-        if report.ml_bom:
-            self._say("L0: ML-BOM: " + ", ".join(f"{n} {v.status}" for n, v in report.ml_bom.items()))
-        self._say(f"L5: PSIRT hand-off: {len(report.psirt)} finding(s)" if self.cfg.psirt.enabled else "L5: PSIRT hand-off disabled")
-        self.progress.done("report", f"{len(report.human_queue)} human-queue item(s), {len(report.psirt)} PSIRT payload(s)")
-        return report
+            if report.ml_bom:
+                self._say("L0: ML-BOM: " + ", ".join(f"{n} {v.status}" for n, v in report.ml_bom.items()))
+            self._say(f"L5: PSIRT hand-off: {len(report.psirt)} finding(s)" if self.cfg.psirt.enabled else "L5: PSIRT hand-off disabled")
+            self.progress.done("report", f"{len(report.human_queue)} human-queue item(s), {len(report.psirt)} PSIRT payload(s)")
+            return report
 
     # ------------------------------------------------------------------ stages
     def _bundle(self, target: Path, base_ref: str | None, store: MutableMapping[str, str] | None = None) -> RepoContext:

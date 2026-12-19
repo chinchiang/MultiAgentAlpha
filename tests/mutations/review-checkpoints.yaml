@@ -1,0 +1,24 @@
+focused: [tests/test_checkpoints.py]
+mutations:
+  - name: an altered authentication tag is accepted
+    file: src/mara/checkpoints.py
+    caught_by: tests/test_checkpoints.py::test_modified_checkpoint
+    error: Failed
+    old: 'if not hmac.compare_digest(tag, expected):'
+    new: 'if False:'
+  - name: restored replies cost no exchange budget
+    file: src/mara/checkpoints.py
+    caught_by: tests/test_checkpoints.py::test_resume_review
+    old: 'if self.budget.limit is not None:'
+    new: 'if False:'
+  - name: a provider error is reused
+    file: src/mara/reviewer_round.py
+    caught_by: tests/test_checkpoints.py::test_failed_batch_is_not_reused
+    old: 'rec.kind != "error"'
+    new: 'True'
+  - name: changed input silently starts another review
+    file: src/mara/checkpoints.py
+    caught_by: tests/test_checkpoints.py::test_source_change_invalidates_checkpoints
+    error: Failed
+    old: 'elif previous != self.binding.encode():'
+    new: 'elif False:'

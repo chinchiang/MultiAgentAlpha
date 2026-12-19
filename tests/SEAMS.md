@@ -1056,3 +1056,6 @@ and synthetic upstream dependency metadata to check the daily advisory watch wit
 
 The snapshot tests exercise a real temporary stream, including concurrent reads, forced corruption and interruption.
 The pipeline test records the context returned by the bundle stage to check the stream has closed after scoring.
+
+Checkpoint tests interrupt the review after saved batches, kill a separate mock review process before voting and
+compare the resumed report with an uninterrupted run. The tested key and directory exist only under the test root.

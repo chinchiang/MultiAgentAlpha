@@ -19,9 +19,11 @@ from dataclasses import dataclass
 from functools import partial
 from itertools import combinations
 
+from pydantic import TypeAdapter
+
 from .agents import reviewer
 from .agents.context_agent import ContextView
-from .audit import Audit, Count, log_tags
+from .audit import Audit, Count, ReplyRecord, log_tags
 from .config import MaraConfig
 from .context.repo_map import RepoContext
 from .identity import norm_path, same_place
@@ -92,9 +94,19 @@ def _review(ctx: RepoContext, context_view: ContextView | None, *, cfg: MaraConf
         pool = None
         if len(reviewers) > 1 and cfg.dimensions:
             pool = stack.enter_context(ThreadPoolExecutor(max_workers=len(reviewers)))
+        state = ctx.checkpoints
+        panel = [providers[n] for n in reviewers]
+        codec = TypeAdapter(list[list[tuple[list[Finding], ReplyRecord]]]) if state else None
+        view = context_view.model_dump_json() if state and context_view else ""
         for batch in ctx.batches():
-            ask = partial(_ask_reviewer, batch)
-            answers = list(pool.map(ask, reviewers)) if pool else list(map(ask, reviewers))
+            key = state.name("reviewers", batch, view) if state else ""
+            calls = len(reviewers) * len(cfg.dimensions)
+            answers = state.restore(key, codec, panel, calls) if state and codec else None
+            if answers is None:
+                ask = partial(_ask_reviewer, batch)
+                answers = list(pool.map(ask, reviewers)) if pool else list(map(ask, reviewers))
+                if state and codec and all(rec.kind != "error" for group in answers for _, rec in group):
+                    state.save(key, codec, panel, answers)
             for idx, dim in enumerate(cfg.dimensions):
                 for name, replies in zip(reviewers, answers, strict=True):
                     prov = providers[name]
