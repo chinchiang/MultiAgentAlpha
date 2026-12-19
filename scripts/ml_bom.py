@@ -142,6 +142,12 @@ def cmd_check(a: argparse.Namespace) -> int:
         elif st.problems:
             line += " — " + "; ".join(st.problems)
         print(line)
+    if not cfg.ml_bom.required:
+        print("ML-BOM enforcement: DISABLED")
+    if not cfg.ml_bom.require_signature:
+        print("Signature enforcement: DISABLED")
+    else:
+        print("Signature verification: NOT RUN (use deploy-check)")
     r = p7_ml_bom(cfg, a.workspace)
     print(f"P7 ml-bom: {'PASS' if r.passed else 'FAIL'} — {r.reason}")
     return 0 if r.passed else 1

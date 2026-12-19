@@ -19,7 +19,7 @@ import tool_triage as script  # noqa: E402
 from mara import tool_triage  # noqa: E402
 
 TARGET = "t" * 64
-TODAY = dt.date.today()
+TODAY = dt.date(2026, 12, 18)
 
 
 def _result(tool="semgrep", rule="python.sqli", file="app.py", level="error", fingerprint: str | None = "a" * 16, **more) -> dict:
@@ -44,7 +44,7 @@ def test_a_draft_is_printed_for_each_untriaged_alert_that_may_be_triaged_once(tm
                                 _result(rule="python.info", level="note"), _result(tool="gitleaks", rule="generic-api-key"),
                                 _result(rule="generic.secrets.security.detected-key"),
                                 _result(rule="python.done", triage={"verdict": "false_positive"})])
-    assert script.main(["draft", "--report", str(report), "--days", "14", "--decided-by", "alice"]) == 0
+    assert script.main(["draft", "--report", str(report), "--days", "14", "--decided-by", "alice"], today=TODAY) == 0
     out = capsys.readouterr().out
     assert out.splitlines()[0].startswith("# 2 draft(s): ")
     entries = yaml.safe_load(out)["entries"]
@@ -101,7 +101,7 @@ def _check(tmp_path: Path, entries: list[dict], capsys) -> tuple[int, list[str]]
     (tmp_path / "mara.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     file = tmp_path / "triage.yaml"
     file.write_text(yaml.safe_dump({"entries": entries}), encoding="utf-8")
-    code = script.main(["check", "--file", str(file), "--config", str(tmp_path / "mara.yaml")])
+    code = script.main(["check", "--file", str(file), "--config", str(tmp_path / "mara.yaml")], today=TODAY)
     return code, capsys.readouterr().out.splitlines()
 
 

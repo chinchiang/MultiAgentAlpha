@@ -38,8 +38,7 @@
 #     same flow (export/import a bundle) feeds runners without egress
 #   - live model calls are never made in CI: every review step uses a mock fixture and no workflow has a
 #     live switch; a live review runs on a host that reaches the endpoints (docs/model-eval-runbook.md)
-#   - the human-queue job (G-11) is the only job with issues: write (the code-scanning job above has only
-#     security-events: write, and no job has contents: write); it runs on push to
+#   - the human-queue job reads existing decisions only. It runs on push to
 #     main, never on pull_request, and stays in --dry-run until the repository variable
 #     MARA_HUMAN_QUEUE_ISSUES is set to "true"; it never commits (no contents: write), the decisions it syncs
 #     are uploaded as an artifact and mirrored into calib/decisions/ by a person
@@ -53,9 +52,7 @@ on:
     branches: [main]
 # One run per pull request: a newer push cancels the superseded run. Pushes to main do not cancel a running
 # run, but GitHub keeps only one pending run per group: when three merges land while one run is in progress,
-# the middle one's pending run is replaced and its human-queue job does not run (the next run queues the same
-# findings under the same v2 keys (target identity, reviewed-tree revision, context hash, file:line:cwe) while the
-# fixture is unchanged; its commits were scanned by the PR's own gitleaks run).
+# the middle run may be replaced. The next run synchronizes all existing decisions.
 concurrency:
   group: mara-review-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -374,7 +371,7 @@ jobs:
     if: github.event_name == 'push'
     permissions:
       contents: read
-      issues: write     # gh issue create / gh label create; nothing else
+      issues: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -390,12 +387,7 @@ jobs:
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/dev-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/build-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation -e .
-      - name: Mock review of the seeded fixture (produces out/human_queue.json)
-        run: python3 scripts/review_gate.py fixture --out out
-      - name: Open one ticket per queued finding and sync decisions from closed tickets
-        # dry-run (prints the gh commands) until the repository variable MARA_HUMAN_QUEUE_ISSUES is "true".
-        # The synced decisions land in calib/decisions/ on the runner and are uploaded below; this job has no
-        # contents: write, so a person mirrors them into the repository (see docs/human-queue.md).
+      - name: Sync existing decisions only (never file fixture tickets)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -403,11 +395,9 @@ jobs:
         run: |
           flag=--dry-run
           if [ "$LIVE" = "true" ]; then flag=""; fi
-          python3 scripts/human_queue_issues.py --queue out/human_queue.json --repo "$REPO" --sync-decisions $flag
+          python3 scripts/human_queue_issues.py --repo "$REPO" --sync-decisions $flag
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mara-human-queue
           path: |
-            out/human_queue.md
-            out/human_queue.json
             calib/decisions/

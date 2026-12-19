@@ -49,11 +49,52 @@ def baseline(cfg: MaraConfig) -> list[str]:
     return [name for name, ok in checks.items() if not ok]
 
 
-def preflight(cfg: MaraConfig, workspace: Workspace) -> None:
+def release_evidence(root: Path, cfg: MaraConfig, now: dt.datetime) -> list[str]:
+    """Trust the operator's independent, read-only registry outside the review workspace."""
+    import tomllib
+
+    registry = Path(os.environ.get("MARA_APPROVAL_REGISTRY", ""))
+    if not registry.is_absolute() or registry.resolve().is_relative_to(root.resolve()) or not registry.is_file():
+        return ["external approval registry missing"]
+    records = tomllib.loads(registry.read_text(encoding="utf-8"))
+    owners = tomllib.loads((root / "tools/exception-owners.toml").read_text(encoding="utf-8"))
+    errors = []
+    for name in ("semgrep", "cyberseceval", "model-eval"):
+        if not ignore_expiry.osv_entries(root / f"tools/osv-{name}.toml"):
+            continue
+        entry = records.get(name, {})
+        expiry = entry.get("expires")
+        if (entry.get("active") is not True or type(expiry) is not dt.date or expiry <= now.date()
+                or any(not owners[name][k].strip() or entry.get(k) != owners[name][k] for k in ("owner", "approval", "sha256"))):
+            errors.append(f"{name}: missing, revoked or expired independent approval")
+    path = root / cfg.human_queue.backlog_file
+    try:
+        data = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        data = {}
+    repo = records.get("tickets", {}).get("repo", "")
+    when = governance.aware_time(data.get("updated_at")) if isinstance(data, dict) else None
+    pilot = governance._sync_record(root)
+    if (not when or not dt.timedelta() <= now - when <= dt.timedelta(hours=24)
+            or not governance.REPO_NAME.fullmatch(repo) or data.get("repo") != repo or data.get("source") != "github_issues"
+            or data.get("label") != cfg.human_queue.label or type(data.get("open")) is not int or data["open"] < 0
+            or type(data.get("unrecorded")) is not int or data["unrecorded"] != 0
+            or (pilot is not None and (not isinstance(pilot, dict) or pilot["repo"] != repo or pilot["exit"] != 0
+                                       or not when <= governance.aware_time(pilot["at"]) <= now))):
+        errors.append("ticket sync missing, stale, failed or from another source")
+    return errors
+
+
+def preflight(cfg: MaraConfig, workspace: Workspace, config: Path) -> None:
     root = workspace.root
-    today = dt.date.today()
+    now = dt.datetime.now(dt.UTC)
+    today = now.date()
     errors = baseline(cfg) + list(rollout_status(cfg, root, today).problems)
-    if governance.check_g5(root).status != governance.PASS or os.getenv("MARA_SEMGREP_CONFIG"):
+    for result in governance.run_all(root, config, today, workspace):
+        if result.id != "G-14" and result.status != governance.PASS:
+            errors.append(result.id + " " + result.status)
+    errors.extend(release_evidence(root, cfg, now))
+    if os.getenv("MARA_SEMGREP_CONFIG"):
         errors.append("tool installation or rule override")
     errors.extend(ignore_expiry.review(root, today, require_approval=True))
     if errors:
@@ -176,7 +217,7 @@ def main() -> int:
             if repo_prefix(inv.target) != "":
                 raise ValueError("production requires repository root")
             check_increment_tree(inv.target, head=args.commit)
-            preflight(cfg, workspace)
+            preflight(cfg, workspace, args.config)
         inv.out.mkdir(parents=True, exist_ok=False)
         cmd = [sys.executable, "-m", "mara", *invocation.review_args(inv)]
         result = process_group.run_child(cmd, env={**os.environ, "PYTHONPATH": str(ROOT / "src")})

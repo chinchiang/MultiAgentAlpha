@@ -340,7 +340,8 @@ def sync_decisions(repo: str, label: str, decisions_dir: Path, backlog_file: Pat
         print(f"  WARNING: {len(untrained)} decision(s) by adjudicators without a valid training record (G-13): {', '.join(untrained)}; "
               "calibration will not apply them while training.require_trained_adjudicator is true")
     open_count = len(open_tickets(repo, label))
-    backlog = {"open": open_count, "updated_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "label": label, "repo": repo}
+    backlog = {"source": "github_issues", "unrecorded": len(unrecorded), "open": open_count,
+               "updated_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "label": label, "repo": repo}
     if dry_run:
         print(f"  [dry-run] backlog: {backlog}")
     else:
@@ -361,6 +362,21 @@ def queue_settings(config: Path):
     return MaraConfig.model_validate(raw, context={"skip_policies": True}).human_queue
 
 
+def verified_queue(path: Path, publication: Path, expected_id: str, head: str) -> bytes:
+    """Only the live publication for this head may authorize an external write."""
+    from mara.report.publication import read_publication
+    from mara.schemas import ReviewReport
+
+    record = read_publication(publication)
+    if not record or not expected_id or record.id != expected_id or not record.queue or record.queue != path.read_bytes():
+        raise ValueError("missing or mismatched queue publication")
+    report = ReviewReport.model_validate_json((publication / "report.json").read_bytes(), strict=True)
+    if (report.provider_mode != "live" or not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", head)
+            or report.coverage.get("commit") != head or not report.target_id or read_publication(publication) != record):
+        raise ValueError("ticket writes require a live report for the expected commit")
+    return record.queue
+
+
 def main() -> int:
     ws = Workspace.from_env()
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -376,6 +392,9 @@ def main() -> int:
     ap.add_argument("--register", type=Path, default=resolve("training/records.yaml", ws.root),
                     help="AI-literacy register (G-13); decisions by people without a valid adjudicator record are flagged")
     ap.add_argument("--dry-run", action="store_true", help="print the gh commands instead of running the mutating ones")
+    ap.add_argument("--publication", type=Path)
+    ap.add_argument("--publication-id", default="")
+    ap.add_argument("--head", default="")
     args = ap.parse_args()
     hq = queue_settings(args.config)
     if hq.ticketing != "github_issues" or not hq.enabled:
@@ -388,7 +407,18 @@ def main() -> int:
     status = 0
     try:
         if args.queue:
-            created, skipped = create_tickets(args.queue, args.repo, args.label, args.dry_run, args.decisions_dir)
+            if args.dry_run:
+                created, skipped = create_tickets(args.queue, args.repo, args.label, True, args.decisions_dir)
+            else:
+                from tempfile import TemporaryDirectory
+
+                if not args.publication:
+                    raise ValueError("ticket writes require --publication, --publication-id and --head")
+                data = verified_queue(args.queue, args.publication, args.publication_id, args.head)
+                with TemporaryDirectory() as tmp:
+                    snapshot = Path(tmp) / "queue.json"
+                    snapshot.write_bytes(data)
+                    created, skipped = create_tickets(snapshot, args.repo, args.label, False, args.decisions_dir)
             print(f"tickets: {created} created, {skipped} already filed or decided")
         if args.sync_decisions:
             written, open_count, unrecorded = sync_decisions(args.repo, args.label, args.decisions_dir, args.backlog_file,
@@ -400,7 +430,7 @@ def main() -> int:
                 status = 2
         if not args.queue and not args.sync_decisions:
             ap.error("give --queue and/or --sync-decisions")
-    except (GhError, ValueError) as e:
+    except (GhError, ValueError, OSError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
     return status

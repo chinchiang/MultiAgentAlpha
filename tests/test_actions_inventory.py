@@ -47,7 +47,7 @@ def test_hardened_workflow_has_no_critical_or_high():
     assert inv.job_permissions["tests-py312"] == "{contents: read}"
     assert inv.job_permissions["tests-py313"] == "{contents: read}"
     assert inv.job_permissions["code-scanning"] == "{contents: read, security-events: write}"   # upload-sarif only; runs no repo scan
-    assert inv.job_permissions["human-queue"] == "{contents: read, issues: write}"   # G-11 tickets
+    assert inv.job_permissions["human-queue"] == "{contents: read, issues: read}"   # G-11 sync only
     assert not any("contents: write" in p or "id-token" in p for p in inv.job_permissions.values())
     assert inv.uses and all(u.kind == "sha" for u in inv.uses)
     assert not inv.run_interpolations
