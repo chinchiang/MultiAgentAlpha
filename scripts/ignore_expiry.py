@@ -72,6 +72,8 @@ def review(root: Path, today: dt.date, *, require_approval: bool) -> list[str]:
 
     tools = root / "tools"
     owners = tomllib.loads((tools / "exception-owners.toml").read_text())
+    scope = (tools / "exception-scope.toml").read_bytes()
+    pins = tomllib.loads(scope.decode())
     problems = []
     expected = {}
     if osv_entries(tools / "osv-scanner.toml"):
@@ -81,17 +83,22 @@ def review(root: Path, today: dt.date, *, require_approval: bool) -> list[str]:
         lock = tools / f"{name}-requirements.txt"
         rows = tomllib.loads(policy.read_text()).get("IgnoredVulns", [])
         owner = owners[name]
+        locked = {line.split()[0] for line in lock.read_text().splitlines() if line and not line[0].isspace() and "==" in line}
         for row in rows:
+            if pins.get(row["id"]) not in locked:
+                problems.append(f"{name}: exception outside locked package scope {row['id']}")
             key = (row["id"], lock.relative_to(root).as_posix())
             until = _as_date(row.get("ignoreUntil"))
             if (key in expected or not key[0].strip() or not row.get("reason", "").strip()
                     or not until or until <= today or not owner["owner"].strip()):
                 problems.append(f"{name}: invalid, duplicate or expired exception {key[0]}")
             expected[key] = until
-        digest = hashlib.sha256(policy.read_bytes() + b"\0" + lock.read_bytes()).hexdigest()
+        digest = hashlib.sha256(policy.read_bytes() + b"\0" + lock.read_bytes() + b"\0" + scope).hexdigest()
         if rows and (require_approval or owner["approval"] or owner["sha256"]):
             if not owner["approval"].strip() or owner["sha256"] != digest:
                 problems.append(f"{name}: approval required for {len(rows)} exceptions sha256={digest}")
+    if set(pins) != {vid for vid, _ in expected}:
+        problems.append("exception scope differs from OSV policies")
     trivy = yaml.safe_load((tools / "trivyignore.yaml").read_text())
     if any(v for k, v in trivy.items() if k != "vulnerabilities"):
         problems.append("unexpected Trivy exceptions")

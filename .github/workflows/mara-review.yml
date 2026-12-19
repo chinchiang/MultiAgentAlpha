@@ -147,6 +147,9 @@ jobs:
       - name: osv-scanner on the semgrep closure only (dated exceptions in tools/osv-semgrep.toml)
         if: ${{ !cancelled() }}  # scanned even when an earlier closure's scan failed
         run: python3 scripts/osv_ci.py --lockfile tools/semgrep-requirements.txt --config tools/osv-semgrep.toml --report osv-semgrep.sarif
+      - name: Compare unfiltered OSV findings with exact package exceptions
+        if: ${{ !cancelled() }}
+        run: python3 scripts/exception_audit.py
       - name: trivy offline database — fetch once, record its digests, refuse a stale or tampered copy
         run: |
           python3 scripts/trivy_db.py download

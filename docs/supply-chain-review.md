@@ -14,7 +14,7 @@
 Semgrep 有 6 筆例外，CyberSecEval 有 8 筆，期限均為 2027-03-31。到期當天即攔阻。
 各筆理由記在 tools/osv-*.toml。負責人須檢視上游修補版、實際呼叫路徑和隔離措施，
 在 tools/exception-owners.toml 的 approval 填入可追溯的核准紀錄，sha256 填入指令列出的摘要。
-摘要按順序涵蓋 OSV 設定原始位元組、單一零位元組和對應鎖定檔原始位元組。
+摘要依序涵蓋 OSV 設定、對應鎖定檔及 tools/exception-scope.toml 的原始位元組，檔案之間各放一個零位元組。
 這項比對無法驗證簽核人身分，應保護核准紀錄和分支權限。
 
 在受信任的部署主機，以唯讀目錄提供權重。部署系統獨立匯出的 JSON 須有 name、endpoint、
@@ -45,3 +45,14 @@ GitHub Actions 依動作與完整提交識別碼列出。清單範圍不含作�
 兩組各六筆須等相容版或更換掃描工具。另兩筆涉及 CyberSecEval 的 setuptools 81.0.0。
 應先將上游 pkg_resources 的使用移至 importlib，再測試新版 setuptools。
 這些風險仍需核准，未擴大例外範圍。
+
+## 7A　核對未套用例外時的掃描結果
+
+執行 `python scripts/exception_audit.py` 以空白的執行期例外設定重新掃描有例外的相依套件。
+依公告別名合併相同弱點，再逐一核對鎖定檔、套件名稱、版本與公告編號。多出、缺少、重複或無法對應時 CI 會失敗。
+掃描成功仍須獨立核准。修補後應同步移除 OSV 與 Trivy 例外，最後一個使用者移除時一併移除範圍表中的項目。
+
+2026-12-19 重掃確認 14 筆對應 8 個弱點。兩組環境共用 MCP 的 5 個與 wcmatch 的 1 個，
+另有 2 個影響 CyberSecEval 的 setuptools。Semgrep 的套件宣告仍排除兩個相依套件的修補版，
+CyberSecEval 仍匯入新版已移除的 pkg_resources。維持分開安裝，不啟用 MCP 服務，不使用原始碼套件安裝。
+上游解除限制後須重建含雜湊的鎖定檔、更新工具清單並重跑兩種掃描。本次沒有展延期限或代為核准。

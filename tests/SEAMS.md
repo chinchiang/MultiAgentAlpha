@@ -1042,3 +1042,5 @@ boundary in the offline estimate. Set `MARA_SCALE_LINES=1000000` for the full sy
 
 `production-preflight.yaml` covers verification of the tool inventory and rechecking the approval after policy checks.
 `test_preflight_only_never_runs_review` fails if a dry run creates a review directory or starts the review process.
+
+`exception-scope.yaml` exercises unfiltered OSV advisory groups and the exact pin and stale exception checks.

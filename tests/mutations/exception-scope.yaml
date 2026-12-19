@@ -1,0 +1,14 @@
+focused: [tests/test_exception_audit.py, tests/test_ignore_expiry.py]
+mutations:
+  - name: an advisory follows a different package version
+    file: scripts/exception_audit.py
+    caught_by: tests/test_exception_audit.py::test_exception_scope
+    error: Failed
+    old: ' or expected[vid] != pin'
+    new: ''
+  - name: stale exceptions survive remediation
+    file: scripts/exception_audit.py
+    caught_by: tests/test_exception_audit.py::test_exception_scope
+    error: Failed
+    old: 'if seen != expected.keys():'
+    new: 'if False:'
