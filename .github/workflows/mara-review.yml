@@ -276,6 +276,8 @@ jobs:
         run: pytest -q -rs
       - name: Check scanner exception ownership and expiry
         run: python3 scripts/ignore_expiry.py
+      - name: Verify dependency and tool inventory against the reviewed baseline
+        run: python3 scripts/supply_bom.py --baseline sbom/tools.cdx.json
       - name: Verify seeded fixture block (no release approval)
         run: |
           python3 scripts/review_gate.py fixture --out out

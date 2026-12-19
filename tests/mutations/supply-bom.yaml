@@ -1,0 +1,14 @@
+focused: [tests/test_supply_bom.py]
+mutations:
+  - name: ignore a withdrawn distribution
+    file: scripts/supply_bom.py
+    caught_by: tests/test_supply_bom.py::test_metadata_must_match_origin_identity_and_hash
+    error: Failed
+    old: 'if not f["yanked"]'
+    new: 'if True'
+  - name: treat an unpinned action as trustworthy
+    file: scripts/supply_bom.py
+    caught_by: tests/test_supply_bom.py::test_inventory_matches_lock_and_detects_replacement
+    error: Failed
+    old: 'if use.kind != "sha":'
+    new: 'if False:'

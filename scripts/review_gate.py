@@ -16,6 +16,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 import governance_check as governance  # noqa: E402
 import ignore_expiry  # noqa: E402
 import ml_bom  # noqa: E402
+import supply_bom  # noqa: E402
 
 from mara import audit, invocation, mlbom, process_group  # noqa: E402
 from mara.config import MaraConfig  # noqa: E402
@@ -93,6 +94,8 @@ def preflight(cfg: MaraConfig, workspace: Workspace, config: Path) -> None:
     for result in governance.run_all(root, config, today, workspace):
         if result.id != "G-14" and result.status != governance.PASS:
             errors.append(result.id + " " + result.status)
+    if supply_bom.inventory(root) != json.loads((root / "sbom/tools.cdx.json").read_bytes()):
+        errors.append("dependency inventory drift")
     errors.extend(release_evidence(root, cfg, now))
     if os.getenv("MARA_SEMGREP_CONFIG"):
         errors.append("tool installation or rule override")
