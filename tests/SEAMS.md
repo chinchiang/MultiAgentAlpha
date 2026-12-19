@@ -1065,3 +1065,6 @@ The comparison rejects a different decision policy or roles outside the replacem
 
 Service recovery tests inject a simulated 503 in individual provider roles and compare calls made by independent
 Linux workers. An exchange limit still produces an incomplete report, without a service outage.
+
+Scale billing tests use synthetic statement lines and a temporary publication to reject mismatched model counts,
+source data and totals. These inputs provide no evidence about actual provider charges.

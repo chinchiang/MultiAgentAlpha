@@ -167,3 +167,53 @@ python scripts/scale_review.py --memory
 
 開啟續跑後，情境分析或評審出錯會在該批結束時暫停，投票階段出錯也不會封存。
 待服務恢復後以相同目錄重新執行。達到請求額度仍會產生不完整報告。未啟用續跑時維持原行為。
+
+## 7E-3　百萬行實際費用核對
+
+**本次暫緩付費實測。** 未取得供應商帳單，實際費用未知。下列程序供下次實測使用。
+僅以合成資料測試核對邏輯，不將模擬次數或定價估算寫成實際金額。
+
+1. 在受信任工作區之外建立私有測試目錄。使用下列命令建立全新合成專案，拒絕覆蓋。
+   在實際設定檔的 limits 設定 max_repository_chars 為 32000000、spool_context 為 true，
+   依核准額度設定 max_exchanges。預設視窗下有 2,856 次初始請求，投票、重試及視窗縮小可能增加費用。
+   在各供應商端另外設定費用上限、專用計費識別與權限。請求上限無法控制美元金額。
+
+```sh
+python scripts/scale_billing.py prepare "$trial/target"
+python scripts/review_plan.py --target "$trial/target" --config "$config"
+```
+
+2. 確認連線、額度、資料傳輸與模型版本後才執行以下付費命令。使用獨立帳務時段或專用專案，
+   在 Linux 安裝 GNU time，保留每次嘗試的起訖時間、峰值及服務端請求紀錄。
+   需要驗證續跑時依 7D-3 另設續跑目錄與金鑰，中斷後保留先前紀錄，使用相同參數與新的計時檔名。
+   僅在隔離測試服務演練中斷。保留每次帳單，避免漏掉已計費的失敗請求。
+
+```sh
+/usr/bin/time -v -o "$trial/time-$attempt.txt" python -m mara review "$trial/target" \
+  --provider live --config "$config" --out "$trial/report"
+```
+
+3. 將僅屬於本次測試的供應商帳單、服務紀錄與自管模型成本證據封存至單一檔案。
+   整理 UTF-8 JSON 對照表，currency 填 USD，publication 取 report-publication.json 的 id，
+   report_sha256 與 source_sha256 分別為 report.json 與原始封存檔的 SHA-256。
+   total_usd 使用十進位字串，charges 為非空陣列，每筆須有下列五欄。
+
+| 欄位 | 內容 |
+|---|---|
+| reference | 可回查原始帳單的唯一明細編號，跨供應商不得重複 |
+| model | 正式設定中的模型名稱，例如 claude-reviewer |
+| category | review 為審查採計的請求，discarded 為中斷後作廢的請求，transport_retry 為額外傳輸重試 |
+| requests | 此明細涵蓋的正整數次數 |
+| usd | 此明細的美元總額，以非負十進位字串表示，最多九位小數 |
+
+每次採計的交換只列一次，含從舊批次恢復的請求、稽核已記錄的投票重試。額外傳輸重試不得再重複計入。
+同一家族有多個模型、缺少自管模型費用歸屬或無法分離帳務時，保持費用待驗證。
+
+```sh
+python scripts/scale_billing.py check --out "$trial/report" --config "$config" \
+  --bill "$trial/charges.json" --source "$trial/evidence.tar"
+```
+
+核對工具檢查已發布報告、正式模型、合成專案內容雜湊、各家族請求數與逐項加總。
+驗證範圍限於提供的檔案與對照表一致。帳單真偽、原始明細對照、跨嘗試費用完整性仍須由帳務人員覆核。
+不得將帳單、憑證或金鑰提交至儲存庫。

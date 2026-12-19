@@ -1,0 +1,20 @@
+focused: [tests/test_scale_billing.py]
+mutations:
+  - name: same total requests billed to the wrong model
+    file: scripts/scale_billing.py
+    caught_by: tests/test_scale_billing.py::test_charge_totals
+    error: Failed
+    old: 'if matched != calls:'
+    new: 'if sum(matched.values()) != sum(calls.values()):'
+  - name: the source statement can be replaced
+    file: scripts/scale_billing.py
+    caught_by: tests/test_scale_billing.py::test_publication_binding
+    error: Failed
+    old: ' or review_gate.mlbom.sha256_file(source) != bill.source_sha256'
+    new: ''
+  - name: the total is accepted without checking the lines
+    file: scripts/scale_billing.py
+    caught_by: tests/test_scale_billing.py::test_charge_totals
+    error: Failed
+    old: 'if sum(totals.values()) != Decimal(bill.total_usd):'
+    new: 'if False:'
