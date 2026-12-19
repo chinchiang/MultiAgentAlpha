@@ -25,6 +25,8 @@ jobs:
           set -euo pipefail
           export MARA_HOME=/opt/mara MARA_APPROVAL_REGISTRY=/etc/mara/approvals.toml
           cd "$MARA_HOME"
+          MARA_APPROVAL_SHA256=$(./python scripts/approval.py)
+          export MARA_APPROVAL_SHA256
           ./python scripts/supply_signature.py
           ./python scripts/supply_bom.py --baseline sbom/tools.cdx.json --verify-index
           ./python scripts/governance_check.py --profile enterprise

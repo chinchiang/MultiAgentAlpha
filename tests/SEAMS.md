@@ -1030,3 +1030,5 @@ Coverage tests use synthetic per-module counts. Operational script tests substit
 Report recovery exercises a real child exit and injected ENOSPC at publication. Snapshot copies use real temporary files.
 
 Panel experiment tests exercise project-level holdouts and version pairing with reproducible synthetic observations.
+
+Approval tests replace verifier invocation and installation, keeping real registry, time, identity and file checks.

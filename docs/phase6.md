@@ -161,3 +161,24 @@ baseline 和 candidate 填入不同的不可變版本識別碼。runs 按版本�
 
 刻意讓候選版本的兩個家族共同漏報部分正例，成功偵測退化。這些數字不能用於採購或發布決策。
 尚待取得獨立標記的真實資料、實際端點與帳單後，依上列協定重新驗收。
+
+## 6F　一次發布的獨立核准
+
+正式流程要求平台在受保護的 main 進入 production 等候核准時，提供本次執行專屬的唯讀檔案。
+由獨立管理者維護 /etc/mara/approval-trust.toml。其 [approver] 表含 login（核准人的 GitHub 帳號）、
+identity（簽章憑證的精確身分）、issuer（OIDC 簽發者）、active（布林值）及 sha256（本次登錄檔摘要）。
+平台須核實身分與帳號對應，限制管理權並提供即時撤銷，禁止由受審專案設定。核准人不得是觸發或重跑者。
+
+在原 /etc/mara/approvals.toml 新增 [release] 表。repository、commit、run、attempt 分別為 GitHub 的
+儲存庫全名、完整提交雜湊、執行編號與重跑序號，均為字串。approver 須符合上述 login。
+issued、expires 使用含時區的 TOML 日期時間，有效期不超過 24 小時。config、tools、models 為核准工作區
+config/mara.yaml、sbom/tools.cdx.json 與設定指定的模型清單檔案 SHA-256。使用獨立簽署環境執行下列命令。
+
+    .mara-tools/bin/cosign sign-blob --bundle approvals.toml.sigstore.json approvals.toml
+
+將簽章與登錄檔一同部署至 /etc/mara。工作流程先驗證簽署人與登錄檔，保留摘要，
+再驗證工具清單與治理證據。正式審查在執行前後核對簽章、期限、執行身分與檔案摘要。
+撤銷時由管理者設定 active = false 並停止進行中的部署。更換提交或重新執行須重新簽署。
+平台須以儲存庫、執行編號及重跑序號作為唯一鍵，原子登記已使用的核准，拒絕同一次執行重複部署。
+正式審查成功時產生 approval-receipt.json，平台須驗證其報告及核准摘要並存入獨立唯讀稽核儲存區。
+收據本身沒有獨立簽章，不可單獨授權發布。實際的身分管理、稽核保存及一次性登記由平台驗收。

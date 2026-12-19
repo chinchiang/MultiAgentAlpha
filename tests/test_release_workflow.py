@@ -23,7 +23,7 @@ def test_only_manual_main_can_promote():
     assert "review_gate.py production" in gate["run"] and "fixture" not in gate["run"]
 
 
-@pytest.mark.parametrize("failure", ["supply_signature.py", "supply_bom.py", "governance_check.py", "review_gate.py", "promote", ""])
+@pytest.mark.parametrize("failure", ["approval.py", "supply_signature.py", "supply_bom.py", "governance_check.py", "review_gate.py", "promote", ""])
 def test_release_stops_at_first_failure(tmp_path, failure):
     command = yaml.safe_load(FLOW.read_text(encoding="utf-8"))["jobs"]["release"]["steps"][1]["run"]
     for name in ("python", "promote"):
@@ -39,10 +39,10 @@ if [[ "$FAIL" == "$step" ]]; then exit 3; fi
     env = dict(os.environ, RUNNER_TEMP=str(tmp_path), GITHUB_SHA=sha, GITHUB_WORKSPACE=str(tmp_path / "target"), FAIL=failure)
     run = subprocess.run(["bash", "-c", command.replace("/opt/mara", str(tmp_path))], env=env)
     calls = (tmp_path / "log").read_text(encoding="utf-8").splitlines()
-    steps = ["supply_signature.py", "supply_bom.py", "governance_check.py", "review_gate.py", "promote"]
+    steps = ["approval.py", "supply_signature.py", "supply_bom.py", "governance_check.py", "review_gate.py", "promote"]
     assert [c.split()[0] for c in calls] == (steps[:steps.index(failure) + 1] if failure else steps)
     assert run.returncode == (3 if failure else 0)
     if not failure:
-        assert "--profile enterprise" in calls[2]
-        assert f"--commit {sha}" in calls[3] and f"--target {tmp_path}/target" in calls[3]
-        assert calls[4] == f"promote {sha} {tmp_path}/review"
+        assert "--profile enterprise" in calls[3]
+        assert f"--commit {sha}" in calls[4] and f"--target {tmp_path}/target" in calls[4]
+        assert calls[5] == f"promote {sha} {tmp_path}/review"

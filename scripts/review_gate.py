@@ -6,6 +6,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
 
+import approval  # noqa: E402
 import governance_check as governance  # noqa: E402
 import ignore_expiry  # noqa: E402
 import ml_bom  # noqa: E402
@@ -220,14 +222,23 @@ def main() -> int:
             if repo_prefix(inv.target) != "":
                 raise ValueError("production requires repository root")
             check_increment_tree(inv.target, head=args.commit)
+            approval.current(workspace.root, args.commit, inv.config)
             preflight(cfg, workspace, args.config)
         inv.out.mkdir(parents=True, exist_ok=False)
         cmd = [sys.executable, "-m", "mara", *invocation.review_args(inv)]
         result = process_group.run_child(cmd, env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
         if live:
             check_increment_tree(inv.target, head=args.commit)
-        return decide(published(inv, cfg), result.returncode, cfg, args.commit if live else None)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            approval.current(workspace.root, args.commit, inv.config)
+        code = decide(published(inv, cfg), result.returncode, cfg, args.commit if live else None)
+        if live and code == 0:
+            receipt = {"commit": args.commit, "approval_sha256": os.environ["MARA_APPROVAL_SHA256"],
+                       "run": os.environ["GITHUB_RUN_ID"], "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+                       "report_sha256": mlbom.sha256_file(inv.out / "report.json"), "publication_id": inv.publication_id}
+            with (inv.out / "approval-receipt.json").open("x", encoding="utf-8") as handle:
+                json.dump(receipt, handle, sort_keys=True)
+        return code
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
         print(f"review gate: {exc}", file=sys.stderr)
         return 1
 

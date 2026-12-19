@@ -1,0 +1,12 @@
+focused: [tests/test_approval.py]
+mutations:
+  - name: Let an operator approve their own rerun
+    file: scripts/approval.py
+    caught_by: tests/test_approval.py::test_signed_release_is_bound_to_one_run_and_approver
+    old: 'for name in ("GITHUB_ACTOR", "GITHUB_TRIGGERING_ACTOR"):'
+    new: 'for name in ("GITHUB_ACTOR",):'
+  - name: Accept a substituted registry
+    file: scripts/approval.py
+    caught_by: tests/test_approval.py::test_changed_receipt_cannot_be_promoted
+    old: 'if digest != os.environ["MARA_APPROVAL_SHA256"]:'
+    new: 'if False:'
