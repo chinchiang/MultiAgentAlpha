@@ -233,3 +233,18 @@ python scripts/offline_soak.py --workers 32 --seconds 259200 --out scratch/soak-
 將觸發項目寫入 resources.jsonl，停止工作程序並以非零狀態結束。告警僅寫在本機。
 保留 worker.log 及資源紀錄。只有子程序正常完成、達到時長且最後一批發布驗證通過才產生 result.json。
 這項測試不會連線到外部模型，不包含實際模型推論或完整評審。
+
+## 7F-2　記憶體、暫存空間與檔案描述元
+
+```sh
+MARA_RESOURCE_CYCLES=1000 python -m pytest -qs tests/test_resource_recovery.py
+```
+
+Linux 子程序暖機 10 輪，再建立、驗證、關閉 1,000 份各 512 KiB 的暫存內容。
+每輪關閉後檔案描述元維持 4，目錄無殘留檔案。垃圾回收後 tracemalloc 量得保留量增加 8 位元組，
+低於此次測試的 64 KiB 門檻。此數值只涵蓋 Python 追蹤到的配置，無法排除其他執行路徑的洩漏。
+子程序將描述元軟上限降至 32 並用盡，再將單檔大小上限降至 1 KiB，分別確認核心回傳
+EMFILE 與 EFBIG。釋放資源、還原上限後，兩次都可再次建立及驗證完整內容。未填滿共享磁碟。
+
+回歸期間觀察到 Linux 可能先移除程序記憶體欄位，稍後才提供結束狀態。監控程序此時最多等兩秒，
+仍須確認正常結束碼及發布紀錄。若程序仍在執行且無法取樣，會停止測試。

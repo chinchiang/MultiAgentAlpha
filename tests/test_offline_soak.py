@@ -25,3 +25,27 @@ def test_monitored_worker(tmp_path):
     assert json.loads((out / "result.json").read_text()) == result
     with pytest.raises(FileExistsError):
         soak.run(out, 1, 8)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux procfs")
+def test_procfs_disappears_while_exiting(tmp_path, monkeypatch):
+    out = tmp_path / "probe"
+    original = soak.sample
+    missing = []
+
+    def sample(pid, path):
+        if b"completed=" in (out / "worker.log").read_bytes():
+            missing.append(pid)
+            raise KeyError("VmRSS")
+        return original(pid, path)
+
+    monkeypatch.setattr(soak, "sample", sample)
+    command = soak.subprocess.Popen
+
+    def linger(cmd, **kwargs):
+        # Keep the worker alive for a moment after it wrote its final counts.
+        code = "import runpy, sys, time; sys.argv.pop(0); runpy.run_path(sys.argv[0], run_name='__main__'); time.sleep(0.5)"
+        return command([cmd[0], "-u", "-c", code, *cmd[2:]], **kwargs)
+
+    monkeypatch.setattr(soak.subprocess, "Popen", linger)
+    assert soak.run(out, 1, 8, interval=0.1)["completed"] >= 80 and missing

@@ -74,10 +74,12 @@ def run(out: Path, duration: int, workers: int, interval: float = 15) -> dict:
                     try:
                         row = sample(child.pid, out)
                     except (OSError, KeyError):
-                        if child.poll() is not None:
-                            code = child.returncode
-                            break
-                        raise
+                        # Linux may drop VmRSS before the child's exit status becomes available.
+                        try:
+                            code = child.wait(timeout=2)
+                        except subprocess.TimeoutExpired as exc:
+                            raise RuntimeError("worker still running without resource telemetry") from exc
+                        break
                     row.update(seconds=now - start, idle_s=now - updated)
                     row["alerts"] = alerts(row)
                     stream.write(json.dumps(row) + "\n")

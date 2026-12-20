@@ -1070,3 +1070,6 @@ Scale billing tests use synthetic statement lines and a temporary publication to
 source data and totals. These inputs provide no evidence about actual provider charges.
 
 The offline soak tests monitor a separate short Linux worker and use boundary samples for the stop conditions.
+
+The resource probe runs in a separate Linux process. The mutation list checks for files left on disk and for
+reachable snapshot indexes after garbage collection. Kernel file and descriptor limits apply only to that child.

@@ -1,0 +1,21 @@
+focused: [tests/test_resource_recovery.py, tests/test_offline_soak.py]
+mutations:
+  - name: each closed snapshot leaves a visible file behind
+    file: src/mara/context/snapshot.py
+    caught_by: tests/test_resource_recovery.py::test_resource_recovery
+    old: 'with tempfile.TemporaryFile(dir=base) as stream:'
+    new: 'with tempfile.NamedTemporaryFile(dir=base, delete=False) as stream:'
+  - name: the process retains each snapshot index
+    file: src/mara/context/snapshot.py
+    caught_by: tests/test_resource_recovery.py::test_resource_recovery
+    old: '        yield Snapshot(stream)'
+    new: |2-
+              current = Snapshot(stream)
+              globals().setdefault("_retained", []).append(current)
+              yield current
+  - name: a disappearing resident size races a successful worker exit
+    file: scripts/offline_soak.py
+    caught_by: tests/test_offline_soak.py::test_procfs_disappears_while_exiting
+    error: RuntimeError
+    old: 'code = child.wait(timeout=2)'
+    new: 'code = child.wait(timeout=0)'
