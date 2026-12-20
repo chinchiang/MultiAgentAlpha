@@ -1073,3 +1073,6 @@ The offline soak tests monitor a separate short Linux worker and use boundary sa
 
 The resource probe runs in a separate Linux process. The mutation list checks for files left on disk and for
 reachable snapshot indexes after garbage collection. Kernel file and descriptor limits apply only to that child.
+
+Checkpoint tests inject ENOSPC at atomic replacement and kill a child after file sync. Only a retry under the
+exclusive lock for the same destination and key may reclaim its staging file. Three mock outages share one session.

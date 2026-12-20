@@ -1,0 +1,13 @@
+focused: [tests/test_checkpoints.py]
+mutations:
+  - name: failed replacement leaves a private staging file
+    file: src/mara/checkpoints.py
+    caught_by: tests/test_checkpoints.py::test_checkpoint_disk_full
+    old: 'pending.unlink(missing_ok=True)'
+    new: 'pass'
+  - name: staging accepts a symbolic link
+    file: src/mara/checkpoints.py
+    caught_by: tests/test_checkpoints.py::test_killed_before_replace
+    old: 'meta = pending.lstat()'
+    new: 'meta = pending.stat()'
+    error: Failed

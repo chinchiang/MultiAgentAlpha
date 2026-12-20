@@ -10,7 +10,6 @@ import hmac
 import json
 import os
 import stat
-import tempfile
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -59,12 +58,28 @@ class Checkpoints:
         if len(payload) > MAX_BYTES:
             raise ValueError("checkpoint too large")
         tag = hmac.digest(self._key, name.encode() + b"\0" + payload, "sha256")
-        with tempfile.NamedTemporaryFile(dir=self.folder, prefix=".writing-", delete=False) as stream:
-            stream.write(tag)
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(stream.name, self.folder / name)
+        # The exclusive session lock lets a retry reclaim only this key and destination's staging file.
+        token = hmac.digest(self._key, b"staging\0" + name.encode(), "sha256").hex()
+        pending = self.folder / (".writing-" + token)
+        try:
+            meta = pending.lstat()
+        except FileNotFoundError:
+            pass
+        else:
+            if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.geteuid() or meta.st_nlink != 1:
+                raise ValueError("unsafe checkpoint staging file")
+            pending.unlink()
+        fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(tag)
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(pending, self.folder / name)
+        except BaseException:
+            pending.unlink(missing_ok=True)
+            raise
         os.fsync(self.fd)
 
     def _read(self, name: str) -> bytes | None:

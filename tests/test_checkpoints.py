@@ -190,3 +190,86 @@ def test_exchange_limit_is_not_a_service_outage(folder, tmp_path):
     result = review(pipeline(tmp_path, 34))
     assert "exchange_limit_reached" in result.incomplete_reasons
     assert (folder / "finished").is_file()
+
+
+def test_checkpoint_disk_full(folder, tmp_path, monkeypatch):
+    import errno
+
+    replace = os.replace
+    writes = []
+
+    def fail(source, destination, **kwargs):
+        if Path(destination).parent == folder:
+            writes.append(destination)
+            if len(writes) == 3:
+                raise OSError(errno.ENOSPC, "no space")
+        return replace(source, destination, **kwargs)
+
+    with monkeypatch.context() as patch, pytest.raises(OSError) as error:
+        patch.setattr(os, "replace", fail)
+        review(pipeline(tmp_path))
+    assert error.value.errno == errno.ENOSPC
+    assert set(folder.iterdir()) == set(writes[:2])
+    assert review(pipeline(tmp_path)).bias_audit["restored_exchanges"] == 1
+
+
+def test_killed_before_replace(folder, tmp_path):
+    import subprocess
+    import sys
+
+    command = """
+import os, signal, sys
+from pathlib import Path
+from tests.test_checkpoints import review, pipeline
+
+replace = os.replace
+def stop(source, destination, **kwargs):
+    if Path(destination).parent == Path(os.environ["MARA_RESUME_DIR"]) and destination.name != "review":
+        os.kill(os.getpid(), signal.SIGKILL)
+    return replace(source, destination, **kwargs)
+
+os.replace = stop
+review(pipeline(Path(sys.argv[1])))
+"""
+    result = subprocess.run([sys.executable, "-c", command, str(tmp_path)], cwd=ROOT, timeout=60)
+    assert result.returncode == -9
+    pending, = folder.glob(".writing-*")
+    assert pending.stat().st_size > 32
+    other = folder / ".writing-unrelated"
+    pending.rename(other)
+    pending.symlink_to(other)
+    with pytest.raises(ValueError, match="unsafe checkpoint staging"):
+        review(pipeline(tmp_path))
+    pending.unlink()
+    other.rename(pending)
+    other.touch()
+    resumed = review(pipeline(tmp_path))
+    assert resumed.findings and not resumed.bias_audit.get("restored_exchanges")
+    assert not pending.exists() and other.is_file() and (folder / "finished").is_file()
+
+
+def test_repeated_outages(folder, tmp_path, monkeypatch):
+    from mara.providers.mock import MockProvider
+
+    original = MockProvider.complete
+    calls = []
+
+    def unavailable(self, **kwargs):
+        role = kwargs["role"].split(":")[0]
+        calls.append(role)
+        if role == failed:
+            raise RuntimeError("provider_service_unavailable:503")
+        return original(self, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MockProvider, "complete", unavailable)
+        for failed in ("context", "reviewer", "judge"):
+            with pytest.raises(checkpoints.ProviderOutage):
+                review(pipeline(tmp_path))
+            assert failed in calls and not (folder / "finished").exists()
+    assert calls.count("context") == 2
+    resumed = review(pipeline(tmp_path))
+    assert resumed.bias_audit["restored_exchanges"] == 34
+    monkeypatch.delenv("MARA_RESUME_DIR")
+    clean = review(pipeline(tmp_path))
+    assert resumed.findings == clean.findings and resumed.consensus == clean.consensus
