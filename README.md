@@ -72,7 +72,8 @@ directories, so the seeded vulnerable material is never published either way.
 that touches `docs/`, the three report scripts or the workflow itself:
 it rebuilds the report from `docs/parts/` and requires the result to be byte-identical to the committed
 file, fails when the body is under 20,000 characters, and fails when a citation marker has no row in
-Appendix A. `docs/CHANGELOG.md` records each version with its verification status.
+Appendix A. The pytest suite also rebuilds the HTML and compares it with the committed edition.
+`docs/CHANGELOG.md` records each version with its verification status.
 
 ## Security remediation (2026-09-18)
 
@@ -144,7 +145,9 @@ flowchart LR
     poll["Pilot poller<br/>scripts/pilot_poller.py, cron"]
   end
   wb -- "starts a run (subprocess)" --> cli
-  ci --> cli
+  ci -- "mock review of fixtures/vuln-sample" --> cli
+  ci --> scan["Separate L0 job on the checkout"]
+  scan -. "upload job" .-> cs["Code Scanning"]
   poll -- "one review per pull request head" --> cli
 
   subgraph ws["MARA workspace (MARA_HOME)"]
@@ -170,34 +173,39 @@ flowchart LR
   tri -. "tool_triage.enabled" .-> pipe
   target -- "repository data, fenced" --> pipe
 
-  pipe -- "runs" --> tools["L0 deterministic tools<br/>semgrep, gitleaks, osv-scanner,<br/>zizmor, trivy, csp-evaluator"]
+  pipe -. "local scans or live secret preflight" .-> tools["L0 deterministic tools<br/>semgrep, gitleaks, osv-scanner,<br/>zizmor, trivy, csp-evaluator"]
   tooldir --> tools
   target -- "read directly" --> tools
-  tools -- "SARIF" --> pipe
+  tools -- "local tool evidence" --> pipe
+  saved["Pre-recorded SARIF"] -. "--sarif-dir" .-> pipe
   tools -. "global site: osv-scanner's package query, zizmor online<br/>(MARA_ZIZMOR_ONLINE=1), MARA_SEMGREP_CONFIG registry" .-> net["api.osv.dev, api.deps.dev,<br/>GitHub API, semgrep.dev"]
   pipe <-- "exchanges" --> prov["Model providers<br/>Bedrock or Anthropic API (Claude), Gemini,<br/>OpenAI-compatible (GLM, DeepSeek), mock"]
 
   subgraph out["Outputs (out/ or the run's directory)"]
-    rep["report.json, report.sarif, report.md,<br/>pipeline.log, context.json, report-publication.json"]
+    rep["report.json, report.sarif, report.md,<br/>pipeline.log, report-publication.json"]
     hq["human queue"]
     ps["PSIRT hand-off"]
     prog["progress record"]
   end
   pipe -- "the report" --> cli
   cli --> rep
+  cli -. "context view available" .-> view["context.json"]
   cli -. "human_queue.enabled" .-> hq
   cli -. "psirt.enabled" .-> ps
   cli -. "--progress-file" .-> prog
   cli -. "--notify-psirt: HTTPS POST" .-> webhook["PSIRT webhook"]
   cli -. "--notify-psirt: each attempt" .-> ledger
 
-  hq -- "G-11: scripts/human_queue_issues.py" --> tickets["Tickets (GitHub issues)"]
-  tickets -- "closed with a decision label" --> dec
+  hq -. "G-11: human_queue_issues.py, filing enabled" .-> tickets["Tickets (GitHub issues)"]
+  tickets -. "closed with a decision label, then --sync-decisions" .-> dec
   rep -- "mara export-summary" --> sum["Score summary<br/>(no finding detail)"]
   prog -. "read by" .-> wb
   rep -. "read by" .-> wb
   wb -- "environment jobs: install the tools,<br/>download the trivy database" --> tooldir
 ```
+
+The CI human-queue job uses the seeded mock review on pushes to main and defaults to a dry run.
+The [Pilot poller](docs/pilot-runbook.md) runs live reviews on a separate host.
 
 One review, stage by stage. In the ballot round the skeptic rules first, the red team then rules on the findings the
 skeptic did not refute, and the jury gets every finding: each judge family rules, in a forward and a mirrored reverse
@@ -209,21 +217,30 @@ gives its final outcome.
 
 ```mermaid
 flowchart TB
-  bundle["bundle<br/>repo map, coverage, review scope"] --> l0["tools · L0<br/>tool evidence (SARIF)"]
-  l0 --> pre{"secret preflight<br/>(gitleaks)"}
+  bundle["bundle<br/>repo map, coverage, review scope"] --> src{"Pre-recorded SARIF directory?"}
+  src -- "no" --> local["Run local L0 tools"]
+  src -- "yes" --> saved["Load SARIF"]
+  saved -- "live" --> fresh["Replace gitleaks evidence with a local scan"]
+  saved -- "mock" --> l0["L0 tool evidence"]
+  local --> l0
+  fresh --> l0
+  l0 --> pre{"Live secret preflight blocks egress?"}
   pre -- "egress blocked" --> skip["context and reviewers skipped:<br/>the review is incomplete"]
   pre -- "egress allowed" --> lim{"exchange limit<br/>(limits.max_exchanges)"}
   lim -- "the context and reviewer calls<br/>would pass it" --> skip
   lim -- "within it" --> win["context window check<br/>tighten max_batch_chars if needed;<br/>re-check exchange limit"]
   win -- "tightened batches<br/>pass limit" --> skip
-  win -- "within it" --> ctx["context · L1<br/>context agent: context view (verified facts)"]
-  ctx --> rv["reviewers · L2<br/>findings per dimension, ≥ 2 families,<br/>deduplicated"]
-  rv --> sk["skeptic · L3<br/>refutes or leaves unchallenged"]
+  win -- "within it" --> role{"Context Agent configured?"}
+  role -- "yes" --> ctx["context · L1<br/>context agent: context view (verified facts)"]
+  role -- "no" --> rv
+  ctx -- "with verified facts when available" --> rv["reviewers · L2<br/>findings per dimension, ≥ 2 families,<br/>deduplicated"]
+  rv --> sk["skeptic · L3<br/>refuted, weakened, stands or unchallenged"]
   sk -- "findings not refuted" --> rt["red team · L3<br/>exploitability notes"]
   rv -- "every finding" --> jy["jury · L4<br/>blinded, forward + reverse pass"]
   sk -- "verdicts" --> jy
   lim -. "a ballot call past it is refused<br/>(skeptic, red team, judges)" .-> sk
-  l0 -- "tool alerts" --> tt["tool triage<br/>(tool_triage.enabled)"]
+  l0 -- "tool_triage.enabled" --> tt["Apply tool triage"]
+  l0 -- "triage disabled" --> sc
   tt --> sc["scoring · L5<br/>CVSS 4.0, evidence tier A–D,<br/>jury outcome, usable decisions"]
   jy -- "votes" --> sc
   sk -- "verdicts" --> sc
@@ -247,7 +264,7 @@ flowchart TB
 
 Three rules are enforced by code, not by prompt:
 
-- **Provenance**: every finding must quote a verbatim excerpt that exists in the file (±3 lines) and pins something: at least 8 non-whitespace characters including a letter or digit, unless the quote is the whole claimed line (so `flask` in a requirements file still counts, `}` or `if ` never does). Fabricated or trivial quotes are tier D and never accepted.
+- **Provenance**: every finding must quote a verbatim excerpt that exists in the file (±3 lines) and pins something: at least 8 non-whitespace characters including a letter or digit, unless the quote is the whole claimed line (so `flask` in a requirements file still counts, `}` or `if ` never does). An unverified quote puts a finding at tier D and requires a human decision.
 - **Pinned ground truth**: standard ids (ASVS 5.0 chapters, OWASP Top 10:2025, API Top 10 2023, LLM Top 10 2025, CWE subset) are validated against `mara/groundtruth/*.json`; unknown `standard_refs` ids are stripped, while an unknown `cwe` stays and is counted (`unknown_cwe`).
 - **Data residency**: source code is only sent to models declared `on_prem` or `vendor_api_zdr`, or `vendor_api_retained` with a recorded `retention_approval_ref` for that model. The default config refuses anything else. The Anthropic SDK clients MARA builds have its OpenTelemetry tracing off, so no tracer's exporter carries a call out either (`src/mara/providers/anthropic_provider.py`'s docstring).
 
@@ -328,12 +345,15 @@ existing dependencies are used, so the hash-locked closures are unchanged.
 
 ## Live mode
 
+Prepare the local config as in [INSTALL.md section 4](INSTALL.md). For the optional smoke test, also copy
+`config/mara.test.yaml` to `config/local/mara.test.yaml` and replace its placeholders the same way.
+
 ```bash
 export AWS_PROFILE=...              # Bedrock: the AWS default credential chain, e.g. after `aws sso login --profile ...`
 export GEMINI_API_KEY=... GLM_LOCAL_KEY=...
-mara check-config config/mara.yaml
-mara review path/to/repo --config config/mara.yaml --out out --progress-file out/progress.json
-python3 scripts/live_smoke.py       # tests: one call per model of config/mara.test.yaml (Claude Haiku 4.5)
+mara check-config config/local/mara.yaml
+mara review path/to/repo --config config/local/mara.yaml --out out --progress-file out/progress.json
+python3 scripts/live_smoke.py --config config/local/mara.test.yaml   # optional, Claude Haiku 4.5
 ```
 
 A live review takes many minutes, and writes `pipeline.log` and its reports only once it has finished. Watch a long one
@@ -346,10 +366,6 @@ needs, with a warning when it is smaller: a full batch of 400,000 characters nee
 window of 131,072. When a model reports a smaller window, the pipeline tightens `RepoContext.max_batch_chars` (floored
 at `MIN_BATCH_CHARS = 8,000`) to fit that window and re-checks `limits.max_exchanges` against the tightened batch count.
 
-`config/mara.yaml` holds placeholders for the self-hosted endpoint, its DNS zone, its CA file and the approval numbers:
-this repository is public. Keep the organisation's real values in `config/local/` (ignored by git; INSTALL.md
-section 4) and run with `-c config/local/mara.yaml` in place of `config/mara.yaml` above.
-
 Tests against the real endpoints use `config/mara.test.yaml`: the production panel with Claude Haiku 4.5
 (`global.anthropic.claude-haiku-4-5-20251001-v1:0`) in Claude's seat, cheaper and faster than Opus 5.5.
 `AWS_MODEL`, when set, replaces that model (`model_env: AWS_MODEL`); the value is applied before validation,
@@ -357,7 +373,7 @@ so the policies judge the model actually called, and the production config never
 `scripts/live_smoke.py` calls every model of a config once through MARA's own providers and exits 1 if any
 fails to answer. Haiku 4.5 and Sonnet 4.5 accept neither adaptive thinking nor `effort` on Bedrock, so the
 provider sends them extended thinking with a fixed budget instead; Opus 5.x keeps adaptive thinking at effort
-high. Production reviews and calibration (G-9) keep `config/mara.yaml`.
+high. Production reviews and calibration (G-9) use the local copy of `config/mara.yaml`.
 
 `config/mara.yaml` is the production panel since v0.4.2 (2026-10-07): Claude Opus 5.5 on Amazon Bedrock
 (`provider: bedrock`, the `global.` cross-region inference profile, `region` required, SigV4 through
@@ -488,7 +504,7 @@ fails the run. Files the increment
 deletes are listed under `deleted`, and their remaining importers are in scope. An unresolvable ref is a usage error.
 
 ```bash
-mara review path/to/repo --config config/mara.yaml --base origin/main --out out
+mara review path/to/repo --config config/local/mara.yaml --base origin/main --out out
 ```
 
 The report records its review scope (`review_scope: incremental`, `full` without `--base`; reports written
@@ -530,7 +546,7 @@ for s in calib/samples/*/; do mara review "$s" --provider mock --out calib-out/$
 python scripts/calibrate.py --mode mock
 ```
 
-For a live run use `python3 scripts/calibration_run.py --mode live --config config/mara.yaml` (three reachable family
+For a live run use `python3 scripts/calibration_run.py --mode live --config config/local/mara.yaml` (three reachable family
 endpoints: Bedrock declared ZDR, Gemini with its recorded retention approval, and on-premises GLM). It reviews each
 sample with `--calibration-sample` (below), which the planted secrets need, and runs `calibrate.py --mode live`; a
 review holding a failed call stops it (its docstring says how).

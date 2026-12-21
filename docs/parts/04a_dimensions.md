@@ -62,7 +62,7 @@
 
 **Agent 職責。** 只從 manifest 與 lockfile 推論，不得從記憶宣稱 CVE：報告缺 lockfile、安全敏感套件的浮動版本、從 URL、git ref 或非預設 registry 安裝（dependency confusion，CWE-427）、看起來像 typosquat 或幻覺的套件名稱（slopsquatting，第 2.3 節）、manifest 中的安裝腳本、由 manifest 本身可證明的廢棄套件。對具體版本只能寫「套件 X 版本 Y，需由掃描器確認」。
 
-**判定準則。** 工具確認的 KEV 條目是 Act；EPSS 高但無 KEV 是 Attend；純 hygiene（未固定版本、無 lockfile）是 Low 且通常進入「不採納」。參考事件：xz-utils 後門 CVE-2024-3094（CVSS 10.0，tarball 與 git tree 不一致，build 腳本必須在審查範圍內）【已證實（經 GitHub advisory）｜C6.11】；polyfill.io 2024 年 6 月影響逾十萬個網站，是第三方腳本即傳遞信任的教材【廠商主張｜C6.12】；Shai-Hulud npm 蠕蟲（CISA 2025 年 9 月 23 日 alert）自我複製、入侵逾 500 個套件，掃描環境中的機密並鎖定 GitHub PAT 與 AWS、GCP、Azure 的 API key【已證實｜C6.13】，過程中濫用 TruffleHog 搜尋機密【第三方評論（Unit 42）｜C6.15】；chalk、debug 等套件於 2025 年 9 月 8 日因維護者遭釣魚而被植入竊取加密貨幣的惡意程式，首波 19 個版本、後續擴及 duckdb 等共 24 個【廠商主張｜C6.14】。
+**目標判定準則（雛型尚未將 KEV 或 EPSS 納入 SSVC，現行做法見第 11 章）。** 工具確認的 KEV 條目是 Act；EPSS 高但無 KEV 是 Attend；純 hygiene（未固定版本、無 lockfile）是 Low 且通常進入「不採納」。參考事件：xz-utils 後門 CVE-2024-3094（CVSS 10.0，tarball 與 git tree 不一致，build 腳本必須在審查範圍內）【已證實（經 GitHub advisory）｜C6.11】；polyfill.io 2024 年 6 月影響逾十萬個網站，是第三方腳本即傳遞信任的教材【廠商主張｜C6.12】；Shai-Hulud npm 蠕蟲（CISA 2025 年 9 月 23 日 alert）自我複製、入侵逾 500 個套件，掃描環境中的機密並鎖定 GitHub PAT 與 AWS、GCP、Azure 的 API key【已證實｜C6.13】，過程中濫用 TruffleHog 搜尋機密【第三方評論（Unit 42）｜C6.15】；chalk、debug 等套件於 2025 年 9 月 8 日因維護者遭釣魚而被植入竊取加密貨幣的惡意程式，首波 19 個版本、後續擴及 duckdb 等共 24 個【廠商主張｜C6.14】。
 
 ### 10.7 GitHub Actions security
 

@@ -8,22 +8,22 @@ LLM 給出的數字分數不可信。《Overconfidence in LLM-as-a-Judge》系�
 
 **嚴重度（Severity）。** 由 L2 reviewer 提供 CVSS 4.0 基礎向量（AV、AC、AT、PR、UI、VC、VI、VA、SC、SI、SA 十一個指標），L5 以移植自 FIRST 參考實作的計算器算分。CVSS 4.0 規範於 2023 年 11 月 1 日發布，分為 Base、Threat、Environmental、Supplemental 四組指標，並以 CVSS-B、BT、BE、BTE 命名法標示套用了哪幾組【已證實｜C12.1】。雛型的計算器逐字重現 FIRST 的 MacroVector 查表（270 個 MacroVector）、EQ 最高向量表與嚴重度深度表，並以 FIRST 官方 JavaScript 產生的 28 組參考向量（含 12 組進位邊界）做迴歸測試，全數一致。2026 年 10 月另以 FIRST 參考實作對全部 419,904 個 base×E 向量做了一次性的窮舉比對，找出並修正一個捨入差異：原本的計算器在 14,166 個向量上少算 0.1，改為與參考實作的 `Math.round` 相同的四捨五入後完全一致。窮舉比對的成本太高，未納入日常測試，只留下邊界向量作迴歸。L4 judge 的嚴重度意見另存為 `operational_severity`，不覆寫 CVSS 計算出的嚴重度。向量由單一 reviewer 填寫，judge 在盲化視圖中看不到它，所以閘門、C 級規則、面向分數與 PSIRT 觸發讀的是兩者中較高的一個（閘門嚴重度，gate severity）：單一模型填低向量，或評審團一致說低，都不足以讓一個被採納的 finding 不擋閘門。reviewer 的向量只能帶 Base（與不影響分數的 Supplemental）指標，帶 Threat 或 Environmental 指標者視為無效項目，因為那兩組只會把分數往下修（`/MVC:N/MVI:N/MVA:N` 可把 9.3 變成 0.0）；多個家族回報同一處時保留分數最高的向量。無效向量會被拒收；防禦性回退為 `Unknown` 與空分數，轉人工處理，不能以 0 分解除阻擋。
 
-**可利用性（Exploitability）。** 依 finding 的類型分流。依賴類 finding 以 EPSS 分數與 KEV 是否收錄為準，兩者都由工具查詢而非模型回憶；EPSS（現行 v5，2026 年 6 月 15 日起）只能作為「可能性」軸【已證實｜C6.7】。程式碼類 finding 以 L3 Red Team 的類別（yes、conditional、no、unknown）與 L2 的可達性判斷（reachable、conditional、unreachable、unknown）為準。
+**可利用性（Exploitability）。** 依 finding 的類型分流。依賴類 finding 的目標設計以 EPSS 分數與 KEV 是否收錄為準，兩者都由工具查詢而非模型回憶；EPSS（現行 v5，2026 年 6 月 15 日起）只能作為「可能性」軸【已證實｜C6.7】。程式碼類 finding 以 L3 Red Team 的類別（yes、conditional、no、unknown）與 L2 的可達性判斷（reachable、conditional、unreachable、unknown）為準。
 
-**加權分數（Weighted score）。** 加權分數範圍 0 到 1，是裁決的彙整指標，尚未校準為正確率或安全機率。計算方式：每個 judge 家族對該 finding 的正序與反序投票取平均（true_positive 記 1、needs_human 記 0.5、false_positive 記 0），再以家族權重加權平均。每一家族必須有且僅有一張正序及反序有效回票；重複、缺漏與未知 finding 的回覆不計入有效票。發現者同家族的票即使折減，也不補足獨立家族數。至少達到 `min_independent_judges` 個實際獨立家族、正反序一致且無其他待判原因，才可採納。工具佐證不進入加權分數，而是進入證據層級；未解決的工具警示也單獨保留並阻擋閘門。
+**加權分數（Weighted score）。** 加權分數範圍 0 到 1，是裁決的彙整指標，尚未校準為正確率或安全機率。計算方式：每個 judge 家族對該 finding 的正序與反序投票取平均（true_positive 記 1、needs_human 記 0.5、false_positive 記 0），再以家族權重加權平均。每一家族必須有且僅有一張正序及反序有效回票；重複、缺漏與未知 finding 的回覆不計入有效票。發現者同家族的票即使折減，也不補足獨立家族數。評審團採納須達獨立評審門檻（含第 13 章第 7 項的發現者佐證）、正反序一致且無其他須由人工裁決的情況。工具佐證不進入加權分數，而是進入證據層級；未解決的工具警示也單獨保留並阻擋閘門。
 
 **證據層級（Evidence tier）。** 這是本架構最重要的輸出，也是「資料可信度」問題的直接答案。四級定義如下，判定順序由上而下：
 
 | 層級 | 條件 | 意義 |
 |---|---|---|
-| D | 來源證據未通過驗證；或 Skeptic 否證且加權分數低於門檻；或不符合 A、B 且加權分數未達門檻 | 不採納。捏造引用或已被否證 |
-| A | 來源證據通過驗證，且負責該面向的 L0 確定性工具在同一路徑 ±3 行、CWE 相同（或工具未給 CWE）處有 error 或 warning 等級的結果，且至少一個模型家族同意 | 工具與模型指向同一處。最高可信度 |
+| D | 來源證據未通過驗證；或 Skeptic 否證且加權分數低於門檻；或不符合 A、B 且加權分數未達門檻 | 證據不足。引用未驗證者待人工裁決，評審團可定案者剔除 |
+| A | 來源證據通過驗證，且負責該面向的 L0 確定性工具在同一路徑 ±3 行、CWE 相同（或工具未給 CWE）處有未經工具分流判為誤報的工具警示，且至少一個模型家族同意 | 工具與模型指向同一處。最高可信度 |
 | B | 來源證據通過驗證，≥2 個模型家族同意（發現或裁決），可達性為 reachable 或 conditional，Skeptic 已回應且未否證（棄權視為未經挑戰） | 跨家族共識且有可達論證 |
-| C | 來源證據通過驗證，加權分數達門檻，但不符合 A 或 B（例如只有單一家族、可達性不明，或 Skeptic 棄權） | 證據不足以升級的判斷，需人工確認 |
+| C | 來源證據通過驗證，加權分數達門檻，但不符合 A 或 B（例如只有單一家族、可達性不明，或 Skeptic 棄權） | 是否須由人工裁決見第 15.1 節 |
 
 證據層級與第 12 章的「報告本身的證據四級」是兩套不同的東西：前者是 finding 的可信度，後者是本報告引用來源的可信度。混淆兩者是常見的溝通錯誤，第九部會再提醒。
 
-**SSVC 決策。** CISA 的 Stakeholder-Specific Vulnerability Categorization 以決策樹輸出 Track、Track*、Attend、Act 四種行動【已證實｜C6.9】。雛型實作的是簡化版：D 級一律 Track；Critical 且可利用為 yes 或 conditional 且對外曝露是 Act（雛型目前一律假設對外曝露，尚未接上資產清冊）；High 或 Critical 且非不可利用是 Attend，不可利用則為 Track*；Medium 且可利用是 Track*；其餘 Track。這裡的「可利用」是 Red Team 在審查中的判斷，不是 KEV 意義下的「野外遭利用」，報告中必須如此標示。
+**SSVC 決策。** CISA 的 Stakeholder-Specific Vulnerability Categorization 以決策樹輸出 Track、Track*、Attend、Act 四種行動【已證實｜C6.9】。雛型實作簡化版 SSVC，使用閘門嚴重度。D 級一律 Track，其餘層級依下列條件決定；Critical 且可利用為 yes 或 conditional 且對外曝露是 Act（預設為對外曝露，可將 `gate.internet_exposed` 設為 false）；High 或 Critical 且非不可利用是 Attend，不可利用則為 Track*；Medium 僅在 Red Team 判為 yes 時列為 Track*，其餘列為 Track。這裡的「可利用」是 Red Team 在審查中的判斷，不是 KEV 意義下的「野外遭利用」，報告中必須如此標示。
 
 ### 11.3 為什麼不用 DREAD，也不只用 OWASP Risk Rating
 
@@ -31,13 +31,13 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 
 ### 11.4 面向分數與閘門
 
-每個面向從 100 分起算，每個被採納的 finding 依閘門嚴重度扣分（Critical 40、High 25、Medium 10、Low 3），再乘以證據層級係數（A 1.0、B 0.8、C 0.4、D 0；經人工確認為真陽性者不打折，全額扣分），最低 0 分。整體分數是十一個面向的平均。閘門在下列情況不通過：任何被採納的 A 級或 B 級 finding 嚴重度為 High 或 Critical；任何經人工確認為真陽性的 finding 嚴重度為 High 或 Critical，不論層級；任何面向分數低於 60；或審查不完整（必要工具未執行、任何拒答、截斷或 canary 回應、仍有待人工裁決的 finding、有未經工具分流的工具警示），此時整體分數為 null，不給出一個看似可信的平均。C 級 High 以上的 finding 平時進入人工佇列；佇列積壓超過上限時佇列收緊，不再把它們送進佇列，改由評審團結論決定，也不因其等級而阻擋；一致度門檻則提高 `human_queue.tighten_alpha_step`，正式設定把它設為 0，因此不提高（未設定時預設為 0.1）。這些數字都在設定檔中，是起始值而非定論；第五部的校準迴圈會修正它們。
+每個面向從 100 分起算，每個被採納的 finding 依閘門嚴重度扣分（Critical 40、High 25、Medium 10、Low 3），再乘以證據層級係數（A 1.0、B 0.8、C 0.4、D 0；經人工確認為真陽性者不打折，全額扣分），最低 0 分。整體分數是十一個面向的平均。閘門在下列情況不通過：任何被採納的 A 級或 B 級 finding 嚴重度為 High 或 Critical；任何經人工確認為真陽性的 finding 嚴重度為 High 或 Critical，不論層級；任何面向分數低於 60；或審查不完整（必要工具未執行、任何拒答、截斷或 canary 回應、仍有待人工裁決的 finding、有未經工具分流的工具警示），此時整體分數為 null，不給出一個看似可信的平均。正式設定的 `gate.block_on_tiers` 只列 A、B，佇列收緊時也一樣。收緊的條件與影響見 `docs/human-queue.md`。
 
 雛型 v0.3.22 在 fixture 上的實際輸出如下（三個 mock 家族、預錄的 semgrep、gitleaks、zizmor 與 csp-evaluator SARIF；與 CI 相同的指令，2026 年 10 月 6 日重跑；`--provider mock` 的 mock 面板沿用初版的 Anthropic、DeepSeek、Nemotron 三個家族標籤，不隨正式面板改變，2026 年 10 月 7 日以 v0.4.2 重跑，下列計數與面向分數相同）：審查狀態為 incomplete，整體分數為 null，閘門阻擋。不完整的原因有四：osv-scanner 與 trivy 沒有預錄結果、Nemotron 刻意拒答一次、人工佇列未清空、工具警示未處理。61 個原始 finding 去重為 30 個，其中 6 個被採納（2 個 A 級、4 個 B 級；營運嚴重度為 High 的 2 個，CVSS 4.0 嚴重度為 High 的 3 個），其餘 24 個全部進入人工佇列，沒有任何 finding 被靜默拒絕；24 個中有 22 個的原因是獨立 judge 不足（第 13 章第 7 項）。面向分數最低的是 GitHub Actions 75 分、認證授權與 XSS 各 80 分。機密外洩面向得 100 分，原因不是沒有缺陷：fixture 的預錄回覆引用了原始的機密值，而 bundle 在送出前已把機密值遮蔽為 `[REDACTED]`，兩個機密 finding 因此無法通過引用驗證而落為 D 級。真實模型只會看到遮蔽後的文字，不會遇到這個落差；它是 fixture 需要隨遮蔽功能更新的地方，而不是真實審查的盲點。這個結果與初版報告（2026 年 9 月）記載的「67.0 分、27 個採納」相去甚遠，差異來自之後補上的 fail-closed 規則：管線寧可把 finding 交給人，也不在證據不足時自動採納。
 
 ### 11.5 校準：從 seeded benchmark 到家族權重
 
-家族權重的初始值都是 1.0，這是無知的表現而不是判斷。校準迴圈的做法是：以帶標籤的漏洞語料跑完整管線，計算每個家族在每個 CWE 類別上的精確度與召回率，再以 Dawid-Skene 型的 EM 估計家族可靠度，產出建議權重。雛型目前只有 5 個依第 2.2 節研究特徵自製的 vibe-coded 樣本（51 個標籤）；OWASP Juice Shop 與 WebGoat 只提供下載腳本，尚未標註。建議權重的公式是 0.6 ×（0.5 + F1）+ 0.4 ×（2 × DS 可靠度），夾在 0.2 到 2.0 之間，再依被 Skeptic 否證的比率、無效輸出率（超過 10% 時乘 0.8）與紅隊測試結果折抵；它只是建議值，須經人工核定才寫入設定檔，正式設定的權重至今都是 1.0。第一次 live 校準於 2026 年 10 月 8 日以正式面板完成，它的建議權重應視為待核對（第 24.2 節）。Dawid 與 Skene 於 1979 年提出的演算法能在沒有金標準的情況下同時估計每個項目的真實標籤與每個標註者的混淆矩陣【已證實｜B62】；近期研究已建議在 LLM 標註者一致度低時改用 Dawid-Skene【第三方評論（preprint）｜B63】，也有研究實際以它彙整多個 LLM 的預測【第三方評論（preprint）｜B64】。惡意軟體分類的實證則顯示，平權多數決已勝過最強的單一模型，不分層的加權投票反而略遜於平權投票；階層加權的最終版本只多約 1 個百分點的 accuracy、Macro-F1 相同，也沒有做顯著性檢定【第三方評論（preprint）｜B68】。所以增益主要來自集成本身，本架構「先分層再加權」的順序是設計選擇，目前沒有實證支持它比平權投票更好。
+家族權重的初始值都是 1.0，這是無知的表現而不是判斷。校準迴圈的做法是：以帶標籤的漏洞語料跑完整管線，計算每個家族在每個 CWE 類別上的精確度與召回率，再以 Dawid-Skene 型的 EM 估計家族可靠度，產出建議權重。雛型目前只有 5 個依第 2.2 節研究特徵自製的 vibe-coded 樣本（51 個標籤）；OWASP Juice Shop 與 WebGoat 只提供下載腳本，尚未標註。建議權重的公式是 0.6 ×（0.5 + F1）+ 0.4 ×（2 × DS 可靠度），限制在 0.25 到 2.0 之間，再依被 Skeptic 否證的比率、無效輸出率（超過 10% 時乘 0.8）與紅隊測試結果折抵，折抵後仍受同一範圍限制（ADR 0012）；它只是建議值，須經人工核定才寫入設定檔，正式設定的權重至今都是 1.0。第一次 live 校準於 2026 年 10 月 8 日以正式面板完成，它的建議權重應視為待核對（第 24.2 節）。Dawid 與 Skene 於 1979 年提出的演算法能在沒有金標準的情況下同時估計每個項目的真實標籤與每個標註者的混淆矩陣【已證實｜B62】；近期研究已建議在 LLM 標註者一致度低時改用 Dawid-Skene【第三方評論（preprint）｜B63】，也有研究實際以它彙整多個 LLM 的預測【第三方評論（preprint）｜B64】。惡意軟體分類的實證則顯示，平權多數決已勝過最強的單一模型，不分層的加權投票反而略遜於平權投票；階層加權的最終版本只多約 1 個百分點的 accuracy、Macro-F1 相同，也沒有做顯著性檢定【第三方評論（preprint）｜B68】。所以增益主要來自集成本身，本架構「先分層再加權」的順序是設計選擇，目前沒有實證支持它比平權投票更好。
 
 校準必須每季重跑。模型會被供應商更新，自架權重會升版，任何一次升版都會讓舊權重失效。這不是假設：本報告初版（2026 年 9 月）建議的 Claude Opus 5，在 9 月 22 日 Opus 5.5 發布後列為舊版模型【已證實｜B79、B124】（Opus 5 系統卡的內容至今未讀取【尚未證實｜B85】）。這是第九部列出的限制之一。
 
@@ -85,11 +85,11 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 | 6 | 諂媚（sycophancy） | Sharma et al. ICLR 2024【B55】 | L1 不讀取作者、commit message、PR 描述；prompt 禁止推測作者意圖 | `context/repo_map.py` | 無需指標 |
 | 7 | 相關錯誤（家族間錯誤重疊） | Goel et al. ICML 2025【B17】；Kim et al. ICML 2025【B18】 | 家族多樣性是設定檔的硬約束；持續量測 judge 家族兩兩一致率；一致率過高的家族應在校準時折減權重（雛型僅量測，尚未折減） | `bias/diversity.py`、`config.py` | `judge_agreement[家族~家族]`、全域 α |
 | 8 | 過度自信 | Tian et al.【B34】 | 自報信心不進入任何計算，只作為校準的觀察值 | `schemas.Finding.model_confidence` | 校準時比對自報信心與實際精確度（雛型未實作） |
-| 9 | 訓練資料過時與套件幻覺 | Spracklen et al. USENIX Sec 2025【C6.10】；NVD 政策【C2.7】 | CVE、EPSS、KEV、套件存在性一律工具查詢 | `tools/`、reviewer_dependencies prompt | `standard_refs_stripped` |
+| 9 | 訓練資料過時與套件幻覺 | Spracklen et al. USENIX Sec 2025【C6.10】；NVD 政策【C2.7】 | 外部事實須有工具依據，EPSS 與 KEV 的導入進度見第 11 章 | `tools/`、reviewer_dependencies prompt | `standard_refs_stripped` |
 | 10 | Prompt injection | OWASP LLM01:2025【B43】；審稿注入研究【B49】 | untrusted 包裹、canary、不執行、來源驗證 | `agents/base.py` | `canary_echoes`、`skeptic_canary_echoes`、`redteam_canary_echoes` |
 | 11 | 拒答導致的安靜少報 | 雙模式基準研究【B39】 | 拒答記為棄權；其他家族覆蓋；審查標為不完整；整批 α 處理缺值 | `providers/*`、`scoring/consensus.py` | `reviewer_refusals`、`judge_refusals`、`skeptic_refusals`、`redteam_refusals`、`context_refusals`、`reviewer_errors` |
 | 12 | 多輪對話漂移 | Laban et al. 2025【B58】 | 所有呼叫都是單輪、自足的 | 架構層級 | 無需指標 |
-| 13 | 共識過早收斂壓掉異議 | debate hacking 研究【B27】 | 無辯論；少數異議進入人工佇列而非被投票淹沒（finding 的 `agreement_proxy` 低於有效門檻即 needs_human） | `pipeline.score` | `human_queue` |
+| 13 | 共識過早收斂壓掉異議 | debate hacking 研究【B27】 | 無辯論；少數異議進入人工佇列而非被投票淹沒（finding 的 `agreement_proxy` 低於有效門檻即 needs_human） | `mara.scoring.outcome.decide` | `human_queue` |
 | 14 | 政治敏感 token 影響輸出品質 | CrowdStrike 2025 年 11 月【B97】 | 自架、中性提示模板；校準集納入含敏感詞的樣本比對各家族輸出差異 | 校準迴圈（雛型未實作） | 附錄B 缺口 |
 | 15 | 語言偏誤 | 本報告的假設，無直接文獻 | 校準集以中英雙語提示各跑一次 | 校準迴圈（雛型未實作） | 附錄B 缺口 |
 | 16 | 評估者自身的 bias sensitivity | Zhao et al. 2026【B14】 | 對同一 finding 做語意保持的擾動（改變數名、重排欄位）再跑 judge，回報裁決變化率 | 校準迴圈（雛型未實作） | 附錄B 缺口 |

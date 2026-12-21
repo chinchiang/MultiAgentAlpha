@@ -1,0 +1,17 @@
+focused: [tests/test_report_scripts.py]
+mutations:
+  - name: the navigation shows the initial release instead of the cover revision
+    file: scripts/build_html.py
+    old: ' · {revision}</p>'
+    new: ' · v0.1.0 · 2026-09-08</p>'
+    caught_by: tests/test_report_scripts.py::test_html_navigation_uses_the_report_cover_revision
+  - name: a missing cover revision silently publishes the initial release
+    error: Failed
+    file: scripts/build_html.py
+    old: |-
+      if not cover:
+              raise ValueError("missing report version or date on the cover")
+          revision = f"{cover[1]} · {cover[2]}"
+    new: |-
+      revision = f"{cover[1]} · {cover[2]}" if cover else "v0.1.0 · 2026-09-08"
+    caught_by: tests/test_report_scripts.py::test_html_requires_a_cover_revision

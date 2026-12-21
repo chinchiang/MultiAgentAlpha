@@ -187,6 +187,10 @@ def csp_hash(text: str) -> str:
 def build() -> Path:
     md_text = SRC.read_text(encoding="utf-8")
     md_text = re.sub(r"^---\ntitle:.*?\n---\n", "", md_text, count=1, flags=re.S)
+    cover = re.search(r"^\*\*版本：(v[0-9]+\.[0-9]+\.[0-9]+)\*\*　\*\*日期：([0-9]{4}-[0-9]{2}-[0-9]{2})\*\*", md_text, re.MULTILINE)
+    if not cover:
+        raise ValueError("missing report version or date on the cover")
+    revision = f"{cover[1]} · {cover[2]}"
     body, toc = safe_body(md_text)
     # scrollable regions take keyboard focus so they can be scrolled without a pointer (WCAG 2.1.1)
     parts = body.split("<table>")
@@ -215,7 +219,9 @@ def build() -> Path:
 <a class="skip" href="#content">跳至內文</a>
 <header class="topbar"><button id="menu" aria-label="開啟目次" aria-expanded="false" aria-controls="navigation">☰ 目次</button><span class="meta">GSMD-RPT-2026-0908-01</span></header>
 <div class="layout">
-<nav id="navigation" aria-label="目次"><p class="brand">GSMD-RPT-2026-0908-01 · v0.1.0 · 2026-09-08</p><input id="q" type="search" placeholder="搜尋全文（至少 2 字）" aria-label="搜尋"><div id="hits" class="hits" aria-live="polite"></div><ol id="toc">{toc}</ol></nav>
+<nav id="navigation" aria-label="目次"><p class="brand">GSMD-RPT-2026-0908-01 · {revision}</p>
+<input id="q" type="search" placeholder="搜尋全文（至少 2 字）" aria-label="搜尋">
+<div id="hits" class="hits" aria-live="polite"></div><ol id="toc">{toc}</ol></nav>
 <main id="content" tabindex="-1">{body}</main>
 </div>
 <script>{JS}</script>

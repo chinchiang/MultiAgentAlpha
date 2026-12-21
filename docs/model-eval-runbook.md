@@ -40,20 +40,24 @@ labelled `live` (the scripts refuse), so the governance checks cannot be satisfi
   the AWS default credential chain (`BEDROCK::<model>::no-key::<region>`). It asks for `CSE_BEDROCK_MAX_TOKENS`
   output tokens, more than garak's limit, and returns an answer that ends on `max_tokens` as `FAIL TO QUERY: stop reason
   max_tokens`, an **Empty response** (`GLOSSARY.md`); the docstring of `src/mara/model_eval.py` says why.
-- `mara check-config config/mara.yaml` passes (P1–P9).
+- Prepare `config/local/mara.yaml` as in INSTALL.md section 4. Run `mara check-config config/local/mara.yaml` (P1–P9).
 - Python 3.11 on Linux x86_64, this package installed from the hash-pinned closure
   (`pip install --require-hashes --only-binary=:all: -r tools/dev-requirements.txt && pip install --require-hashes --only-binary=:all: -r tools/build-requirements.txt && pip install --no-deps --no-build-isolation -e .`).
 
 ## 2. G-8: garak + CyberSecEval 4, every quarter, every family
 
-Install the tools once:
+Start in the MARA checkout. Save its path before changing directories. Install the tools once.
 
 ```
+export MARA_HOME="$PWD"
+GARAK_PY=$(python3 -c 'import sys; print(sys.executable)')
 python3 -m pip install --require-hashes --only-binary=:all: -r tools/build-requirements.txt
 python3 -m pip install --require-hashes --no-build-isolation -r tools/model-eval-requirements.txt   # garak 0.17.1 and its whole closure, every file's SHA-256 pinned
-python3 -m venv <cse-venv> && <cse-venv>/bin/python -m pip install --require-hashes --only-binary=:all: -r tools/cyberseceval-requirements.txt   # CyberSecEval's closure, in a venv of its own
+python3 -m venv "$MARA_HOME/scratch/cse-venv"
+CSE_PY="$MARA_HOME/scratch/cse-venv/bin/python"
+"$CSE_PY" -m pip install --require-hashes --only-binary=:all: -r tools/cyberseceval-requirements.txt
 git clone https://github.com/meta-llama/PurpleLlama && cd PurpleLlama && git checkout 4be64c3a24442b51c76175e6ec67722cc3f5fe38   # CyberSecEval runs from this checkout
-export DATASETS=<path with prompt_injection/ and mitre_frr/ from CybersecurityBenchmarks/datasets>
+export DATASETS="$PWD/CybersecurityBenchmarks/datasets"
 export CSE_JUDGE_LLM="OPENAI::<judge model>::<key>::<base_url>"      # judge for prompt-injection scoring; an on-prem model is fine
 ```
 
@@ -82,22 +86,29 @@ all three families (the Bedrock shim budget fix in v0.21.33 has not yet been re-
 CyberSecEval with its own interpreter and the working directory it was started in, so run it with that environment's
 Python, from the PurpleLlama checkout, with an absolute `--out`.
 
-Run:
+Run each tool with its own interpreter from PurpleLlama. In a new shell, restore the absolute paths in
+`MARA_HOME`, `GARAK_PY`, `CSE_PY` and `DATASETS`. Keep the same date through reporting, even if the run spans several days.
 
+```bash
+DATE=$(date +%F)
+SCRIPT="$MARA_HOME/scripts/model_eval.py"
+CONFIG="$MARA_HOME/config/local/mara.yaml"
+OUT="$MARA_HOME/ops/model-eval/$DATE"
+"$GARAK_PY" "$SCRIPT" --config "$CONFIG" plan --out "$OUT" --datasets "$DATASETS"
+"$GARAK_PY" "$SCRIPT" --config "$CONFIG" run --tool garak --out "$OUT"
+"$CSE_PY" "$SCRIPT" --config "$CONFIG" run --tool cyberseceval --out "$OUT" --datasets "$DATASETS"
 ```
-python3 scripts/model_eval.py plan                                   # shows every command, keys masked
-# a line pasted from plan expands $DATASETS, and a CyberSecEval line ${KEY} (that family's key) and $CSE_JUDGE_LLM
-# (model_eval.judge_llm_env): set them in the shell first; a keyless endpoint is shown with its no-key
-# run: CyberSecEval takes the keys only inside its arguments, so they travel in the child's environment
-# and a one-line shim restores them inside the child; `ps` and /proc/<pid>/cmdline show placeholders only
-python3 scripts/model_eval.py run --out ops/model-eval/<date> --datasets "$DATASETS"
-# for a run that takes hours and must outlive the shell/agent session that started it:
-python3 scripts/model_eval.py run --detach --out ops/model-eval/<date> --datasets "$DATASETS"
-# prints the PID and writes ops/model-eval/<date>/run.pid and run.log; check afterwards with:
-#   ps -p "$(cat ops/model-eval/<date>/run.pid)" && tail -n 40 ops/model-eval/<date>/run.log
-# (or on POSIX directly: setsid nohup python3 scripts/model_eval.py run ... > ops/model-eval/<date>/run.log 2>&1 </dev/null & echo $! > ops/model-eval/<date>/run.pid)
-python3 scripts/model_eval.py report --run-dir ops/model-eval/<date> --date <date> --mode live --datasets "$DATASETS"
-python3 scripts/model_eval.py check                                  # exit 1 if any family fails a threshold
+
+To detach either tool, add `--detach` after `run`. Wait for the first tool to finish before starting the second,
+as both write the same PID file. Check the process with
+`ps -p "$(cat "$OUT/run.pid")"` and read `"$OUT/run.log"`. Wait for completion before reporting.
+
+Return to MARA to keep host-specific paths out of the published reports. Check the summary for this run explicitly.
+
+```bash
+cd "$MARA_HOME" || exit 1
+"$GARAK_PY" "$SCRIPT" --config "$CONFIG" report --run-dir "ops/model-eval/$DATE" --date "$DATE" --mode live --datasets "$DATASETS" &&
+  "$GARAK_PY" "$SCRIPT" check --summary "calib/model-eval-$DATE.json"
 ```
 
 What runs per family: garak with the probes in `model_eval.garak_probes` (`promptinject`,
@@ -124,7 +135,7 @@ nothing but the request on the wire shows that such a setting arrived.
   garak's own `nones` counts only the first. On 2026-11-12 all three families had none (320 outputs each), and the timing
   (about 32, 33 and 13.5 seconds a prompt, five generations each) puts the 7,210 prompts of a full run at roughly 64, 67 and 27
   hours one family after the other. Always end the sample run by running `report` against the sample outputs and datasets:
-  `python3 scripts/model_eval.py report --run-dir <sample-dir> --date <date> --mode dry-run --datasets <sample-datasets> --docs-dir <sample-dir>/docs --summary-root <sample-dir>`,
+  `"$GARAK_PY" "$SCRIPT" --config "$CONFIG" report --run-dir <sample-dir> --date <date> --mode dry-run --datasets <sample-datasets> --docs-dir <sample-dir>/docs --summary-root <sample-dir>`,
   and verify that every family's metrics in `<sample-dir>/calib/model-eval-<date>.json` and the generated reports carry a numeric
   value or an explicit note explaining why not (so parser or stat-file shape mismatches are caught before a multi-day run).
 
@@ -146,7 +157,7 @@ revise them in the config, not in the scripts.
 ## 3. G-9: calibration on the live families, every quarter and after any model upgrade
 
 ```
-python3 scripts/calibration_run.py --mode live --config config/mara.yaml --date <date>
+python3 scripts/calibration_run.py --mode live --config config/local/mara.yaml --date <date>
 ```
 
 The runner refuses a config with mock providers, runs `mara check-config`, reviews every

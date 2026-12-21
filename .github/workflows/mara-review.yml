@@ -54,8 +54,8 @@ on:
 # One run per pull request: a newer push cancels the superseded run. Pushes to main do not cancel a running
 # run, but GitHub keeps only one pending run per group: when three merges land while one run is in progress,
 # the middle one's pending run is replaced and its human-queue job does not run (the next run queues the same
-# findings under the same v2 keys (target identity, reviewed-tree revision, context hash, file:line:cwe) while the
-# fixture is unchanged; its commits were scanned by the PR's own gitleaks run).
+# findings under the same v3 keys while the reviewed content and claims are unchanged;
+# its commits were scanned by the PR's own gitleaks run).
 concurrency:
   group: mara-review-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

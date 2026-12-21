@@ -20,6 +20,6 @@ python scripts/calibrate.py --mode mock
 ```
 
 For a live run, once the three family endpoints are reachable, use `python3 scripts/calibration_run.py --mode live
---config config/mara.yaml`: it reviews each sample with `--calibration-sample` (the samples' planted secrets would
+--config config/local/mara.yaml`: it reviews each sample with `--calibration-sample` (the samples' planted secrets would
 otherwise block live egress at the secret preflight) and then runs `calibrate.py --mode live`. A review holding a failed
 call stops it, as its docstring says.
