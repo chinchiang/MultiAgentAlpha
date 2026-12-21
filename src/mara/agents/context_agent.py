@@ -1,6 +1,6 @@
 """L1 context builder: a quote-verified C4-lite architecture view for the reviewers.
 
-One provider call per batch until a batch yields no usable result or all batches have been processed.
+One exchange per batch. A voided reply stops context building. A valid batch with no facts lets it continue.
 Every fact the model returns must cite a bundle-relative
 file and line with a verbatim quote, verified by the same provenance check as findings;
 items that fail the check are dropped and counted. A view with no verifiable item, a
