@@ -178,7 +178,7 @@ _中文_: 面板准入門檻
 _Avoid_: admission gate, quality gate (it blocks nothing), 准入閘門
 
 **Jury signals**:
-What the pipeline measures about one finding before it concludes anything: its evidence tier, weighted score and CVSS severity, whether its provenance is verified, whether the skeptic refuted it or left it unchallenged, whether enough independent judges voted, whether every judge family gave both passes, and their agreement and position consistency. They come from the finding's ballots, its finders, the tool evidence and the jury; the jury outcome is decided from them alone.
+What the pipeline measures about one finding before it concludes anything: its evidence tier, weighted score and gate severity, whether its provenance is verified, whether the skeptic refuted it or left it unchallenged, whether enough independent judges voted, whether every judge family gave both passes, and their agreement and position consistency. They come from the finding's ballots, its finders, the tool evidence and the jury; the jury outcome is decided from them alone.
 _中文_: 評審團訊號
 _Avoid_: consensus (the weighted score is one of them), votes (the votes are one input)
 

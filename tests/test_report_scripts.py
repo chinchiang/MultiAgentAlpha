@@ -121,3 +121,32 @@ def test_build_html_and_count_words_help_exits_0_and_writes_nothing():
         bad = subprocess.run([sys.executable, path, "--bogus"], capture_output=True, text=True, encoding="utf-8")
         assert bad.returncode == 2 and "unrecognized arguments" in bad.stderr and marker not in bad.stdout
     assert build_html.OUT.stat().st_mtime_ns == before_mtime
+
+
+def _build_html(tmp_path, monkeypatch, cover):
+    import build_html
+
+    src = tmp_path / "report.md"
+    src.write_text(cover, encoding="utf-8")
+    monkeypatch.setattr(build_html, "SRC", src)
+    monkeypatch.setattr(build_html, "OUT", tmp_path / "report.html")
+    return build_html.build().read_text(encoding="utf-8")
+
+
+def test_html_navigation_uses_the_report_cover_revision(tmp_path, monkeypatch):
+    page = _build_html(tmp_path, monkeypatch, "**版本：v3.2.1**　**日期：2030-01-02**（初版 v0.1.0，2026-09-08）\n")
+    nav = page.split("<nav ", 1)[1].split("</nav>", 1)[0]
+    assert "v3.2.1 · 2030-01-02" in nav
+
+
+def test_html_requires_a_cover_revision(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="missing report version or date"):
+        _build_html(tmp_path, monkeypatch, "# Report without a revision\n")
+
+
+def test_committed_html_matches_rebuilt_report(tmp_path, monkeypatch):
+    import build_html
+
+    committed = build_html.OUT.read_bytes()
+    monkeypatch.setattr(build_html, "OUT", tmp_path / "report.html")
+    assert build_html.build().read_bytes() == committed, "run python3 scripts/build_html.py and commit the result"

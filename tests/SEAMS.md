@@ -1009,4 +1009,5 @@ change to any of these changes what that test expects. `test_tools_csp.py`, `tes
 `build_html.JS`, `build_html.CSS` and `build_html.OUT`. `test_report_scripts.py` imports `scripts/count_words.py` and
 calls `count` and `main(parts, threshold)` directly (so CLI argument parsing lives in `_cli`, leaving `main`'s signature
 intact), and runs `scripts/build_html.py` and `scripts/count_words.py` as child processes for `--help` and unknown
-flags.
+flags. The report tests also call `build_html.build` with `build_html.OUT` pointing to a temporary file and, for the navigation,
+`build_html.SRC` pointing to a sample cover. They read the returned path and compare the rebuilt page with the committed HTML.

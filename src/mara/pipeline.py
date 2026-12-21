@@ -291,7 +291,7 @@ class Pipeline:
 
     def _context(self, ctx: RepoContext, egress: SecretPreflight, over_exchange_limit: bool = False) -> ContextView | None:
         prog = self.progress
-        # L1.5: the C4-lite context view is one provider call; it must not run when egress is blocked, nor when it and
+        # L1.5: the C4-lite context view takes one exchange per batch; it must not run when egress is blocked, nor when it and
         # the reviewer round together would pass the exchange limit
         if egress.blocked or over_exchange_limit or not self.cfg.roles.context:
             prog.skip("context", "source egress blocked by the secret preflight" if egress.blocked

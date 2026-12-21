@@ -1,6 +1,7 @@
 """L1 context builder: a quote-verified C4-lite architecture view for the reviewers.
 
-One extra provider call per run. Every fact the model returns must cite a bundle-relative
+One provider call per batch until a batch yields no usable result or all batches have been processed.
+Every fact the model returns must cite a bundle-relative
 file and line with a verbatim quote, verified by the same provenance check as findings;
 items that fail the check are dropped and counted. A view with no verifiable item, a
 refusal, or a canary echo yields no view at all: reviewers then run without context facts

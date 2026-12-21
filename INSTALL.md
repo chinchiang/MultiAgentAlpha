@@ -206,8 +206,8 @@ The shipped configs hold no organisation's real internal details: the self-hoste
 ```bash
 export AWS_PROFILE=...                      # Bedrock (after `aws sso login --profile ...`)
 export GEMINI_API_KEY=... GLM_LOCAL_KEY=...
-mara check-config config/mara.yaml          # the nine policy checks first / 先過九條政策檢查
-mara review path/to/repo --config config/mara.yaml --out out --progress-file out/progress.json
+mara check-config config/local/mara.yaml          # the nine policy checks first / 先過九條政策檢查
+mara review path/to/repo --config config/local/mara.yaml --out out --progress-file out/progress.json
                                             # progress while it runs: README "Live mode" / 執行中的進度見 README「Live mode」
 ```
 
