@@ -1,0 +1,27 @@
+focused: [tests/test_pilot_poller.py]
+mutations:
+  - name: the head is checked out in the host's git environment
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_a_head_is_checked_out_with_no_filter_or_hook_of_the_host_running
+    old: '        git(clone, "checkout", "-q", "--detach", head, env=untrusted)'
+    new: '        git(clone, "checkout", "-q", "--detach", head)'
+  - name: the host's global git config is read on the checkout
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_a_head_is_checked_out_with_no_filter_or_hook_of_the_host_running
+    old: '    return {**environ, **git_safe_env(environ), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}'
+    new: '    return {**environ, **git_safe_env(environ), "GIT_CONFIG_NOSYSTEM": "1"}'
+  - name: the host's system git config is read on the checkout
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_a_head_is_checked_out_with_no_filter_or_hook_of_the_host_running
+    old: '    return {**environ, **git_safe_env(environ), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}'
+    new: '    return {**environ, **git_safe_env(environ), "GIT_CONFIG_GLOBAL": os.devnull}'
+  - name: the clone takes the host's template directory
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_a_head_is_checked_out_with_no_filter_or_hook_of_the_host_running
+    old: '            git(self.clones, "clone", "-q", "--no-checkout", "--template=", self.url, str(clone))'
+    new: '            git(self.clones, "clone", "-q", "--no-checkout", self.url, str(clone))'
+  - name: the fetch reads an earlier head's .gitmodules
+    file: scripts/pilot_poller.py
+    caught_by: tests/test_pilot_poller.py::test_a_head_s_gitmodules_left_in_the_clone_does_not_stop_the_next_head_s_fetch
+    old: '        git(clone, "fetch", "-q", "--no-recurse-submodules", "origin", f"+refs/pull/{number}/head:refs/pilot/head",'
+    new: '        git(clone, "fetch", "-q", "origin", f"+refs/pull/{number}/head:refs/pilot/head",'

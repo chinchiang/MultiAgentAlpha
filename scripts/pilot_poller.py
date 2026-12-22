@@ -13,8 +13,9 @@ request of the Pilot repository whose base is its default branch, drafts left ou
 request of its state that is no longer listed and not settled, read alone to see whether it closed. For each:
 
 1. an open pull request, or one merged since it was last listed, has its head reviewed once: fetched into a clone of
-   its own, DIR/<pull request>, whose origin is the Pilot repository (so every review names the same target), and
-   reviewed incrementally with the config given (`mara review <clone> --base <merge base> --config <config>`), the
+   its own, DIR/<pull request>, whose origin is the Pilot repository (so every review names the same target), checked
+   out under untrusted_git_env (no filter, hook or transport the host's git config or the head names), and reviewed
+   incrementally with the config given (`mara review <clone> --base <merge base> --config <config>`), the
    output in the workspace under pilot/reviews/<pull request>/<head>/. The merge base is the head's with the default
    branch; for a head the default branch already holds (merged with a merge commit), with the merge commit's first
    parent, the default branch before the merge;
@@ -67,6 +68,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from human_queue_issues import DECISION_LABELS, MARKER_RE, queue_settings  # noqa: E402
 
+from mara.context.repo_map import git_safe_env  # noqa: E402
 from mara.file_replace import replace  # noqa: E402
 from mara.invocation import EXIT_GATE, EXIT_PSIRT  # noqa: E402
 from mara.report.publication import STAGING_PREFIX, Publication, read_publication  # noqa: E402
@@ -113,9 +115,21 @@ def gh_list(gh: str, what: str, path: str, *fields: str) -> list:
     return [item for page in pages for item in page]
 
 
-def git(cwd: Path, *args: str) -> str:
+def untrusted_git_env() -> dict[str, str]:
+    """The environment for a git call in a clone whose working tree holds a pull request's head, read from the process's
+    environment when it is called: no global or system git config is read (GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM), so
+    no filter or textconv driver the head's .gitattributes names is defined and no host-wide hooks path is set, and
+    git_safe_env's settings close the hooks, fsmonitor and transports. The clone's own config is the one `git clone
+    --template=` writes for a clone the poller makes now; one made before keeps what the host's template gave it. A head
+    cannot write it. Clone and fetch write no working-tree file and need their transport, so they do not take it."""
+    environ = dict(os.environ)
+    return {**environ, **git_safe_env(environ), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    """git in `cwd` with `args`, in `env` (the process's environment by default); its stdout, stripped, or PollError."""
     cp = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, encoding="utf-8",
-                        errors="replace", check=False)
+                        errors="replace", check=False, env=env)
     if cp.returncode != 0:
         raise PollError(f"git {' '.join(args[:2])} in {cwd} failed: {cp.stderr.strip()[-500:]}")
     return cp.stdout.strip()
@@ -265,13 +279,16 @@ class Poller:
         expected_id = uuid.uuid4().hex
         clone = self.clones / str(number)
         if not (clone / ".git").is_dir():
-            git(self.clones, "clone", "-q", "--no-checkout", self.url, str(clone))
-        git(clone, "fetch", "-q", "origin", f"+refs/pull/{number}/head:refs/pilot/head",
+            # no template: the host's template directory would put its hooks and config into the clone
+            git(self.clones, "clone", "-q", "--no-checkout", "--template=", self.url, str(clone))
+        # an earlier head's .gitmodules is in the working tree: the fetch reads none of it
+        git(clone, "fetch", "-q", "--no-recurse-submodules", "origin", f"+refs/pull/{number}/head:refs/pilot/head",
             f"+refs/heads/{self.default}:refs/pilot/base")
-        git(clone, "checkout", "-q", "--detach", head)
-        base = git(clone, "merge-base", head, "refs/pilot/base")
+        untrusted = untrusted_git_env()  # the head is the pull request author's: its checkout runs nothing of theirs or the host's
+        git(clone, "checkout", "-q", "--detach", head, env=untrusted)
+        base = git(clone, "merge-base", head, "refs/pilot/base", env=untrusted)
         if base == head and merge_commit:  # merged with a merge commit: the default branch already holds the head
-            base = git(clone, "merge-base", head, f"{merge_commit}^1")
+            base = git(clone, "merge-base", head, f"{merge_commit}^1", env=untrusted)
         code = run([sys.executable, "-m", "mara.cli", "review", str(clone), "--base", base, "--config", str(self.a.config),
                     "--out", str(out), "--publication-id", expected_id], self.env)
         published = read_publication(out)

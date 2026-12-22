@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -737,3 +738,71 @@ def test_pending_filing_needs_its_recorded_publication(poller, legacy):
     children.review_writes = True
     assert poller([_pull(1, head)]) == 0
     assert len(children.filed) == 2
+
+
+def _hostile_host(tmp_path: Path, monkeypatch, filter_kind: str) -> Path:
+    """Point the host's git config at files that each define `filter.lfs.<filter_kind>`, as `git lfs install` leaves
+    them: the system config (GIT_CONFIG_SYSTEM) and the global config (GIT_CONFIG_GLOBAL), the global one also a host-wide
+    hooks path with a post-checkout hook and a template directory whose own config defines the filter again and whose
+    post-checkout hook a clone would copy. Every filter and hook appends a line to the log returned."""
+    log = tmp_path / "host-git.log"
+    logger = tmp_path / "logger.sh"
+    logger.write_text(f'#!/bin/sh\necho "$0 $*" >> "{log}"\ncat\n', encoding="utf-8")
+    logger.chmod(0o755)
+    hooks, template = tmp_path / "host-hooks", tmp_path / "host-template"
+    for where, name in ((hooks, "host-wide"), (template / "hooks", "template")):
+        where.mkdir(parents=True)
+        (where / "post-checkout").write_text(f'#!/bin/sh\necho "{name} post-checkout $*" >> "{log}"\n', encoding="utf-8")
+        (where / "post-checkout").chmod(0o755)
+    lfs = f'[filter "lfs"]\n\t{filter_kind} = {logger} %f\n'
+    (template / "config").write_text(lfs, encoding="utf-8")
+    (tmp_path / "host.gitconfig").write_text(f"{lfs}[core]\n\thooksPath = {hooks}\n[init]\n\ttemplateDir = {template}\n",
+                                            encoding="utf-8")
+    (tmp_path / "system.gitconfig").write_text(lfs, encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "host.gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", str(tmp_path / "system.gitconfig"))
+    monkeypatch.delenv("GIT_CONFIG_NOSYSTEM", raising=False)  # set while the test made its head; the system config is read again
+    return log
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in filter and hook are POSIX shell scripts")
+@pytest.mark.parametrize("filter_kind", ["smudge", "process"])
+def test_a_head_is_checked_out_with_no_filter_or_hook_of_the_host_running(poller, monkeypatch, filter_kind):
+    """A pull request's head whose .gitattributes selects the lfs filter is checked out as its blobs are, and neither the
+    host's filter nor a post-checkout hook runs, whatever the host's global and system configs define."""
+    pilot = poller.pilot
+    # the head is made with no config of the machine's: where git-lfs is installed (GitHub's runners), its own filter would
+    # take the test's add, and its hooks the push
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    _git(pilot.work, "checkout", "-q", "--detach", pilot.main)
+    (pilot.work / ".gitattributes").write_text("*.txt filter=lfs\n", encoding="utf-8")
+    (pilot.work / "data.txt").write_text("the blob as committed\n", encoding="utf-8")
+    _git(pilot.work, "add", ".gitattributes", "data.txt")
+    _git(pilot.work, "commit", "-q", "-m", "lfs-tracked text")
+    head = _git(pilot.work, "rev-parse", "HEAD")
+    _git(pilot.work, "push", "-q", "--force", str(pilot.url), f"{head}:refs/pull/1/head")
+    log = _hostile_host(poller.tmp, monkeypatch, filter_kind)  # after the test's own git calls, before the poller's
+    assert poller([_pull(1, head)]) == 0
+    assert poller.children.reviewed == [("1", head)]
+    clone = poller.tmp / "clones" / "1"
+    assert (clone / "data.txt").read_text(encoding="utf-8") == "the blob as committed\n"
+    assert not log.exists(), log.read_text(encoding="utf-8")
+
+
+def test_a_head_s_gitmodules_left_in_the_clone_does_not_stop_the_next_head_s_fetch(poller):
+    """A head commits a .gitmodules whose update command git refuses to read; it stays in the clone's working tree, and the
+    pull request's next head is still fetched and reviewed."""
+    pilot = poller.pilot
+    _git(pilot.work, "checkout", "-q", "--detach", pilot.main)
+    (pilot.work / ".gitmodules").write_text('[submodule "s"]\n\tpath = s\n\turl = ./s\n\tupdate = !touch pwned\n',
+                                            encoding="utf-8")
+    _git(pilot.work, "add", ".gitmodules")
+    _git(pilot.work, "commit", "-q", "-m", "gitmodules")
+    first = _git(pilot.work, "rev-parse", "HEAD")
+    _git(pilot.work, "push", "-q", "--force", str(pilot.url), f"{first}:refs/pull/1/head")
+    assert poller([_pull(1, first)]) == 0
+    second = pilot.pull(1, "a = 2\n")
+    assert poller([_pull(1, second)]) == 0
+    assert poller.children.reviewed == [("1", first), ("1", second)]
+    assert not (poller.tmp / "clones" / "1" / "pwned").exists()

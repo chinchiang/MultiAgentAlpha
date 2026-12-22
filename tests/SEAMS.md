@@ -736,6 +736,14 @@ raises KeyboardInterrupt (`test_an_interrupted_wait_exits_130_as_gh_pr_checks_do
 - The MARA workspace: MARA_HOME, a clone of another bare repository below `tmp_path`, so the commit and the push are
   real and the tests read what was pushed with `git ls-tree` and `git show` on that bare repository.
 
+The host's git config: the test of a head's checkout points GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM at files below
+`tmp_path` after its own git calls, so that only the poller's calls read them; it reads the filters and hooks that ran
+from the log those files' scripts append to, and the checked-out file below `clones/<n>`. It relies on
+`untrusted_git_env()` reading the process's environment when the review of a head calls it, not when the module is
+imported, and on the clone running in the host's environment with `--template=`; the test of a head's `.gitmodules`
+relies on the fetch running with `--no-recurse-submodules`. The poller imports `git_safe_env` from
+`mara.context.repo_map` by name, so a rename there breaks the poller's import.
+
 The lock is the file `.pilot-poller.lock` in the clones directory, taken with fcntl.flock; the test of an overlapping
 run holds it itself. The poller imports DECISION_LABELS, MARKER_RE and `queue_settings` from
 `scripts/human_queue_issues.py` by name, so a ticket's marker and decision labels have one definition, and a rename
