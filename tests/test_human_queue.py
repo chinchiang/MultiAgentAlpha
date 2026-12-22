@@ -597,3 +597,64 @@ def test_a_ticket_title_mentions_no_one_and_links_nowhere_from_untrusted_text(tm
     title = create[create.index("--title") + 1]
     assert _live_outside_code_spans(html.unescape(title)) == [], title  # nor once GitHub decodes its character references
     assert title.replace(WORD_JOINER, "") == html.unescape(html.unescape(f"[MARA human queue] F-0001 · {item['title'][:80]}"))
+
+
+def _meta_block(body: str) -> str:
+    """The mara-meta block `ticket_body` ends `body` with."""
+    return "<!-- mara-meta:" + body.rsplit("<!-- mara-meta:", 1)[1]
+
+
+def _sync(tmp_path, monkeypatch, closed: list[dict], events: dict) -> tuple[int, list[str], list[dict]]:
+    """Sync the closed tickets `closed` through the stand-in gh: how many decisions it wrote, what it left unrecorded, and
+    the decision records it wrote."""
+    import human_queue_issues as hq
+
+    _fake_gh(tmp_path, {"open": [], "closed": closed, "events": events})
+    monkeypatch.setenv("PATH", str(tmp_path / "bin") + os.pathsep + os.environ["PATH"])
+    monkeypatch.chdir(tmp_path)
+    written, _, unrecorded = hq.sync_decisions("o/r", "mara-human-queue", tmp_path / "d", tmp_path / "d" / "backlog.json",
+                                               dry_run=False)
+    records = [json.loads(p.read_text()) for p in sorted((tmp_path / "d").glob("*.json")) if p.name != "backlog.json"]
+    return written, unrecorded, records
+
+
+_TP_LABELS = [{"name": "mara-human-queue"}, {"name": "decision:true-positive"}]
+_LABELLED = {"id": 1, "event": "labeled", "label": {"name": "decision:true-positive"}, "actor": {"login": "alice"},
+             "created_at": "2026-09-12T08:00:00Z"}
+
+
+def test_a_quote_that_holds_a_mara_meta_block_does_not_stand_for_the_ticket_s_own(tmp_path, monkeypatch):
+    """The block sync reads is the one that ends the body: a quote of the reviewed code holding a block, whether a forged
+    one or another ticket's valid one, is not taken for it, and the decision is recorded from the real one."""
+    import human_queue_issues as hq
+
+    other = _meta_block(hq.ticket_body(_queue_item(9), "/t/x"))
+    forged = [{**_queue_item(1), "quote": "x = 1  # <!-- mara-meta:bm90LWpzb24= -->"}, {**_queue_item(2), "quote": f"y = 2  # {other}"}]
+    closed = [{"number": n, "body": hq.ticket_body(item, "/t/x"), "labels": _TP_LABELS, "stateReason": "completed"}
+              for n, item in enumerate(forged, 1)]
+    assert all(c["body"].count("<!-- mara-meta:") == 2 for c in closed)  # the quote's block comes first
+    written, unrecorded, records = _sync(tmp_path, monkeypatch, closed, {"1": [_LABELLED], "2": [_LABELLED]})
+    assert (written, unrecorded) == (2, [])
+    assert sorted(r["key"] for r in records) == sorted(item["key"] for item in forged)
+
+
+@pytest.mark.parametrize("edit", [lambda b: b + "\nedited after it was filed",
+                                  lambda b: b.replace("\n<!-- mara-meta:", "\nnote <!-- mara-meta:")],
+                         ids=["text-after-it", "text-before-it-on-its-line"])
+def test_a_body_whose_only_block_is_not_its_last_line_has_no_mara_meta_block(tmp_path, monkeypatch, edit):
+    import human_queue_issues as hq
+
+    body = edit(hq.ticket_body(_queue_item(1), "/t/x"))
+    written, unrecorded, _ = _sync(tmp_path, monkeypatch, [{"number": 1, "body": body, "labels": _TP_LABELS, "stateReason": "completed"}],
+                                   {"1": [_LABELLED]})
+    assert (written, unrecorded) == (0, ["#1: ticket body has no mara-meta block"])
+
+
+def test_a_body_saved_with_crlf_line_ends_and_a_trailing_newline_is_recorded(tmp_path, monkeypatch):
+    """GitHub's web editor saves a body with CRLF line ends; the block is still the last line, trailing whitespace aside."""
+    import human_queue_issues as hq
+
+    body = hq.ticket_body(_queue_item(1), "/t/x").replace("\n", "\r\n") + "\r\n"
+    written, unrecorded, _ = _sync(tmp_path, monkeypatch, [{"number": 1, "body": body, "labels": _TP_LABELS, "stateReason": "completed"}],
+                                   {"1": [_LABELLED]})
+    assert (written, unrecorded) == (1, [])

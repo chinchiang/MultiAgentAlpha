@@ -1,0 +1,22 @@
+focused: [tests/test_human_queue.py]
+mutations:
+  - name: the first block anywhere in the body is read
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_quote_that_holds_a_mara_meta_block_does_not_stand_for_the_ticket_s_own
+    old: '        metadata = META_RE.search(issue.get("body") or "")'
+    new: '        metadata = re.search(r"<!-- mara-meta:([A-Za-z0-9_=-]+) -->", issue.get("body") or "")'
+  - name: the block need not end the body
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_body_whose_only_block_is_not_its_last_line_has_no_mara_meta_block
+    old: 'META_RE = re.compile(r"(?:^|\n)" + re.escape(META).replace(re.escape("{encoded}"), "([A-Za-z0-9_=-]+)") + r"\s*\Z")'
+    new: 'META_RE = re.compile(r"(?:^|\n)" + re.escape(META).replace(re.escape("{encoded}"), "([A-Za-z0-9_=-]+)"))'
+  - name: the block need not begin its line
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_body_whose_only_block_is_not_its_last_line_has_no_mara_meta_block
+    old: 'META_RE = re.compile(r"(?:^|\n)" + re.escape(META).replace(re.escape("{encoded}"), "([A-Za-z0-9_=-]+)") + r"\s*\Z")'
+    new: 'META_RE = re.compile(re.escape(META).replace(re.escape("{encoded}"), "([A-Za-z0-9_=-]+)") + r"\s*\Z")'
+  - name: a trailing newline after the block hides it
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_body_saved_with_crlf_line_ends_and_a_trailing_newline_is_recorded
+    old: 'META_RE = re.compile(r"(?:^|\n)" + re.escape(META).replace(re.escape("{encoded}"), "([A-Za-z0-9_=-]+)") + r"\s*\Z")'
+    new: 'META_RE = re.compile(r"(?:^|\n)" + re.escape(META).replace(re.escape("{encoded}"), "([A-Za-z0-9_=-]+)") + r"\Z")'
