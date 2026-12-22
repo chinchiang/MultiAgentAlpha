@@ -537,3 +537,63 @@ def test_report_and_governance_g11(tmp_path):
     r = ReviewReport(target="t", generated_at="2026-09-12T00:00:00+00:00", provider_mode="mock", families_used=[], findings=[], skeptic=[], redteam=[],
                      votes=[], consensus=[], dimensions=[], overall_score=0, gate_passed=True, bias_audit={})
     assert "_Empty._" in render_human_queue(r)
+
+
+# untrusted text that GitHub would render as mentions and autolinks (#657): repository data quoted by a model, and derived data
+LIVE_TEXT = "ping @alice and @org/security-team, see https://evil.example/login or www.evil.example"
+WORD_JOINER = "\u2060"  # the invisible character that keeps GitHub from reading a mention or an autolink
+
+
+def _live_item() -> dict:
+    """A queue item whose every model-written field holds LIVE_TEXT."""
+    return {"finding_id": "F-0001", "key": "aaaaaaaaaaaa", "reasons": ["tier_c_high"],
+            "title": "@alice @org/team https://evil.example www.evil.example &#64;bob &amp;#64;carol",  # 78: none cut at 80
+            "dimension": "vulnerabilities", "cwe": "CWE-89", "file": "app.py", "line": 32, "quote": f"// {LIVE_TEXT}", "tier": "C",
+            "cvss4_score": 9.3, "cvss4_severity": "Critical", "ssvc_decision": "Act", "weighted_score": 0.6, "krippendorff_alpha": 0.5,
+            "votes_tp": 1, "votes_fp": 0, "votes_human": 0, "finder_families": ["anthropic"], "reachability": "reachable",
+            "reachability_argument": LIVE_TEXT, "exploit_sketch": LIVE_TEXT,
+            "skeptic": {"family": "nemotron", "verdict": "weakened", "reason": LIVE_TEXT, "sanitizer_or_control": LIVE_TEXT},
+            "redteam": {"family": "deepseek", "exploitable": "yes", "preconditions": LIVE_TEXT},
+            "judge_votes": [{"family": "anthropic", "pass": "forward", "verdict": "true_positive", "severity_band": "High",
+                             "reason": LIVE_TEXT, "self_family": False}],
+            "target_id": "target-x", "revision": "revision-x", "context_hash": "context-x", "quote_verified": True}
+
+
+def _live_outside_code_spans(markdown: str) -> list[str]:
+    """What GitHub would take for a mention or an autolink in `markdown`, its code spans left out."""
+    import re
+
+    from tests.test_escaping import LIVE
+
+    return LIVE.findall(re.sub(r"`[^`]*`", "", markdown))
+
+
+def test_a_ticket_body_mentions_no_one_and_links_nowhere_from_untrusted_text():
+    import html
+
+    import human_queue_issues as hq
+
+    body = hq.ticket_body(_live_item(), "/t/x")
+    assert _live_outside_code_spans(body) == [], body
+    # it reads the same: each field still shows the text, the quote as it is in its code span
+    shown = html.unescape(body.replace(WORD_JOINER, ""))
+    assert shown.count(LIVE_TEXT) == 7 and f"`// {LIVE_TEXT}`" in body
+
+
+def test_a_ticket_title_mentions_no_one_and_links_nowhere_from_untrusted_text(tmp_path, monkeypatch):
+    import html
+
+    import human_queue_issues as hq
+
+    _fake_gh(tmp_path, {"open": [], "closed": [], "events": {}})
+    monkeypatch.setenv("PATH", str(tmp_path / "bin") + os.pathsep + os.environ["PATH"])
+    monkeypatch.chdir(tmp_path)
+    item = _live_item()
+    item["key"] = queue_key(item["dimension"], item["file"], item["line"], item["cwe"], True,
+                            ReviewedContent("target-x", "revision-x", "context-x"))
+    (tmp_path / "hq.json").write_text(json.dumps({"target": "/t/x", "generated_at": "now", "items": [item]}))
+    assert hq.create_tickets(tmp_path / "hq.json", "o/r", "mara-human-queue", dry_run=False) == (1, 0)
+    (create,) = [c for c in json.loads((tmp_path / "state.json").read_text())["calls"] if c[:2] == ["issue", "create"]]
+    title = create[create.index("--title") + 1]
+    assert _live_outside_code_spans(html.unescape(title)) == [], title  # nor once GitHub decodes its character references
+    assert title.replace(WORD_JOINER, "") == html.unescape(html.unescape(f"[MARA human queue] F-0001 · {item['title'][:80]}"))
