@@ -553,9 +553,10 @@ label-driven mock families and produces `docs/calibration-<date>.md` with per-fa
 precision and recall, refusal, provider-error and canary rates, per-role refusal and invalid-output
 rates, skeptic refutation rates, judge-family agreement, a Dawid-Skene reliability
 estimate, each family's measurements against the panel admission threshold (`docs/adr/0014-panel-admission.md`; it
-only warns, and governance check G-14 reads them) and suggested weights (discounted by refutation and invalid-output
-rates, and by `model_eval.weight_penalty_on_fail` for a family that fails G-8; never written to the config
-automatically):
+only warns, and governance check G-14 reads them) and each family's computed and suggested weight, with its F1 and
+the F1's confidence interval: when the computed weights are suggested, and when equal weights are, is in
+`scripts/calibrate.py`'s module docstring (**Suggested weight**, `GLOSSARY.md`). Suggested weights are never written to
+the config automatically:
 
 ```bash
 for s in calib/samples/*/; do mara review "$s" --provider mock --out calib-out/$(basename "$s"); done
