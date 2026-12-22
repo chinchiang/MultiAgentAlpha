@@ -137,6 +137,63 @@ def test_an_unchanged_lockfile_stays_in_the_increment(tmp_path):
     assert sorted(ctx.content) == ["app.py", "package-lock.json", "package.json", "yarn.lock"]
 
 
+BUILD_AND_DEPENDENCY_FILES = {
+    "requirements.txt": "flask\n",
+    "requirements-dev.txt": "pytest\n",
+    "Pipfile": "[packages]\nflask = \"*\"\n",
+    "Pipfile.lock": '{"_meta": {}}\n',
+    "setup.py": "from setuptools import setup\nsetup()\n",
+    "setup.cfg": "[metadata]\nname = sample\n",
+    "package.json": '{"name": "sample"}\n',
+    "npm-shrinkwrap.json": '{"lockfileVersion": 3}\n',
+    "bun.lock": '{"lockfileVersion": 1}\n',
+    "gradle.lockfile": "empty=\n",
+    "app.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\" />\n",
+    "packages.lock.json": '{"version": 1}\n',
+    "action.yml": "name: sample\nruns:\n  using: composite\n  steps: []\n",
+    ".github/actions/x/action.yml": "name: x\nruns:\n  using: composite\n  steps: []\n",
+    ".github/actions/y/action.yaml": "name: y\nruns:\n  using: composite\n  steps: []\n",
+    ".github/workflows/ci.yml": "on: push\njobs: {}\n",
+    "Dockerfile": "FROM scratch\n",
+    "Containerfile": "FROM scratch\n",
+}
+UNRELATED_FILES = {"other.py": "print('other')\n", "README.md": "# sample\n", "notes.txt": "a note\n",
+                   "docs/requirements.md": "# what it needs\n", "legacy-requirements.txt": "flask==0.1\n",
+                   "docker/Dockerfile.dev": "FROM scratch\n"}
+
+
+def _increment_of_a_change_to_app_py(tmp_path):
+    for rel, text in {**BUILD_AND_DEPENDENCY_FILES, **UNRELATED_FILES, "app.py": "print('a')\n"}.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text, encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    commit(tmp_path, "base")
+    (tmp_path / "app.py").write_text("print('b')\n", encoding="utf-8")
+    commit(tmp_path, "change app.py")
+    ctx = build_context(tmp_path)
+    assert set(ctx.content) == {*BUILD_AND_DEPENDENCY_FILES, *UNRELATED_FILES, "app.py"}
+    restrict_to_increment(ctx, "HEAD~1")
+    return ctx
+
+
+def test_every_unchanged_build_and_dependency_file_stays_in_the_increment(tmp_path):
+    ctx = _increment_of_a_change_to_app_py(tmp_path)
+    assert sorted(set(BUILD_AND_DEPENDENCY_FILES) - set(ctx.content)) == []
+    assert sorted(set(BUILD_AND_DEPENDENCY_FILES) & set(ctx.excluded)) == []
+
+
+def test_an_unchanged_file_of_no_build_or_dependency_kind_is_still_out_of_the_increment(tmp_path):
+    ctx = _increment_of_a_change_to_app_py(tmp_path)
+    assert {rel: ctx.excluded.get(rel) for rel in UNRELATED_FILES} == dict.fromkeys(UNRELATED_FILES, "out_of_increment")
+    assert sorted(ctx.content) == sorted({*BUILD_AND_DEPENDENCY_FILES, "app.py"})
+
+
+def test_the_summary_lists_the_build_files(tmp_path):
+    ctx = _increment_of_a_change_to_app_py(tmp_path)
+    assert ("build_files=['.github/actions/x/action.yml', '.github/actions/y/action.yaml', 'Containerfile', 'Dockerfile', "
+            "'action.yml']") in ctx.summary()
+
+
 def test_every_lockfile_is_a_manifest():
     """A lockfile added to mara.context.lockfiles.CHECKS is kept by an incremental review as the manifests are."""
     assert sorted(mod.LOCKFILES - mod.MANIFESTS) == []

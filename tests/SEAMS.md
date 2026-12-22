@@ -1008,10 +1008,11 @@ crash the process. `test_lockfile_content.py`, `test_arch_lockfile_multilang_bat
 
 `test_context_increment.py` reads `mara.context.repo_map.MANIFESTS` and `mara.context.repo_map.LOCKFILES` as sets of
 file names and holds the second within the first, so a rename of either, or a type with no set difference, breaks it.
-Its test of a lockfile in an increment commits a target in `tmp_path` with real git, calls
-`mara.context.repo_map.restrict_to_increment` with `"HEAD~1"` on what `build_context` gives, and reads the context's
-`content` and `excluded` by path: the narrowing is read from the context the function changes in place, not from what it
-returns.
+Its tests of a lockfile and of the build and dependency files in an increment each commit a target in `tmp_path` with
+real git, call `mara.context.repo_map.restrict_to_increment` with `"HEAD~1"` on what `build_context` gives, and read the
+context's `content` and `excluded` by path: the narrowing is read from the context the function changes in place, not
+from what it returns. Its test of the summary reads the text `build_files=[...]` of `RepoContext.summary`, the paths in
+the order `build_context` collects them, so a rename of that key or another format of the list breaks it.
 
 ## The CSP extraction (`src/mara/tools/csp_eval.py`)
 

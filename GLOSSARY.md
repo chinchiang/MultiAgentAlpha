@@ -314,8 +314,16 @@ A review invocation that passed every check, in one order: its paths (the config
 _Avoid_: validated invocation, checked invocation, launch (the workbench's request that becomes a review invocation)
 
 **Review scope**:
-What one review covered: the whole target (full) or the files changed against a base together with the modules related to them (incremental); unknown for a report written before reviews recorded their scope. Scores of reviews with different scopes cannot be compared.
+What one review covered: the whole target (full) or the files changed against a base together with the modules related to them and every build and dependency file (incremental); unknown for a report written before reviews recorded their scope. Scores of reviews with different scopes cannot be compared.
 _Avoid_: mode (the provider mode is a different thing), diff review
+
+**Build and dependency file**:
+A file of the target that an incremental review keeps whether or not it changed, beside the changed files and the files
+related to them: a dependency manifest or lockfile, a GitHub workflow, or a build file (a GitHub Action's `action.yml`,
+a `Dockerfile`). `mara.context.repo_map.build_and_dependency_kind` decides which files are, and of which kind. A full review takes
+them in as it takes every file.
+_中文_: 建置與依賴檔
+_Avoid_: manifests and workflows (two of its kinds), build definition
 
 **Provider mode**:
 Whether a review's models are mock providers, which replay canned answers and ask no model, or live providers, which send each exchange to a real model; every model the config names must be of the review's provider mode, and the report records it. A config whose models mix both is mixed, and no review runs on it, whichever mode is asked. A mock review scores seeded material, so its score summary is exported only on explicit request.

@@ -280,7 +280,7 @@ jobs:
           test -s out/report.sarif
       - name: Mock review in incremental mode vs the merge base (assessment L1 #14)
         # The same fixture, with the bundle narrowed to the files changed since the base commit
-        # plus their import neighbours and the manifests/workflows; everything else is excluded
+        # plus their import neighbours and every build and dependency file; everything else is excluded
         # with the reason out_of_increment (never silently kept). Schedule and dispatch runs have
         # no base commit and skip the step: the mode must run on every PR and push, which is
         # exactly where there is a change to narrow to.

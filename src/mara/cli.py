@@ -80,7 +80,8 @@ def review(
     psirt_event: Path | None = typer.Option(None, "--psirt-event", help="PSIRT-confirmed incident event JSON for legal clock anchors"),
     psirt_resend: bool = typer.Option(False, "--psirt-resend", help="With --notify-psirt: send even findings the ledger says were already delivered"),
     base: str | None = typer.Option(None, "--base",
-                                    help="Incremental review: files changed since this git ref, plus import neighbours, manifests and workflows"),
+                                    help="Incremental review: files changed since this git ref, plus import neighbours and every "
+                                         "build and dependency file"),
     calibration_sample: bool = typer.Option(False, "--calibration-sample",
                                             help="The target is a labelled sample under <workspace>/calib/samples/: the secrets its "
                                                  "answer key declares (CWE-798) do not block live egress; any other secret still does"),

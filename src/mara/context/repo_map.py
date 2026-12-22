@@ -1,6 +1,10 @@
 """L1 context builder. Produces facts, not judgements, and strips authorship signals
 (commit messages, author names, PR descriptions) so no reviewer can be swayed by
-who wrote the code (authority/sycophancy bias)."""
+who wrote the code (authority/sycophancy bias).
+
+GLOSSARY.md terms: Build and dependency file (build_and_dependency_kind, restrict_to_increment). Not pure:
+build_context reads the target's files and runs git in it, and restrict_to_increment runs git and narrows the context
+it is given in place; build_and_dependency_kind is pure."""
 
 from __future__ import annotations
 
@@ -14,6 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from html import escape
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from . import lockfiles
@@ -57,16 +62,28 @@ TEXT_EXT = {
 # files known by name, as MANIFESTS are, and a script known by its first two bytes
 SOURCE_NAMES = {"Dockerfile", "Makefile", "GNUmakefile", "Jenkinsfile", "Vagrantfile", "Rakefile", "Procfile", "Containerfile"}
 SHEBANG = b"#!"
+# A build and dependency file (GLOSSARY.md) is a manifest, a GitHub workflow or a build file, as
+# build_and_dependency_kind decides. MANIFESTS are the manifests and lockfiles known by their exact name; the file order
+# and the known-format test of build_context read this set alone, so a name that only _MANIFEST_PATTERN matches sorts
+# and is known by its extension as before: a requirements file as .txt, while a .csproj is of no known format and enters
+# the bundle only when it reads as text.
 MANIFESTS = {
     "requirements.txt",
     "package.json",
     "package-lock.json",
+    "npm-shrinkwrap.json",
+    "bun.lock",
     "pyproject.toml",
     "poetry.lock",
+    "Pipfile",
+    "Pipfile.lock",
+    "setup.py",
+    "setup.cfg",
     "go.mod",
     "go.sum",
     "pom.xml",
     "build.gradle",
+    "gradle.lockfile",
     "Gemfile",
     "Gemfile.lock",
     "composer.json",
@@ -76,7 +93,14 @@ MANIFESTS = {
     "pnpm-lock.yaml",
     "uv.lock",
     "yarn.lock",
+    "packages.lock.json",
 }
+# the manifests known by a pattern of their name: pip's requirements files and the .NET project files
+_MANIFEST_PATTERN = re.compile(r"requirements.*\.txt|.+\.csproj")
+# the build files known by their exact name, wherever they are in the tree: a GitHub Action's definition and a
+# container image's build file (Dockerfile and Containerfile are in SOURCE_NAMES as well)
+BUILD_FILES = {"action.yml", "action.yaml", "Dockerfile", "Containerfile"}
+BuildAndDependencyKind = Literal["manifest", "workflow", "build"]
 # Machine-generated lockfiles: deterministic L0 tools (osv-scanner, trivy, gitleaks) scan them directly on disk
 # regardless of MAX_FILE_BYTES. Small ones still enter the bundle; an oversized one is excluded as scanned by L0, so that
 # real-world repositories with multi-megabyte lockfiles can still reach a complete review, only when it is at most
@@ -128,6 +152,7 @@ class RepoContext:
     languages: dict[str, int] = field(default_factory=dict)
     manifests: list[Path] = field(default_factory=list)
     workflows: list[Path] = field(default_factory=list)
+    build_files: list[Path] = field(default_factory=list)
     entry_points: list[str] = field(default_factory=list)
     entry_points_skipped: int = 0
     content: dict[str, str] = field(default_factory=dict)
@@ -179,6 +204,12 @@ class RepoContext:
         if batch:
             yield replace(self, content=batch)
 
+    @property
+    def build_and_dependency_files(self) -> list[Path]:
+        """The target's build and dependency files (GLOSSARY.md): the manifests, then the workflows, then the build
+        files."""
+        return [*self.manifests, *self.workflows, *self.build_files]
+
     def rel(self, p: Path) -> str:
         return str(p.relative_to(self.root)).replace("\\", "/")
 
@@ -207,6 +238,7 @@ class RepoContext:
         return fence_safe(
             f"root={self.root.name} files={len(self.files)} included={len(self.content)} omitted={len(self.omitted)} languages=[{langs}] "
             f"manifests={[self.rel(m) for m in self.manifests]} workflows={[self.rel(w) for w in self.workflows]} "
+            f"build_files={[self.rel(b) for b in self.build_files]} "
             f"entry_points={shown}{tail}"
         )
 
@@ -721,12 +753,27 @@ def import_neighbours(ctx: RepoContext, changed: list[str]) -> list[str]:
     return sorted(related)
 
 
+def build_and_dependency_kind(rel: str) -> BuildAndDependencyKind | None:
+    """Of the target's file at `rel` (a path relative to its root, `/`-separated), which build and dependency file it
+    is: "manifest" (a name in MANIFESTS, or one _MANIFEST_PATTERN matches whole), "workflow" (a .yml or .yaml file below
+    .github/workflows/), "build" (a name in BUILD_FILES); None for any other file. A file that is two kinds is the first
+    of these. build_context collects each kind into its list of RepoContext, and an incremental review keeps all three."""
+    name = rel.rsplit("/", 1)[-1]
+    if name in MANIFESTS or _MANIFEST_PATTERN.fullmatch(name):
+        return "manifest"
+    if rel.startswith(".github/workflows/") and Path(name).suffix.lower() in (".yml", ".yaml"):
+        return "workflow"
+    if name in BUILD_FILES:
+        return "build"
+    return None
+
+
 def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[str]]:
-    """Narrow the bundle to the changed files, their import neighbours and the
-    manifests/workflows (assessment #14). Everything else moves to ctx.excluded with the
-    reason 'out_of_increment' — visible in coverage, never silently kept; a changed file the
-    bundle cannot show (unreadable, oversize) lands in ctx.omitted so the run fails closed. Files
-    the increment deletes are listed in ctx.deleted and their remaining importers are pulled in as neighbours.
+    """Narrow the bundle to the changed files, their import neighbours and every build and dependency file, changed or
+    not (ctx.build_and_dependency_files; assessment #14). Everything else moves to ctx.excluded with the reason
+    'out_of_increment' — visible in coverage, never silently kept; a changed file the bundle cannot show (unreadable,
+    oversize) lands in ctx.omitted so the run fails closed. Files the increment deletes are listed in ctx.deleted and their
+    remaining importers are pulled in as neighbours.
 
     The increment is judged on itself: a file outside it that the full bundle could not show no
     longer makes the review incomplete (it moves to ctx.excluded as 'out_of_increment'; a
@@ -743,7 +790,7 @@ def restrict_to_increment(ctx: RepoContext, base: str) -> tuple[list[str], list[
     changed = git_changed_files(ctx.root, pinned_base, head=head)
     ctx.deleted = git_changed_files(ctx.root, pinned_base, diff_filter="D", head=head)
     related = import_neighbours(ctx, changed + ctx.deleted)
-    keep = set(changed) | set(related) | {ctx.rel(m) for m in ctx.manifests} | {ctx.rel(w) for w in ctx.workflows}
+    keep = set(changed) | set(related) | {ctx.rel(p) for p in ctx.build_and_dependency_files}
     for rel in [rel for rel in ctx.content if rel not in keep]:
         ctx.excluded[rel] = "out_of_increment"
         del ctx.content[rel]
@@ -827,10 +874,13 @@ def build_context(root: str | Path) -> RepoContext:
         ctx.files.append(p)
         ext = p.suffix.lower()
         ctx.languages[ext or p.name] = ctx.languages.get(ext or p.name, 0) + 1
-        if p.name in MANIFESTS:
+        kind = build_and_dependency_kind(rel)
+        if kind == "manifest":
             ctx.manifests.append(p)
-        if rel.startswith(".github/workflows/") and ext in (".yml", ".yaml"):
+        elif kind == "workflow":
             ctx.workflows.append(p)
+        elif kind == "build":
+            ctx.build_files.append(p)
         if _SECRET_FILE.match(p.name):
             ctx.excluded[rel] = "secret_file"
             continue
