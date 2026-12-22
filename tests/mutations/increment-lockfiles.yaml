@@ -26,5 +26,5 @@ mutations:
   - name: an incremental review keeps no manifest
     file: src/mara/context/repo_map.py
     caught_by: tests/test_context_increment.py::test_an_unchanged_lockfile_stays_in_the_increment
-    old: 'keep = set(changed) | set(related) | {ctx.rel(m) for m in ctx.manifests} | {ctx.rel(w) for w in ctx.workflows}'
-    new: 'keep = set(changed) | set(related) | {ctx.rel(w) for w in ctx.workflows}'
+    old: '        return [*self.manifests, *self.workflows, *self.build_files]'
+    new: '        return [*self.workflows, *self.build_files]'

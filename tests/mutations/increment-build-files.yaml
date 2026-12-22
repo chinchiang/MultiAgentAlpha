@@ -1,0 +1,55 @@
+focused: [tests/test_context_increment.py, tests/test_agent_harness.py]
+# an incremental review (restrict_to_increment) keeps every build and dependency file, changed or not, as
+# build_and_dependency_kind decides them and build_context collects them into ctx.manifests, ctx.workflows and ctx.build_files;
+# each mutation drops a kind or a name of them, or keeps a file of none
+mutations:
+  - name: a requirements file other than requirements.txt is no manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_unchanged_build_and_dependency_file_stays_in_the_increment
+    old: '_MANIFEST_PATTERN = re.compile(r"requirements.*\.txt|.+\.csproj")'
+    new: '_MANIFEST_PATTERN = re.compile(r".+\.csproj")'
+  - name: a .csproj file is no manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_unchanged_build_and_dependency_file_stays_in_the_increment
+    old: '_MANIFEST_PATTERN = re.compile(r"requirements.*\.txt|.+\.csproj")'
+    new: '_MANIFEST_PATTERN = re.compile(r"requirements.*\.txt")'
+  - name: a name the manifest pattern matches only in part is a manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_an_unchanged_file_of_no_build_or_dependency_kind_is_still_out_of_the_increment
+    old: '    if name in MANIFESTS or _MANIFEST_PATTERN.fullmatch(name):'
+    new: '    if name in MANIFESTS or _MANIFEST_PATTERN.search(name):'
+  - name: gradle.lockfile is not a manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_unchanged_build_and_dependency_file_stays_in_the_increment
+    old: '    "gradle.lockfile",'
+    new: ''
+  - name: a build file is known only at the root
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_unchanged_build_and_dependency_file_stays_in_the_increment
+    old: '    if name in BUILD_FILES:'
+    new: '    if rel in BUILD_FILES:'
+  - name: every file of no other kind is a build file
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_an_unchanged_file_of_no_build_or_dependency_kind_is_still_out_of_the_increment
+    old: "    if name in BUILD_FILES:\n        return \"build\"\n    return None"
+    new: "    return \"build\""
+  - name: an incremental review keeps no build file
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_unchanged_build_and_dependency_file_stays_in_the_increment
+    old: '        return [*self.manifests, *self.workflows, *self.build_files]'
+    new: '        return [*self.manifests, *self.workflows]'
+  - name: an incremental review keeps no workflow
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_unchanged_build_and_dependency_file_stays_in_the_increment
+    old: '        return [*self.manifests, *self.workflows, *self.build_files]'
+    new: '        return [*self.manifests, *self.build_files]'
+  - name: build_context collects no build file
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_the_summary_lists_the_build_files
+    old: '            ctx.build_files.append(p)'
+    new: '            pass'
+  - name: the summary leaves the build files out
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_the_summary_lists_the_build_files
+    old: '            f"build_files={[self.rel(b) for b in self.build_files]} "'
+    new: '            ""'

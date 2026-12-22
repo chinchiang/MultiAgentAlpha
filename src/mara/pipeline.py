@@ -250,7 +250,7 @@ class Pipeline:
         ctx = build_context(target)
         if base_ref:
             # incremental review (assessment #14): keep the changed files, their import
-            # neighbours and the manifests/workflows; everything else is excluded, not silently kept
+            # neighbours and every build and dependency file; everything else is excluded, not silently kept
             changed, related = restrict_to_increment(ctx, base_ref)
             self.audit.set(Count.BUNDLE_FILES_CHANGED, len(changed))
             self.audit.set(Count.BUNDLE_FILES_RELATED, len(related))
