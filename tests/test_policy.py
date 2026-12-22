@@ -283,6 +283,47 @@ def test_p4_takes_the_bounds_themselves_and_bounds_no_model_that_only_reviews():
     assert MaraConfig.model_validate(reviewer_only)
 
 
+def _four_judges(**weights: float) -> dict:
+    """The base config with a fourth judge family, mistral, that does not review, so that a finding has three independent
+    judges; each judge weighs what `weights` gives it by name (a, d, n, m), 1.0 otherwise."""
+    cfg = _base()
+    cfg["models"] = [*cfg["models"], {"name": "m", "family": "mistral", "provider": "openai_compatible", "model": "mistral-large",
+                                      "base_url": "https://vllm-mistral.internal:8000/v1", "data_residency": "on_prem"}]
+    cfg["models"] = [dict(m, weight=weights.get(m["name"], 1.0)) for m in cfg["models"]]
+    cfg["roles"] = dict(cfg["roles"], judges=["a", "d", "n", "m"])
+    return cfg
+
+
+@pytest.mark.parametrize("weights", [
+    {"d": 2.0, "n": 0.25, "m": 0.25},
+    # no judge outweighs the other three together, yet on a finding anthropic found deepseek outweighs nemotron and mistral
+    {"a": 1.0, "d": 1.25, "n": 0.5, "m": 0.25},
+], ids=["one-heavy-judge", "heavier-than-the-other-independent-judges"])
+def test_p4_refuses_weights_under_which_a_lone_judge_family_decides(weights):
+    """docs/adr/0015-lone-judge-family.md: P4 refuses judge weights under which a lone judge family decides a jury outcome,
+    and names the family, the independent judges it decides against and their weights."""
+    with pytest.raises(ValueError, match=r"P4 gate-bounds: .*judge family deepseek alone (accepts|rejects) a finding against "
+                                         r"\w+, \w+ \(weights deepseek "):
+        MaraConfig.model_validate(_four_judges(**weights))
+
+
+def test_p4_admits_equal_weights_where_a_finding_has_three_independent_judges():
+    """Two independent judges against one decide the finding the way the two vote (docs/adr/0012-gate-bounds.md sets the
+    accept threshold's upper bound for it), so equal weights pass, and P4 says it checked."""
+    cfg = MaraConfig.model_validate(_four_judges())
+    (p4,) = [r for r in evaluate_policies(cfg, Workspace(ROOT)) if r.id == "P4"]
+    assert p4.passed and "no lone judge family decides" in p4.reason, p4.reason
+
+
+def test_check_config_names_the_lone_judge_family_that_decides(tmp_path):
+    p = tmp_path / "heavy.yaml"
+    p.write_text(yaml.safe_dump(_four_judges(d=2.0, n=0.25, m=0.25)), encoding="utf-8")
+    res = CliRunner().invoke(app, ["check-config", str(p), "--json"])
+    assert res.exit_code == 1, res.output
+    (p4,) = [r for r in json.loads(res.stdout) if r["id"] == "P4"]
+    assert not p4["passed"] and "judge family deepseek alone" in p4["reason"], p4
+
+
 def test_gate_rejects_out_of_bounds_unknown_and_empty_values():
     """A typo in the blocking lists or thresholds must fail loudly: lowercase tiers or a negative
     accept_threshold would otherwise silently turn the blocking gate into a no-op."""

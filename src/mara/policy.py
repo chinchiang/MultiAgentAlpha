@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 from .config import INVALID_FILE_ERRORS, MaraConfig, load_config
 from .evidence import Future, Header, NoDate, NotLive, Stale, standing
 from .schemas import ModelFamily
+from .scoring.jury import Jury, lone_family_decisions
 from .workspace import Workspace, resolve
 
 COVERED_MODEL_MARKERS = ("fable", "mythos")
@@ -172,8 +173,10 @@ def p3_panel_size(cfg: MaraConfig) -> PolicyResult:
 def p4_gate_bounds(cfg: MaraConfig) -> PolicyResult:
     """P4: the settings that can loosen the jury within their bounds (docs/adr/0012-gate-bounds.md): the self-family
     discount, the agreement below which a finding goes to a human, every judge's weight (a model that only reviews is
-    not read by the jury, so not bounded), the accept threshold and the quorum of independent judges. Each setting out
-    of bounds is named in the reason."""
+    not read by the jury, so not bounded), the accept threshold and the quorum of independent judges. It also refuses
+    judge weights under which a lone judge family decides a jury outcome (mara.scoring.jury.lone_family_decisions,
+    docs/adr/0015-lone-judge-family.md), naming the first such decision. Each setting out of bounds is named in the
+    reason."""
     gate = cfg.gate
     problems = []
     if gate.self_judge_discount > MAX_SELF_JUDGE_DISCOUNT:
@@ -188,12 +191,22 @@ def p4_gate_bounds(cfg: MaraConfig) -> PolicyResult:
         problems.append(f"gate.accept_threshold={gate.accept_threshold} not above {MIN_ACCEPT_THRESHOLD} and at most {MAX_ACCEPT_THRESHOLD}")
     if gate.min_independent_judges < MIN_INDEPENDENT_JUDGES:
         problems.append(f"gate.min_independent_judges={gate.min_independent_judges} below {MIN_INDEPENDENT_JUDGES}")
+    jury = Jury.from_config(cfg)
+    decisions = lone_family_decisions(jury, [cfg.model_by_name(n).family for n in cfg.roles.reviewers],
+                                      accept_threshold=gate.accept_threshold, alpha_threshold=gate.human_threshold_alpha)
+    if decisions:
+        first = decisions[0]
+        weights = ", ".join(f"{f.value} {jury.weights[f]}" for f in (first.family, *first.against))
+        more = len(decisions) - 1
+        problems.append(f"judge family {first.family.value} alone {first.decision} a finding against "
+                        f"{', '.join(f.value for f in first.against)} (weights {weights})"
+                        + (f" ({more} more such decision{'s' if more > 1 else ''})" if more else ""))
     if problems:
         return PolicyResult("P4", "gate-bounds", False, "; ".join(problems))
     return PolicyResult("P4", "gate-bounds", True,
                         f"self_judge_discount={gate.self_judge_discount}, human_threshold_alpha={gate.human_threshold_alpha}, "
                         f"accept_threshold={gate.accept_threshold}, min_independent_judges={gate.min_independent_judges}, "
-                        f"judge weights at least {MIN_JUDGE_WEIGHT}")
+                        f"judge weights at least {MIN_JUDGE_WEIGHT}, no lone judge family decides a jury outcome")
 
 
 def p5_data_residency(cfg: MaraConfig) -> PolicyResult:

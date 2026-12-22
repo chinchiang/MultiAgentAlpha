@@ -1,15 +1,18 @@
-"""Jury scoring (GLOSSARY.md: jury, jury signals, co-reporting family, spliced finding): each finding's jury signals
-measured from its ballots, its finders, the tool results and the jury, its jury outcome decided from them by
+"""Jury scoring (GLOSSARY.md: jury, jury signals, co-reporting family, spliced finding, lone judge family): each finding's
+jury signals measured from its ballots, its finders, the tool results and the jury, its jury outcome decided from them by
 mara.scoring.outcome.decide, and the jury's agreement over the whole review (docs/adr/0005-jury-outcome.md,
-docs/adr/0011-claim-identity.md, docs/adr/0013-spliced-findings.md). Pure: nothing is read from disk and nothing is
+docs/adr/0011-claim-identity.md, docs/adr/0013-spliced-findings.md); and the jury outcomes a lone judge family would
+decide under a jury's weights, which policy P4 reads (docs/adr/0015-lone-judge-family.md). Pure: nothing is read from disk and nothing is
 written to the audit. The rows it returns hold the jury outcome as the jury concluded it; the pipeline has them finished
 by the usable decisions and the blocking reasons (mara.settlement) and writes the audit from what it returns."""
 
 from __future__ import annotations
 
+import itertools
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from ..bias.diversity import not_independent_of, pairwise_family_agreement
 from ..schemas import SEVERITY_ORDER, ConsensusResult, Finding, JudgeVote, ModelFamily, higher_severity
@@ -166,6 +169,54 @@ def corroborable(finder_families: int, independent_seats: int, min_independent_j
     least one and fewer than the quorum asks for. The ballot round then asks none of the finders' families to judge
     it (mara.ballot_round), and score() says whether its independent judges and its skeptic bore it out."""
     return enabled and finder_families >= 2 and 1 <= independent_seats < min_independent_judges
+
+
+LoneVote = Literal["true_positive", "false_positive"]
+LoneDecision = Literal["accepts", "rejects"]
+# a lone judge family's vote, every other family's, and what the lone family decides when the outcome is the one it voted for
+_LONE_VOTES: tuple[tuple[LoneVote, LoneVote, LoneDecision], ...] = (
+    ("true_positive", "false_positive", "accepts"), ("false_positive", "true_positive", "rejects"))
+
+
+class LoneFamilyDecision(NamedTuple):
+    """A jury outcome a lone judge family decides: `family` voting against every family of `against`, it `decision`
+    the finding."""
+
+    family: ModelFamily
+    against: tuple[ModelFamily, ...]
+    decision: LoneDecision
+
+
+def lone_family_decisions(jury: Jury, reviewer_families: Iterable[ModelFamily], *, accept_threshold: float,
+                          alpha_threshold: float) -> list[LoneFamilyDecision]:
+    """Where a lone judge family (GLOSSARY.md) decides a jury outcome under `jury` (docs/adr/0015-lone-judge-family.md).
+
+    The sets of judges read are those that can vote on a finding: every set of the jury's judge families that leaves out
+    at least one of `reviewer_families` (a finding's finders and co-reporting families are reviewer families, and any
+    other judge's replies may be voided), with at least two families and the jury's quorum. In each, each family votes
+    in both passes the other way from all the others. It decides when the weighted score and agreement proxy score()
+    measures accept the finding on its true positive, or leave it under `accept_threshold` on its false positive, with
+    the agreement at or above `alpha_threshold` (below it a human decides). The other human reasons a finding may have
+    only take a decision from the jury, so none is read.
+
+    The decisions come in order of the sets' size, then of their families' names. Pure."""
+    judges = sorted(jury.weights, key=lambda f: f.value)
+    reviewers = set(reviewer_families)
+    out = []
+    for k in range(max(2, jury.min_independent_judges), len(judges) + 1):
+        for judging in itertools.combinations(judges, k):
+            if reviewers <= set(judging):
+                continue  # no family left to have found the finding
+            for lone, (lone_vote, other_vote, decision) in itertools.product(judging, _LONE_VOTES):
+                votes = [JudgeVote(finding_id="lone", verdict=lone_vote if f == lone else other_vote, severity_band="High",
+                                   reason="", judge_family=f, judge_model="", presentation_order=0, pass_id=pass_id)
+                         for f in judging for pass_id in ("forward", "reverse")]
+                score = weighted_consensus(votes, jury.weights, jury.self_judge_discount)[0]
+                alpha = _agreement_proxy(votes)
+                assert alpha is not None  # two families or more
+                if alpha >= alpha_threshold and (score >= accept_threshold) == (lone_vote == "true_positive"):
+                    out.append(LoneFamilyDecision(lone, tuple(f for f in judging if f != lone), decision))
+    return out
 
 
 def attainable_agreement(judge_families: int) -> tuple[float, ...]:
