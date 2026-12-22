@@ -8,7 +8,7 @@
 L0  確定性錨定層   semgrep / gitleaks / OSV-Scanner / Trivy / zizmor / csp-evaluator（鎖定版本並驗證的二進位，中性設定）→ SARIF
 L1  情境建構層     確定性 repo map（檔案樹、入口點、依賴與 workflow 清單）＋ Context Agent（容器、外部系統、信任邊界、資料儲存四類事實，逐項驗證引用）；只產出事實，不讀取 commit／作者／PR 描述
 L2  專家審查層     11 個面向 × ≥2 個模型家族，各自獨立產出結構化 finding（CWE、位置、逐字引用、可達路徑、CVSS 4.0 向量）
-L3  對抗驗證層     Skeptic（否證）+ Red Team（可利用性）；優先選用發現者以外的家族，無可用家族時退回指定家族並計數（第 6.4 節）
+L3  對抗驗證層     Skeptic（否證）+ Red Team（可利用性）；優先選用發現者家族與同處回報家族以外的家族，無獨立家族時退回指定家族並計數（第 6.4 節）
 L4  評審團裁決層   N 個異質 judge，盲審：去識別、去分數、篇幅正規化、隨機順序、正反序各一次
 L5  評分與輸出層   程式計算 CVSS 4.0 / SSVC / 加權分數 / 家族一致度與整批 Krippendorff's α / 證據層級 A–D / 面向分數 → SARIF 2.1 + Markdown + JSON + 人工佇列
 ```
@@ -51,7 +51,11 @@ L2 是 11 個面向的 reviewer，每個面向由至少兩個不同家族的模�
 
 ### 6.4 L3：對抗驗證層
 
-L3 有兩個角色。Skeptic 的任務是否證：對每個 finding，在程式碼裡尋找讓它不成立的證據，例如既有的 sanitizer、encoder、ORM 參數化、框架自動跳脫、授權 decorator、middleware、feature flag、僅供測試的路徑、死碼，或攻擊者無法滿足的前置條件。它的裁決只有三種：refuted（控制存在且涵蓋此路徑，必須指出它在本次呼叫看得到的檔案中具體、非空白的 `path:line`，否則由程式降為 weakened 並計數）、weakened、stands。Red Team 的任務是對存活的 finding 說明可利用性：yes、conditional（列出前置條件）、no、unknown；禁止產出 exploit 程式碼，前置條件中出現的程式碼會被程式剝除並使該次審查標記為不完整。兩個角色的回覆都必須逐一涵蓋每個 finding：漏判、重複或多出的裁決各算一個無效項目，沒有可用裁決的 finding 一律視為未經挑戰。Skeptic 拒答時視為棄權，該 finding 不能靠它升級。
+L3 有兩個角色。Skeptic 負責否證：對每個 finding，在程式碼裡尋找讓它不成立的證據，例如既有的 sanitizer、encoder、ORM 參數化、框架自動跳脫、授權 decorator、middleware、feature flag、僅供測試的路徑、死碼，或攻擊者無法滿足的前置條件。它的裁決只有三種：refuted（控制存在且涵蓋此路徑，必須指出它在本次呼叫看得到的檔案中具體、非空白的 `path:line`，否則由程式降為 weakened 並計數）、weakened、stands。Red Team 的任務是對存活的 finding 說明可利用性：yes、conditional（列出前置條件）、no、unknown；禁止產出 exploit 程式碼，前置條件中出現的程式碼會被程式剝除並使該次審查標記為不完整。兩個角色都要逐一回覆該批次的每個 finding。漏判、重複或多出的裁決會讓整批回覆作廢。只有缺少可用的 Skeptic 裁決時，該 finding 才視為未經挑戰。
+
+`pipeline.log` 按家族列出有效回覆筆數與送出筆數。Red Team 的分母只含 Skeptic 未反駁的 finding。
+例如 `0/13 note(s) [REFUSED]` 代表送出 13 筆、沒有取得可用紀錄，不能解讀為 13 筆均無風險。
+若有重試，日誌另列重試原因，最終筆數只計採用的回覆。無效輸出依稽核計數標示。
 
 L3 的家族約束是優先規則：Skeptic 與 Red Team 優先選用該 finding 的發現者家族與同處回報家族以外的家族，依設定檔指定、judge、reviewer 的順序尋找。無獨立家族可用時，退回指定家族，並在偏誤稽核中記錄 `skeptic_same_family` 與 `redteam_same_family` 的次數。這條規則直接對應 NeurIPS 2024 的自我偏好研究【已證實（NeurIPS 2024）｜B1】：一個模型否證自己的 finding 時，會傾向認為它站得住。
 

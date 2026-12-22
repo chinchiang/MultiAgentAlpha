@@ -114,8 +114,8 @@ machine-generated lockfile (a name in `LOCKFILES`, over `MAX_FILE_BYTES`) is exc
 `oversize_lockfile_scanned_by_l0`, because L0 tools scan it directly on disk, only when the whole file, at most
 `LOCKFILE_MAX_BYTES` (64 MiB) and all of it UTF-8, is the lockfile its name says (`mara.context.lockfiles`); any other,
 like oversized source files and human manifests, still fails closed. Live
-model calls require a current local secret preflight, even when other SARIF was pre-recorded; the only
-exception is `--calibration-sample` (see Live mode). `limits.max_exchanges` (3000 in
+model calls require a current local secret preflight, even when other SARIF was pre-recorded.
+`--calibration-sample` still runs the scan and exempts only declared seeded secrets (see Live mode). `limits.max_exchanges` (3000 in
 `config/mara.yaml`) bounds what one review may spend: a review whose context and reviewer calls (counted for every batch) would pass it
 makes none of them, one that reaches it in the ballot round has the calls left refused, and either is
 incomplete (`exchange_limit_reached`); it counts prompts sent, not tokens. Use
@@ -140,11 +140,13 @@ when its condition holds.
 flowchart LR
   subgraph entry["Entry points"]
     cli["mara review (CLI)"]
+    cal["scripts/calibration_run.py<br/>one panel per run"]
     wb["Workbench: mara / mara serve<br/>loopback only"]
     ci["CI: mara-review.yml"]
     poll["Pilot poller<br/>scripts/pilot_poller.py, cron"]
   end
   wb -- "starts a run (subprocess)" --> cli
+  cal -- "one review per sample<br/>resolve AWS credentials first for Bedrock" --> cli
   ci -- "mock review of fixtures/vuln-sample" --> cli
   ci --> scan["Separate L0 job on the checkout"]
   scan -. "upload job" .-> cs["Code Scanning"]
@@ -198,6 +200,8 @@ flowchart LR
 
   hq -. "G-11: human_queue_issues.py, filing enabled" .-> tickets["Tickets (GitHub issues)"]
   tickets -. "closed with a decision label, then --sync-decisions" .-> dec
+  rep -. "sample reports after successful collection" .-> scorecal["scripts/calibrate.py<br/>live: require one config hash"]
+  scorecal -. "live" .-> evidence["calib/latest.json<br/>calib/history.json when alpha is available"]
   rep -- "mara export-summary" --> sum["Score summary<br/>(no finding detail)"]
   prog -. "read by" .-> wb
   rep -. "read by" .-> wb
@@ -235,21 +239,29 @@ flowchart TB
   role -- "no" --> rv
   ctx -- "with verified facts when available" --> rv["reviewers · L2<br/>findings per dimension, ≥ 2 families,<br/>deduplicated"]
   rv --> sk["skeptic · L3<br/>refuted, weakened, stands or unchallenged"]
-  sk -- "findings not refuted" --> rt["red team · L3<br/>exploitability notes"]
+  sk -- "findings not refuted" --> rt["red team · L3<br/>notes returned / findings sent"]
   rv -- "every finding" --> jy["jury · L4<br/>blinded, forward + reverse pass"]
   sk -- "verdicts" --> jy
-  lim -. "a ballot call past it is refused<br/>(skeptic, red team, judges)" .-> sk
+  lim -. "a ballot call past it fails<br/>(skeptic, red team, judges)" .-> sk
   l0 -- "tool_triage.enabled" --> tt["Apply tool triage"]
   l0 -- "triage disabled" --> sc
   tt --> sc["scoring · L5<br/>CVSS 4.0, evidence tier A–D,<br/>jury outcome, usable decisions"]
   jy -- "votes" --> sc
   sk -- "verdicts" --> sc
   rt -- "notes: SSVC decision only" --> sc
+  audit["Reply accounting across roles<br/>refusals, invalid output, canary echoes,<br/>truncations and failed calls"] --> st
   skip --> sc
   sc --> st["review status and gate<br/>(docs/adr/0007)"]
   sig["ML-BOM signature: cosign<br/>(ml_bom.require_signature)"] -.-> st
   st --> rpt["report<br/>bias audit, report metadata,<br/>human queue, PSIRT"]
+  rpt --> exitcode["Review exit after publication<br/>PSIRT delivery failure: 3<br/>else enforced block: 2<br/>else: 0"]
 ```
+
+Read `review_status`, `incomplete_reasons`, `gate_passed` and `gate_enforced` in `report.json` together.
+A review can exit 0 with an incomplete review and a blocked gate when enforcement is off.
+In `pipeline.log`, the skeptic and red team show usable verdicts or notes over findings sent to each family.
+For example, `0/13 note(s) [REFUSED]` leaves all thirteen without a note. The red team receives only findings the
+skeptic did not refute. A retry has its own log line. The final line counts the reply used and marks invalid items.
 
 ## The six layers
 
@@ -258,8 +270,8 @@ flowchart TB
 | L0 deterministic anchors | semgrep, gitleaks, osv-scanner, zizmor, trivy, csp-evaluator → SARIF. Ground truth and calibration set. | `mara/tools`, `mara/tool_triage.py` |
 | L1 context | Repo map, entry points, workflows, manifests; strips authorship signals. The context agent's quote-verified facts for the architecture and authn_authz reviewers. Facts, not judgements. | `mara/context`, `mara/agents/context_agent.py` |
 | L2 reviewers | 11 dimensions × ≥2 model families, independent, structured JSON only. | `mara/reviewer_round.py`, `mara/agents/reviewer.py`, `mara/prompts`, `mara/exchange.py` (every role's exchanges) |
-| L3 adversarial | Skeptic tries to refute; red team states exploitability. Each is taken per finding from a family outside its finders and co-reporting families where one is available (the role's model, then the judges, then the reviewers), else the role's model, counted in `skeptic_same_family` / `redteam_same_family`. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a reply that does not cover every finding exactly once counts one invalid item per gap, and its findings stay unchallenged (no tier B). | `mara/ballot_round.py`, `mara/bias/diversity.py`, `mara/agents/skeptic.py`, `redteam.py` |
-| L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order; a family does not judge a finding it found, or reported beside it as a co-reporting family, when enough independent judges exist. When too few do, finder corroboration (`gate.finder_corroboration`, on in `config/mara.yaml`; GLOSSARY.md) leaves a finding two families found to its independent judges alone; otherwise its finders vote at `gate.self_judge_discount` and it goes to a human. | `mara/ballot_round.py`, `mara/agents/judge.py`, `mara/bias`, `mara/scoring/jury.py` |
+| L3 adversarial | Skeptic tries to refute; red team states exploitability. Each is taken per finding from a family outside its finders and co-reporting families where one is available (the role's model, then the judges, then the reviewers), else the role's model, counted in `skeptic_same_family` / `redteam_same_family`. Both read repository files and carry their own canary; a refutation must cite a non-blank line of a file the skeptic was shown; a ballot reply with missing, duplicate or unexpected verdicts is voided. Only the absence of a usable skeptic verdict leaves the finding unchallenged. | `mara/ballot_round.py`, `mara/bias/diversity.py`, `mara/agents/skeptic.py`, `redteam.py` |
+| L4 jury | Blinded findings (no identity, no scores, fixed width), forward + reverse order; a family does not judge a finding it found, or reported beside it as a co-reporting family, when enough independent judges exist. Below quorum, finder corroboration leaves a finding to independent judges alone when enabled, at least two families found it and at least one independent judge remains. In other cases below quorum, judges from finder and co-reporting families may also vote at `gate.self_judge_discount`. Those votes do not supply independent judges. | `mara/ballot_round.py`, `mara/agents/judge.py`, `mara/bias`, `mara/scoring/jury.py` |
 | L5 scoring | CVSS 4.0 computed by code (identical to FIRST's `cvss_score.js` on all 419,904 base × E vectors, rounding halves up), SSVC decision, weighted score, Krippendorff's α (one label per judge family per finding), evidence tier A–D (tier A needs corroboration by a tool alert — `mara.tools.evidence.corroborates`: a tool that scans the finding's dimension, at level error or warning and not ruled a false positive by tool triage, in the same file within ±3 lines with a matching CWE when the alert names any), dimension scores, gate, SARIF 2.1 + Markdown. | `mara/scoring`, `mara/settlement.py`, `mara/review_status.py` (the gate, docs/adr/0007-review-status-and-gate.md), `mara/human_queue.py`, `mara/audit.py`, `mara/report` |
 
 Three rules are enforced by code, not by prompt:
@@ -410,6 +422,10 @@ host is listed, exactly, in `vendor_api_hosts` (the vendor endpoints the organis
 the SDK providers call a fixed vendor endpoint and need no list (`ModelSpec` refuses `base_url` on `anthropic`,
 `bedrock` and `gemini`, and `AnthropicProvider` pins `base_url="https://api.anthropic.com"` so `ANTHROPIC_BASE_URL`
 cannot divert source code or keys).
+Cold standby is manual. Select the replacement configuration for the next review and select the primary
+configuration again to switch back. A synthetic review through live endpoints tests the configuration.
+The [G-4 drill register](ops/model-swap-drills.yaml) measures the time to the first real PR reviewed on the standby.
+
 The cold standbys in `config/examples/standby-for-{anthropic,gemini,glm}.yaml` each replace one
 family with the on-prem DeepSeek endpoint and leave everything else unchanged (G-4). A family may have
 further standbys as `standby-for-<family>.<name>.yaml`; every one of them must load and swap exactly that
@@ -548,8 +564,10 @@ python scripts/calibrate.py --mode mock
 
 For a live run use `python3 scripts/calibration_run.py --mode live --config config/local/mara.yaml` (three reachable family
 endpoints: Bedrock declared ZDR, Gemini with its recorded retention approval, and on-premises GLM). It reviews each
-sample with `--calibration-sample` (below), which the planted secrets need, and runs `calibrate.py --mode live`; a
-review holding a failed call stops it (its docstring says how).
+sample under `calib/samples/` with `--calibration-sample`. A failed call stops collection.
+See the [calibration runbook](docs/model-eval-runbook.md) for AWS credentials and how to keep standby experiments
+separate from production evidence.
+
 `scripts/fetch_calib_corpora.sh` fetches OWASP Juice Shop
 and WebGoat, each at the commit of a pinned release tag (`scripts/fetch_calib_corpora.py`: Juice Shop v20.3.0,
 WebGoat v2026.4; a checkout at another commit is refused), so labels stay tied to the code they describe; they need human-authored `labels.json` files before they count. A sample's
@@ -917,7 +935,7 @@ phase changes behaviour: `mara review` exits 2 on a blocked gate only in `blocki
 `--fail-on-gate`); the report records why the gate blocked (`gate_reasons`, and `blocking_reason` on each
 blocking finding) and whether it was enforced (`gate_enforced`, `docs/adr/0007-review-status-and-gate.md`);
 exit 3 is reserved for a failed PSIRT hand-off and outranks the gate's 2. All three fail
-today for the stated reasons: the policy awaits PSO approval, no live drill has run, the rollout
+today for the stated reasons: the policy awaits PSO approval, the register has no live drill, the rollout
 has not started. See `docs/governance-templates.md`.
 
 ## AI-literacy training (governance item G-13)
