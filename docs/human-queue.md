@@ -25,7 +25,7 @@ python3 scripts/human_queue_issues.py --repo owner/repo --sync-decisions --dry-r
 
 人工裁決者只能留下其中一個 `decision:true-positive` 或 `decision:false-positive` label，再關閉工單。同步會分頁讀取 label 事件、重播加入與移除，將目前唯一仍存在的 label 綁定其 event ID、actor 與時間。兩種裁決同時存在、事件缺漏、舊 metadata 或身分不符都不匯入。資格依加上該存續 label 當日的訓練紀錄判定。
 
-不匯入的工單不會默默消失：沒有或同時有兩個裁決 label、label 事件無法解析、`mara-meta` 缺漏或損壞、身分不符，每張都以 `UNRECORDED #編號: 原因` 列出，同步仍寫完其餘裁決與 backlog，但以 exit code 2 結束，CI job 因此失敗。處理方式是修正 label 後重新關閉，或重新開啟工單。刻意撤回（例如程式已改、finding 不再出現）請以「not planned」關閉且不加裁決 label，這只記錄在 log。
+不匯入的工單不會默默消失：沒有或同時有兩個裁決 label、label 事件無法解析、`mara-meta` 缺漏、不在正文末行或損壞、身分不符，每張都以 `UNRECORDED #編號: 原因` 列出，同步仍寫完其餘裁決與 backlog，但以 exit code 2 結束，CI job 因此失敗。處理方式是修正 label 後重新關閉，或重新開啟工單。刻意撤回（例如程式已改、finding 不再出現）請以「not planned」關閉且不加裁決 label，這只記錄在 log。
 
 `scripts/human_queue_issues.py` 從設定（`--config`，預設 `<workspace>/config/mara.yaml`）讀取 `human_queue.label`、`backlog_file` 與 `ticketing`：`ticketing: none` 或停用時不開單也不同步；backlog 寫在 `<workspace>/<backlog_file>`，與 pipeline 讀取的位置相同。G-11 只在同步確實執行過（寫過 backlog 或回寫過裁決）時通過，dry-run 期間判定失敗。
 
