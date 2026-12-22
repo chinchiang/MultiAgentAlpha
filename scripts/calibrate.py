@@ -3,16 +3,16 @@
 Reads calib-out/<sample>/report.json produced by `mara review` together with
 calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
 
-  - per family, per CWE precision and recall (match = same file and |line diff| <= 3)
+  - per family, per CWE precision and recall (match = mara.identity.same_place on file, line and CWE)
   - per family, recall against the deterministic tools' own findings used as a second reference
     label set (assessment #10; SARIF under calib-out/<sample>/tools/, written by calibration_run.py)
-  - per family refusal rate, provider error rate, canary echo rate, unverified-quote count
+  - per family refusal rate, failed call rate, canary echo rate, unverified-quote count
   - per family the measurements of the panel admission threshold and their verdicts
     (mara.panel_admission, docs/adr/0014-panel-admission.md): each role's refusal rate and the
     reviewer's unverified-quote rate, in the report and, as counts over samples, in its front
     matter for governance check G-14; they warn, and never change the exit status
-  - judge family pairwise agreement (from the pipeline's bias audit) and global alpha,
-    appended to calib/history.json on live runs with the delta to the previous period (assessment #49)
+  - judge family pairwise agreement and global alpha from the bias audit, with a comparison in the report
+    when a comparable prior period exists (assessment #49)
   - Dawid-Skene EM estimate of each judge family's reliability from the votes alone
   - the Alternative Annotator Test of the unsupervised label against human adjudications
     (assessment #60); every live result is written to calib/latest.json, and policy P8 allows
@@ -21,8 +21,11 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
   - suggested family weights, clamped to [mara.policy.MIN_JUDGE_WEIGHT, 2.0] (0.25: policy P4 refuses a judge weighing
     less, docs/adr/0012-gate-bounds.md), with the sample sizes behind them
 
-It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs append calib/history.json and write calib/latest.json, passing or not; commit both together with the report, since policy P8 verifies calib/latest.json from the repository.
---mode live refuses any review holding a failed call (GLOSSARY.md, **Failed call**; mara.audit.failed_calls): its
+It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs write calib/latest.json and update
+calib/history.json when alpha is available. Commit the evidence files that changed together with the report,
+since policy P8 verifies calib/latest.json from the repository.
+--mode live requires the same config_hash across samples so standby and production reviews stay separate.
+It refuses any review holding a failed call (GLOSSARY.md, **Failed call**; mara.audit.failed_calls): its
 role's findings, context view, skeptic verdicts, red-team probes or votes are missing, so the metrics, the weights and
 alpha would measure an outage, not the panel.
 """
@@ -808,10 +811,14 @@ def main() -> int:
         raise SystemExit(f"--mode live refused: the runs under {out_dir} were produced in provider mode(s) {modes}; a mock run cannot be labelled live")
     if args.mode == "live":
         for _, rep, _ in runs:
+            digest = rep.get("config_hash")
             manifest = rep.get("provider_manifest", [])
             if (not manifest or any(p.get("type") not in {"anthropic", "bedrock", "gemini", "openai_compatible"} for p in manifest)
-                    or not rep.get("config_hash") or not rep.get("revision")):
+                    or not isinstance(digest, str) or not digest.strip() or not rep.get("revision")):
                 raise SystemExit("--mode live refused: missing or non-live provider provenance")
+        if any(rep["config_hash"] != runs[0][1]["config_hash"] for _, rep, _ in runs):
+            raise SystemExit("--mode live refused: reviews used different configurations. "
+                             "Re-run all samples with one config in a separate output directory.")
         leaked = sorted(s for s, rep, _ in runs if "labels.json" in (rep.get("coverage") or {}).get("included", []))
         if leaked:
             # defence in depth behind repo_map's calibration_answer_key exclusion: a run made before it

@@ -85,3 +85,8 @@ reason = "orjson 3.13.0 (GHSA-xx49-6mph-j9xm / PYSEC-2026-4405): use-after-free 
 id = "CVE-2026-120506"
 ignoreUntil = 2027-03-31
 reason = "orjson 3.13.0 (GHSA-x24x-6cph-g679 / PYSEC-2026-4406): heap buffer overflow in orjson.dumps() when closing nested arrays; 3.13.0 is the newest PyPI release (checked 2026-12-12) and no fixed release is named, so relocking cannot reach a fix. Pulled in transitively by langsmith 0.14.17 (via langchain-core); MARA's scripts/model_eval.py runs CyberSecEval prompt-injection and mitre-frr only and never uses LangSmith tracing. Tracked in issue #612; re-check when a fixed orjson release is published."
+
+[[IgnoredVulns]]
+id = "CVE-2026-137940"
+ignoreUntil = 2027-01-21
+reason = "Pillow 13.0.0 (GHSA-rr9w-vmjp-9cg9) has no fixed release as of 2026-12-22. MARA's configured G-8 text evaluations do not use PIL.ImageMath. Recheck before enabling image processing and relock when patched. Tracked in issue #651."

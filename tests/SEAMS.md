@@ -616,6 +616,9 @@ no line of the script's own begins (`zizmor said`, `osv-scanner said`), so a tes
 of it by that beginning, and compares them, in order, with what the stand-in said; beside them, it reads the script's
 own lines it is about (the `ERROR:` line, a SARIF's error notifications).
 
+The Bedrock expiry test in `test_calibration_run.py` replaces boto3.Session at the AWS boundary. The first
+sample can resolve the deferred credentials. For the second, `get_frozen_credentials()` raises before a review starts.
+
 `test_calibration_run.py` loads `scripts/calibration_run.py` as a module and drives its `main`. The children it starts
 run this checkout's mara on the same config `main` has already loaded with every policy checked, so a real
 `check-config` cannot fail on a config that got that far, and no sample makes a mock review fail with enough output. The

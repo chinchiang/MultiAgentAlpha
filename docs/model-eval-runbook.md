@@ -160,6 +160,16 @@ revise them in the config, not in the scripts.
 python3 scripts/calibration_run.py --mode live --config config/local/mara.yaml --date <date>
 ```
 
+Use a fresh `--out-dir` for each panel. See `scripts/calibrate.py` for the live config hash check.
+`--out-dir` isolates only the per-sample outputs. For standby experiments, use a separate `MARA_HOME`
+with its own calibration files and an explicit `--report` path. The default report path depends on the
+checkout and date. Scoring writes `calib/latest.json` in the workspace and updates `calib/history.json`
+when alpha is available. A separate sample directory alone leaves the production evidence at risk.
+
+For Bedrock, refresh the selected SSO profile with `aws sso login` before a long run if needed.
+The credential check before each sample in `scripts/calibration_run.py` resolves deferred AWS credentials.
+It cannot predict a session expiring mid-review or verify permission to invoke the model.
+
 The runner refuses a config with mock providers, runs `mara check-config`, reviews every
 `calib/samples/*` target with the live config into `calib-out/`, then runs
 `scripts/calibrate.py --mode live`, which refuses if any run's `provider_mode` is not `live`. A review holding a

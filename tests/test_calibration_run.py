@@ -193,3 +193,40 @@ def test_a_signal_to_the_runner_stops_the_review_it_runs_and_its_group(tmp_path,
         err = driver.stderr.read()
         assert driver.returncode != 0 and sig in err and f"the child {child}" in err, err
         assert not (tmp_path / "samples-r.md").exists()
+
+
+@pytest.mark.parametrize("expired_after_refresh", [False, True])
+def test_expired_bedrock_session_stops_before_the_next_sample(tmp_path, monkeypatch, capsys, expired_after_refresh):
+    import boto3
+    from botocore.exceptions import TokenRetrievalError
+
+    samples = tmp_path / "samples"
+    for name in ("s1", "s2"):
+        (samples / name).mkdir(parents=True)
+    out = tmp_path / "out"
+    calls = []
+
+    def freeze():
+        if calls:
+            if expired_after_refresh:
+                raise RuntimeError("PRIVATE DETAIL")
+            raise TokenRetrievalError(provider="sso", error_msg="PRIVATE DETAIL")
+
+    def run(cmd, **kw):
+        if "review" in cmd:
+            sample = Path(cmd[cmd.index("review") + 1]).name
+            calls.append(sample)
+            if sample == "s2":
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="unexpected second review")
+            (out / sample).mkdir(parents=True)
+            (out / sample / "report.json").write_text('{"bias_audit": {}}', encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: SimpleNamespace(get_frozen_credentials=freeze)))
+    monkeypatch.setattr(calibration_run, "process_group", SimpleNamespace(run_child=run))
+    monkeypatch.setattr(sys, "argv", ["calibration_run.py", "--mode", "live", "--samples-dir", str(samples), "--out-dir", str(out)])
+    code = calibration_run.main()
+    assert calls == ["s1"]
+    captured = capsys.readouterr()
+    assert code == 1 and "s2" in captured.err and "aws sso login" in captured.err
+    assert "PRIVATE DETAIL" not in captured.err + captured.out

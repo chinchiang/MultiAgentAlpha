@@ -153,12 +153,12 @@ python scripts/install_tools.py --only gitleaks semgrep semgrep-rules
 
 `--no-signature-check` skips the signature checks (SHA-256 is still enforced); it is for local trials only and CI never uses it.
 
-trivy 需要另外抓一次離線漏洞資料庫，之後掃描時不再連網：
+Trivy 掃描時使用離線資料庫。驗收前執行 `status`，若資料庫缺漏或超過 `tools/trivy-db.yaml` 的時效限制，執行 `download` 後再檢查一次。
 
-trivy needs its vulnerability database fetched once; scans then run offline:
+Trivy scans use a local database. Before acceptance, check its status. If missing or older than the limit in
+`tools/trivy-db.yaml`, run `python scripts/trivy_db.py download` and check again.
 
 ```bash
-python scripts/trivy_db.py download
 python scripts/trivy_db.py status
 ```
 
@@ -173,9 +173,16 @@ python scripts/osv_db.py download
 python scripts/osv_db.py status
 ```
 
-安裝完成後 `pytest -q` 會多執行使用真實工具的測試：gitleaks（`test_gitleaks_ci.py`）、semgrep（`test_semgrep_ci.py`、`test_tool_target_config.py`），有 node 時另含 csp-evaluator（`test_tools_csp.py`，以及為本機網頁工作台頁面的 CSP 評分的 `test_web_static.py`）。CI 的 tests job 裝的就是這四個工具（`--only gitleaks semgrep semgrep-rules csp-evaluator`），所以這些測試在每個 PR 上都會執行。
+安裝工具後，請在執行驗收和 `pytest -q` 的同一個環境確認 `node --version` 至少為 18。
+`MARA_NODE` 能指定 CSP 掃描使用的直譯器，部分測試仍會直接從 `PATH` 尋找 `node`。
+已安裝 csp-evaluator 卻找不到 Node.js 時，套件比對測試會失敗，其他測試可能略過。
 
-After that, `pytest -q` also runs the tests that use the real tools: gitleaks (`test_gitleaks_ci.py`), semgrep (`test_semgrep_ci.py`, `test_tool_target_config.py`) and, with node, csp-evaluator (`test_tools_csp.py`, and `test_web_static.py`, which grades the CSP of the local web workbench's page). The CI tests job installs exactly these four tools (`--only gitleaks semgrep semgrep-rules csp-evaluator`), so these tests run on every pull request.
+After installing the tools, check that `node --version` reports at least 18 in the environment running reviews and `pytest -q`.
+`MARA_NODE` selects the CSP interpreter, but some tests still look up `node` on `PATH`. With csp-evaluator installed and no
+interpreter available, the pinned package comparison fails and other tests may skip.
+
+CI 的 tests 工作安裝 `gitleaks semgrep semgrep-rules csp-evaluator`，在每個 PR 執行實機工具測試。
+The CI tests job installs `gitleaks semgrep semgrep-rules csp-evaluator` and exercises the installed tools on each PR.
 
 ### 3.1 Windows
 

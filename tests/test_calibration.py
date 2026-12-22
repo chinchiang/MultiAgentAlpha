@@ -601,3 +601,32 @@ def test_live_calibration_takes_runs_whose_replies_were_refused_or_truncated_and
     monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", run, [])])
     monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
     assert calibrate.main() == 0
+
+
+@pytest.mark.parametrize(("first", "last", "reason"), [
+    ("a" * 64, "b" * 64, "different config"),
+    (True, True, "provenance"),
+    (["hash"], ["hash"], "provenance"),
+    ("  ", "  ", "provenance"),
+])
+def test_live_calibration_refuses_mixed_configurations_before_writing_evidence(tmp_path, monkeypatch, first, last, reason):
+    import calibrate
+
+    monkeypatch.setenv("MARA_HOME", str(tmp_path))
+    samples = tmp_path / "samples"
+    out = tmp_path / "out"
+    for sample, digest in (("s1", first), ("s2", last)):
+        (samples / sample).mkdir(parents=True)
+        (samples / sample / "labels.json").write_text('{"labels": []}', encoding="utf-8")
+        (out / sample).mkdir(parents=True)
+        run = {"provider_mode": "live", "provider_manifest": [{"type": "gemini", "family": "gemini", "model": "test"}],
+               "config_hash": digest, "revision": sample, "findings": [], "votes": [], "consensus": [],
+               "bias_audit": {"reviewer_calls[gemini]": 1}}
+        (out / sample / "report.json").write_text(json.dumps(run), encoding="utf-8")
+    (tmp_path / "calib").mkdir()
+    report = tmp_path / "r.md"
+    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--samples-dir", str(samples), "--out-dir", str(out),
+                                      "--report", str(report), "--config", str(ROOT / "config/mara.yaml")])
+    with pytest.raises(SystemExit, match=reason):
+        calibrate.main()
+    assert not report.exists() and not list((tmp_path / "calib").glob("*.json"))

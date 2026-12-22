@@ -61,7 +61,8 @@ def run(ctx: RepoContext, findings: list[Finding], *, cfg: MaraConfig,
     progress.done("skeptic", f"{len(sk)} verdict(s) on {len(findings)} finding(s), {len(findings) - len(survivors)} refuted")
     progress.begin("redteam")
     rt = rounds.redteam(ctx, survivors, not_independent)
-    progress.done("redteam", f"{len(rt)} note(s), {sum(n.exploitable == 'yes' for n in rt)} exploitable")
+    summary = f"{len(rt)}/{len(survivors)} note(s)"
+    progress.done("redteam", summary + (f", {sum(n.exploitable == 'yes' for n in rt)} exploitable" if rt else ""))
     progress.begin("jury")
     votes = rounds.judges(ctx, findings, sk_by_id, not_independent)
     progress.done("jury", f"{len(votes)} vote(s) over the forward and reverse passes")
@@ -185,7 +186,8 @@ class _Round:
                     unchallenged.update(f.id for f in fs)
                 verdicts.extend(v)
                 self.say(
-                    f"L3: skeptic {fam} judged {len(fs)} → {sum(x.verdict == 'refuted' for x in v)} refuted"
+                    f"L3: skeptic {fam}: {len(v)}/{len(fs)} verdict(s)"
+                    + (f", {sum(x.verdict == 'refuted' for x in v)} refuted" if v else "")
                     + (f", {unverified} unverifiable control citation(s) downgraded" if unverified else "")
                     + tags
                 )
@@ -219,7 +221,8 @@ class _Round:
                 tags = self._count_and_tag(rec)
                 stripped = rec.count("exploit_code_stripped") if rec else 0
                 notes.extend(n)
-                self.say(f"L3: red team {fam} probed {len(fs)} → {sum(x.exploitable == 'yes' for x in n)} exploitable"
+                self.say(f"L3: red team {fam}: {len(n)}/{len(fs)} note(s)"
+                         + (f", {sum(x.exploitable == 'yes' for x in n)} exploitable" if n else "")
                          + (f", {stripped} preconditions had exploit code removed" if stripped else "") + tags)
         return notes
 
