@@ -28,8 +28,8 @@ mutations:
   - name: the CyberSecEval pypdf floor dropped
     file: tools/cyberseceval-requirements.in
     caught_by: tests/test_relock_requirements.py::test_the_cyberseceval_closure_keeps_the_floors_that_fix_its_advisories
-    old: 'pypdf>=6.21.4,<7  # upstream pin'
-    new: 'pypdf<7  # upstream pin'
+    old: 'pypdf>=7.2.0  # upstream pin'
+    new: 'pypdf  # upstream pin'
   - name: a CyberSecEval floor above the version the lockfile pins
     file: tools/cyberseceval-requirements.in
     caught_by: tests/test_relock_requirements.py::test_the_cyberseceval_closure_keeps_the_floors_that_fix_its_advisories
