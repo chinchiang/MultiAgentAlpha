@@ -158,4 +158,16 @@ vulnerabilities:
       scripts/model_eval.py uses neither LangGraph nor LangSmith. Mirrors tools/osv-model-eval.toml and
       tools/osv-cyberseceval.toml (issue #612); re-check when a fixed orjson release is published.
     expired_at: 2027-03-31
+  - id: CVE-2026-137940
+    paths: ["tools/model-eval-requirements.txt", "tools/cyberseceval-requirements.txt"]
+    statement: >-
+      Pillow 13.0.0 has no fixed release as of 2026-12-22. The configured G-8 text evaluations
+      do not use PIL.ImageMath. Relock both closures when patched (issue #651).
+    expired_at: 2027-01-21
+  - id: CVE-2026-145808
+    paths: ["tools/model-eval-requirements.txt"]
+    statement: >-
+      garak 0.17.1 excludes the Transformers fix in 5.25.0. MARA uses remote generators
+      and never starts transformers serve. Relock when compatible (issue #651).
+    expired_at: 2027-01-21
 misconfigurations: []
