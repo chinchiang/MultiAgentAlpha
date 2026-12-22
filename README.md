@@ -509,8 +509,10 @@ read, and the bundle's CA is added to it.
 
 On a git repository, `--base <ref>` narrows the bundle to the files changed since that ref, the files they import or
 that import them (Python, relative JS/TS including `.mjs`/`.cjs`/`.mts`/`.cts`, Go, Rust, Java/Kotlin and C/C++
-`#include "..."`; `from app import models` and `from . import models` count as importing `app.models`), plus the
-manifests and GitHub workflows.
+`#include "..."`; `from app import models` and `from . import models` count as importing `app.models`), plus every
+build and dependency file, changed or not: the dependency manifests and lockfiles, the GitHub workflows and the build
+files such as `action.yml` and `Dockerfile` (`GLOSSARY.md`, **Build and dependency file**; which files they are is
+decided by `mara.context.repo_map.build_and_dependency_kind`).
 The target must have a clean working tree and index. Commit local changes first, or omit `--base` for a full review.
 Everything else is excluded with the reason `out_of_increment` in the report's coverage section —
 never silently kept, and a file outside the increment that the full bundle could not show no longer
