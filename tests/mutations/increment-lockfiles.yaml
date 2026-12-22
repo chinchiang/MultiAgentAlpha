@@ -1,0 +1,30 @@
+focused: [tests/test_context_increment.py]
+# an incremental review (restrict_to_increment) keeps every file build_context collected into ctx.manifests, the files
+# whose name is in MANIFESTS, and every lockfile MARA knows (LOCKFILES) is one; each mutation takes a lockfile out of
+# MANIFESTS, or the manifests out of what the increment keeps
+mutations:
+  - name: yarn.lock is not a manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_an_unchanged_lockfile_stays_in_the_increment
+    old: '    "yarn.lock",'
+    new: ''
+  - name: uv.lock is not a manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_lockfile_is_a_manifest
+    old: '    "uv.lock",'
+    new: ''
+  - name: composer.lock is not a manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_lockfile_is_a_manifest
+    old: '    "composer.lock",'
+    new: ''
+  - name: pnpm-lock.yaml is not a manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_every_lockfile_is_a_manifest
+    old: '    "pnpm-lock.yaml",'
+    new: ''
+  - name: an incremental review keeps no manifest
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_context_increment.py::test_an_unchanged_lockfile_stays_in_the_increment
+    old: 'keep = set(changed) | set(related) | {ctx.rel(m) for m in ctx.manifests} | {ctx.rel(w) for w in ctx.workflows}'
+    new: 'keep = set(changed) | set(related) | {ctx.rel(w) for w in ctx.workflows}'
