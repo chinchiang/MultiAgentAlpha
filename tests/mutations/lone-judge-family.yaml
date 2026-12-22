@@ -1,0 +1,63 @@
+focused: [tests/test_policy.py, tests/test_lone_judge_family.py]
+mutations:
+  - name: P4 reads no lone judge family's decision
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_refuses_weights_under_which_a_lone_judge_family_decides
+    error: Failed
+    old: '    if decisions:'
+    new: '    if False:'
+  - name: a lone judge family's false positive is not read
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '    ("true_positive", "false_positive", "accepts"), ("false_positive", "true_positive", "rejects"))'
+    new: '    ("true_positive", "false_positive", "accepts"),)'
+  - name: the configured agreement threshold is not read
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '                if alpha >= alpha_threshold and (score >= accept_threshold) == (lone_vote == "true_positive"):'
+    new: '                if alpha >= 0.4 and (score >= accept_threshold) == (lone_vote == "true_positive"):'
+  - name: the configured accept threshold is not read
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '                if alpha >= alpha_threshold and (score >= accept_threshold) == (lone_vote == "true_positive"):'
+    new: '                if alpha >= alpha_threshold and (score >= 0.6) == (lone_vote == "true_positive"):'
+  - name: a score at the accept threshold does not accept
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '                if alpha >= alpha_threshold and (score >= accept_threshold) == (lone_vote == "true_positive"):'
+    new: '                if alpha >= alpha_threshold and (score > accept_threshold) == (lone_vote == "true_positive"):'
+  - name: the accept threshold is read 0.1 too high, so two independent judges lose to one
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_equal_weights_let_no_lone_judge_family_decide
+    old: '                if alpha >= alpha_threshold and (score >= accept_threshold) == (lone_vote == "true_positive"):'
+    new: '                if alpha >= alpha_threshold and (score >= accept_threshold + 0.1) == (lone_vote == "true_positive"):'
+  - name: the jury's quorum is not read
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '    for k in range(max(2, jury.min_independent_judges), len(judges) + 1):'
+    new: '    for k in range(2, len(judges) + 1):'
+  - name: a set of judges that voided replies leave is not read, only sets short of one judge family
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '    for k in range(max(2, jury.min_independent_judges), len(judges) + 1):'
+    new: '    for k in range(max(2, jury.min_independent_judges, len(judges) - 1), len(judges) + 1):'
+  - name: a set holding every reviewer family is read, as if a finding could have no finder
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '            if reviewers <= set(judging):'
+    new: '            if False:'
+  - name: a finding's finders are taken from the judges, not the reviewers
+    file: src/mara/policy.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: '    decisions = lone_family_decisions(jury, [cfg.model_by_name(n).family for n in cfg.roles.reviewers],'
+    new: '    decisions = lone_family_decisions(jury, [cfg.model_by_name(n).family for n in cfg.roles.judges],'
+  - name: the pass message leaves out the lone judge family check
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_admits_equal_weights_where_a_finding_has_three_independent_judges
+    old: '                        f"judge weights at least {MIN_JUDGE_WEIGHT}, no lone judge family decides a jury outcome")'
+    new: '                        f"judge weights at least {MIN_JUDGE_WEIGHT}")'
+  - name: the reason names the lone family's decision but not who it decides against
+    file: src/mara/policy.py
+    caught_by: tests/test_policy.py::test_p4_refuses_weights_under_which_a_lone_judge_family_decides
+    old: '                        f"{'', ''.join(f.value for f in first.against)} (weights {weights})"'
+    new: '                        f"(weights {weights})"'

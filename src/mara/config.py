@@ -54,7 +54,8 @@ class ModelSpec(BaseModel):
                               "the first included; the backoff between them is unchanged")
     model_env: str | None = Field(default=None, description="Environment variable that, when set and non-empty, replaces `model` "
                                   "(config/mara.test.yaml: AWS_MODEL). Applied before validation, so the policies judge the model used")
-    weight: float = Field(default=1.0, ge=0.0, le=2.0, description="Vote weight; updated by calibration (policy P4: >= 0.25 for a judge)")
+    weight: float = Field(default=1.0, ge=0.0, le=2.0, description="Vote weight; updated by calibration (policy P4: >= 0.25 for a judge, "
+                          "and no lone judge family deciding a jury outcome)")
 
     @model_validator(mode="before")
     @classmethod
