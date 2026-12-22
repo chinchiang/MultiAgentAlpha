@@ -457,8 +457,14 @@ and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what th
 reads the front matter of a Markdown report reads it through `mara.evidence.read_front_matter`, which `mara.govdocs`
 imports by name. `test_calibration.py` reads section 7 of the calibration report through `render` of
 `scripts/calibrate.py`, called by keyword, and cuts it at its headings `## 7.` and `## 8.` and at `本次結果`, where its
-result line begins; and section 2.2, the panel admission threshold, cut at `### 2.2 ` and the next `\n## `, a table it
-reads by its header row.
+result line begins; section 2.2, the panel admission threshold, cut at `### 2.2 ` and the next `\n## `, a table it
+reads by its header row; and section 5, the weights, cut at `## 5.` and `## 6.`, where it reads each family's F1 interval as
+`[lo, hi]` with two decimals, a computed weight not suggested as `<weight>（不建議）`, a suggested weight as `**<weight>**` and
+the reason as `suggest_weights` wrote it. `suggest_weights` of `scripts/calibrate.py` is called by keyword with a
+`panel` (a `MaraConfig`) or none, and read by the keys `weight`, `f1_interval`, `suggested`, `suggested_weight` and
+`not_suggested_because`, whose P4 reason is `mara.policy.p4_gate_bounds`'s (`judge family <f> alone`), and through
+`suggestion_reason(weights)`, which returns that reason; `audit_rates` is read
+by its `invalid_rate` and `<role>_invalid_rate` keys; `main` reads the panel through `load_panel` from `--config`.
 The evaluation invocations of a config are read in `test_model_eval.py` through `mara.model_eval.invocations(targets, settings, out_dir,
 datasets)`, with targets built by keyword or from a shipped config and a `ModelEvalConfig` built by keyword (`_plan_of`, `_invocation`):
 each invocation's argv, key variables and files (`_generator_options`), and the plan's skips. `mara.model_eval.prepare(invocation, environ)` is

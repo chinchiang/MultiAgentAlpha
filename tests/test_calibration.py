@@ -50,7 +50,7 @@ def test_label_driven_mock_and_calibrate(root, tmp_path):
     assert cp.returncode == 0, cp.stderr
     text = rep_md.read_text(encoding="utf-8")
     assert "anthropic" in text and "建議家族權重" in text
-    assert "weight=" in cp.stdout
+    assert "computed=" in cp.stdout and "suggested=" in cp.stdout
     # one sample gives every mock family fewer calls than the threshold's minimum: judged, reported, and the exit is still 0
     assert "### 2.2 面板准入門檻" in text and "樣本不足" in text
     import calibrate
@@ -151,17 +151,21 @@ def test_audit_rates_reports_per_role_refusals_and_invalid_output():
     import calibrate
 
     rep = {"bias_audit": {
+        "exchange_version": 8,
         "reviewer_calls[anthropic]": 10, "reviewer_refusals[anthropic]": 2, "invalid_findings_dropped[anthropic]": 3,
+        "reviewer_items[anthropic]": 15,
         "skeptic_calls[anthropic]": 5, "skeptic_refusals[anthropic]": 1, "skeptic_invalid_items[anthropic]": 1,
-        "skeptic_refuted[anthropic]": 2, "skeptic_unverified_controls[anthropic]": 1,
+        "skeptic_items[anthropic]": 10, "skeptic_refuted[anthropic]": 2, "skeptic_unverified_controls[anthropic]": 1,
         "redteam_calls[anthropic]": 4, "redteam_refusals[anthropic]": 1, "redteam_invalid_items[anthropic]": 1,
-        "judge_calls[anthropic]": 8, "judge_refusals[anthropic]": 2, "judge_invalid_items[anthropic]": 1,
+        "redteam_items[anthropic]": 8,
+        "judge_calls[anthropic]": 8, "judge_refusals[anthropic]": 2, "judge_invalid_items[anthropic]": 1, "judge_items[anthropic]": 20,
     }}
     r = calibrate.audit_rates([("s", rep, [])], ["anthropic"])["anthropic"]
-    assert r["refusal_rate"] == 0.2 and r["invalid_rate"] == 0.3
-    assert r["skeptic_refusal_rate"] == 0.2 and r["skeptic_invalid_rate"] == 0.2 and r["skeptic_refuted"] == 2
-    assert r["redteam_refusal_rate"] == 0.25 and r["redteam_invalid_rate"] == 0.25
-    assert r["judge_refusal_rate"] == 0.25 and r["judge_invalid_rate"] == 0.125
+    # refusals over calls, invalid output over the items handled (the judge's twice its forward-pass items)
+    assert r["refusal_rate"] == 0.2 and r["invalid_rate"] == 0.2
+    assert r["skeptic_refusal_rate"] == 0.2 and r["skeptic_invalid_rate"] == 0.1 and r["skeptic_refuted"] == 2
+    assert r["redteam_refusal_rate"] == 0.25 and r["redteam_invalid_rate"] == 0.125
+    assert r["judge_refusal_rate"] == 0.25 and r["judge_invalid_rate"] == 0.025
     assert r["skeptic_unverified_controls"] == 1
 
 
@@ -630,3 +634,196 @@ def test_live_calibration_refuses_mixed_configurations_before_writing_evidence(t
     with pytest.raises(SystemExit, match=reason):
         calibrate.main()
     assert not report.exists() and not list((tmp_path / "calib").glob("*.json"))
+
+
+# ------------------------------------------------------------------ weights the evidence can tell apart, held to P4
+
+# a family's label counts as (tp, fp, fn): four families whose F1 (0.95, 0.60, 0.30, 0.05) lie far apart on 300 labels
+APART = {"anthropic": (285, 15, 15), "deepseek": (180, 120, 120), "nemotron": (90, 210, 210), "mistral": (15, 285, 285)}
+
+
+def _stats(counts: dict[str, tuple[int, int, int]]) -> dict:
+    return {f: {"CWE-79": {"tp": tp, "fp": fp, "fn": fn}} for f, (tp, fp, fn) in counts.items()}
+
+
+def _panel(judges: list[str], reviewers: list[str]):
+    """A mock config whose `judges` judge and `reviewers` review, every model weighing 1.0."""
+    from mara.config import MaraConfig
+
+    fams = sorted({*judges, *reviewers})
+    return MaraConfig.model_validate({
+        "models": [{"name": f, "family": f, "provider": "mock", "model": f"mock-{f}", "data_residency": "on_prem"} for f in fams],
+        "roles": {"reviewers": reviewers, "skeptic": reviewers[0], "redteam": reviewers[1], "judges": judges,
+                  "context": reviewers[0]}})
+
+
+# mistral judges but does not review, so a finding has three independent judges (docs/adr/0015-lone-judge-family.md)
+FOUR_JUDGES = (["anthropic", "deepseek", "mistral", "nemotron"], ["anthropic", "deepseek", "nemotron"])
+
+
+def test_families_whose_f1_intervals_overlap_are_suggested_equal_weights():
+    """Two families a few labels apart in F1, on 51 labels each, are not told apart by their intervals: both are
+    suggested 1.0, and their computed weights, which differ, are kept but marked as not suggested."""
+    import calibrate
+
+    stats = _stats({"anthropic": (30, 20, 21), "gemini": (25, 20, 26)})
+    w = calibrate.suggest_weights(stats, {"anthropic": 0.6, "gemini": 0.6}, ["anthropic", "gemini"])
+    assert w["anthropic"]["weight"] != w["gemini"]["weight"]
+    for fam in ("anthropic", "gemini"):
+        lo, hi = w[fam]["f1_interval"]
+        assert lo < w[fam]["f1"] < hi
+        assert not w[fam]["suggested"] and w[fam]["suggested_weight"] == 1.0
+        assert "overlap" in w[fam]["not_suggested_because"]
+
+
+def test_families_whose_f1_intervals_are_apart_are_suggested_their_computed_weights():
+    import calibrate
+
+    fams = ["anthropic", "deepseek", "nemotron"]
+    w = calibrate.suggest_weights(_stats({f: APART[f] for f in fams}), {}, fams, panel=_panel(fams, fams))
+    intervals = sorted(w[f]["f1_interval"] for f in fams)
+    assert all(a[1] < b[0] for a, b in zip(intervals, intervals[1:], strict=False))  # pairwise apart
+    for fam in fams:
+        assert w[fam]["suggested"] and w[fam]["suggested_weight"] == w[fam]["weight"]
+        assert w[fam]["not_suggested_because"] is None
+
+
+def test_computed_weights_that_policy_p4_refuses_are_not_suggested():
+    """On a panel where a finding has three independent judges, the computed weights let anthropic alone decide
+    against nemotron and mistral, so P4 refuses them and the suggestion is equal weights; on a panel whose three judge
+    families all review, P4 admits the same weights."""
+    import calibrate
+
+    fams = sorted(APART)
+    refused = calibrate.suggest_weights(_stats(APART), {}, fams, panel=_panel(*FOUR_JUDGES))
+    for fam in fams:
+        assert not refused[fam]["suggested"] and refused[fam]["suggested_weight"] == 1.0
+        assert "P4" in refused[fam]["not_suggested_because"] and "alone" in refused[fam]["not_suggested_because"]
+    three = ["anthropic", "deepseek", "nemotron"]
+    admitted = calibrate.suggest_weights(_stats({f: APART[f] for f in three}), {}, three, panel=_panel(three, three))
+    assert all(admitted[f]["suggested"] for f in three)
+
+
+def test_a_role_s_invalid_rate_is_over_its_items_and_the_discount_reads_it():
+    """A judge with 27 invalid items over 14 calls has an invalid output rate of 27 over the 204 items it handled, 102
+    findings each asked about in a forward and a reverse pass, not 1.93."""
+    import calibrate
+
+    rep = {"bias_audit": {"exchange_version": 8, "reviewer_calls[glm]": 10, "reviewer_items[glm]": 40,
+                          "invalid_findings_dropped[glm]": 2, "judge_calls[glm]": 14, "judge_items[glm]": 102,
+                          "judge_invalid_items[glm]": 27, "skeptic_calls[glm]": 3, "skeptic_items[glm]": 2,
+                          "skeptic_invalid_items[glm]": 3}}
+    r = calibrate.audit_rates([("s", rep, [])], ["glm"])["glm"]
+    assert r["judge_invalid_rate"] == 27 / 204
+    assert r["invalid_rate"] == 2 / 40
+    assert r["skeptic_invalid_rate"] == 1.0  # more invalid items than items asked about: at most 1
+    stats = _stats({"glm": (9, 1, 1)})
+    w = calibrate.suggest_weights(stats, {"glm": 0.9}, ["glm"], rates={"glm": r})
+    assert w["glm"]["invalid_output_rate"] == 1.0 and w["glm"]["invalid_discounted"]
+
+
+def test_a_review_made_before_reviewer_items_existed_has_no_reviewer_invalid_rate():
+    import calibrate
+
+    # the counter may be there, written 0, as every counter of a role is: the version, not the counter, says it was not counted
+    rep = {"bias_audit": {"exchange_version": 6, "reviewer_calls[glm]": 10, "reviewer_items[glm]": 0, "invalid_findings_dropped[glm]": 2,
+                          "judge_calls[glm]": 4, "judge_items[glm]": 20, "judge_invalid_items[glm]": 1}}
+    r = calibrate.audit_rates([("s", rep, [])], ["glm"])["glm"]
+    assert r["invalid_rate"] is None and r["judge_invalid_rate"] == 0.025
+    w = calibrate.suggest_weights(_stats({"glm": (9, 1, 1)}), {"glm": 0.9}, ["glm"], rates={"glm": r})
+    assert w["glm"]["invalid_output_rate"] == 0.025 and not w["glm"]["invalid_discounted"]
+
+
+def test_the_report_gives_the_f1_intervals_and_says_why_the_computed_weights_are_not_suggested():
+    import calibrate
+
+    fams = sorted(APART)
+    weights = calibrate.suggest_weights(_stats(APART), {}, fams, panel=_panel(*FOUR_JUDGES))
+    text = calibrate.render(runs=[], stats=_stats(APART), families=fams, rates={}, pair={}, alpha=None, rel={}, n_items=0,
+                            weights=weights, mode="mock", date="2026-12-22")
+    section = text.split("## 5.")[1].split("## 6.")[0]
+    assert "Wilson" in section and "Jaccard" in section  # the interval's method
+    lo, hi = weights["anthropic"]["f1_interval"]
+    assert f"[{lo:.2f}, {hi:.2f}]" in section
+    assert "不建議" in section and weights["anthropic"]["not_suggested_because"] in section
+    assert "無效輸出數 ÷ 該角色處理的項目數" in section  # the invalid rate's denominator is named
+
+
+def _labelled_run(counts: dict[str, tuple[int, int, int]]) -> tuple[str, dict, list[dict]]:
+    """One mock run over len(labels) labels, each family finding `tp` of them and reporting `fp` findings at no label."""
+    n = next(iter(counts.values()))[0] + next(iter(counts.values()))[2]
+    labels = [{"file": "app.py", "line": 10 * (i + 1), "cwe": "CWE-79"} for i in range(n)]
+    findings = []
+    for fam, (tp, fp, _fn) in counts.items():
+        lines = [10 * (i + 1) for i in range(tp)] + [100_000 + 10 * i for i in range(fp)]
+        findings += [{"id": f"{fam}-{line}", "cwe": "CWE-79", "finder_families": [fam],
+                      "provenance": [{"file": "app.py", "line": line}]} for line in lines]
+    audit = {"exchange_version": 8, **{f"reviewer_calls[{f}]": 1 for f in counts}}
+    return "s1", {"provider_mode": "mock", "findings": findings, "votes": [], "consensus": [], "skeptic": [],
+                  "bias_audit": audit}, labels
+
+
+def test_calibration_holds_its_suggestion_to_p4_on_the_panel_of_the_config_it_is_given(tmp_path, monkeypatch):
+    import calibrate
+    import yaml
+
+    monkeypatch.setenv("MARA_HOME", str(tmp_path))
+    (tmp_path / "calib").mkdir()
+    config = tmp_path / "four.yaml"
+    config.write_text(yaml.safe_dump(_panel(*FOUR_JUDGES).model_dump(mode="json")), encoding="utf-8")
+    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [_labelled_run(APART)])
+    monkeypatch.setattr(sys, "argv", ["calibrate", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md"),
+                                      "--date", "2026-12-22", "--config", str(config)])
+    assert calibrate.main() == 0
+    section = (tmp_path / "r.md").read_text(encoding="utf-8").split("## 5.")[1].split("## 6.")[0]
+    assert "P4" in section and "judge family anthropic alone" in section
+
+
+def test_the_report_says_overlapping_f1_intervals_leave_the_computed_weights_unsuggested():
+    import calibrate
+
+    stats = _stats({"anthropic": (30, 20, 21), "gemini": (25, 20, 26)})
+    weights = calibrate.suggest_weights(stats, {"anthropic": 0.6, "gemini": 0.6}, ["anthropic", "gemini"])
+    text = calibrate.render(runs=[], stats=stats, families=["anthropic", "gemini"], rates={}, pair={}, alpha=None, rel={},
+                            n_items=0, weights=weights, mode="mock", date="2026-12-22")
+    section = text.split("## 5.")[1].split("## 6.")[0]
+    assert f"{weights['anthropic']['weight']}（不建議）" in section and "| **1.0** |" in section
+    assert "the F1 intervals of anthropic and gemini overlap" in section
+
+
+def test_without_a_panel_to_check_p4_on_the_computed_weights_are_not_suggested():
+    import calibrate
+
+    three = ["anthropic", "deepseek", "nemotron"]
+    w = calibrate.suggest_weights(_stats({f: APART[f] for f in three}), {}, three)
+    assert not w["anthropic"]["suggested"] and w["anthropic"]["suggested_weight"] == 1.0
+    assert "could not be checked" in calibrate.suggestion_reason(w)
+
+
+def test_every_invalid_output_rate_is_a_share_of_the_items_handled():
+    """audit_rates: for counts drawn from a fixed seed, every role's invalid output rate lies in [0, 1], and is the invalid
+    items over the items handled (the judge's twice its forward-pass items) whenever those are as many."""
+    import random
+
+    import calibrate
+
+    rng = random.Random(655)
+    passes = {"reviewer": 1, "skeptic": 1, "redteam": 1, "judge": 2}
+    items = {"reviewer": "reviewer_items", "skeptic": "skeptic_items", "redteam": "redteam_items", "judge": "judge_items"}
+    invalid = {"reviewer": "invalid_findings_dropped", "skeptic": "skeptic_invalid_items", "redteam": "redteam_invalid_items",
+               "judge": "judge_invalid_items"}
+    key = {"reviewer": "invalid_rate", "skeptic": "skeptic_invalid_rate", "redteam": "redteam_invalid_rate",
+           "judge": "judge_invalid_rate"}
+    for _ in range(3000):
+        audit = {"exchange_version": 8}
+        drawn = {}
+        for role in passes:
+            n, bad = rng.randint(0, 40), rng.randint(0, 60)
+            drawn[role] = (n, bad)
+            audit[f"{items[role]}[f]"], audit[f"{invalid[role]}[f]"] = n, bad
+        r = calibrate.audit_rates([("s", {"bias_audit": audit}, [])], ["f"])["f"]
+        for role, (n, bad) in drawn.items():
+            rate = r[key[role]]
+            assert 0.0 <= rate <= 1.0, (role, n, bad, rate)
+            if bad <= passes[role] * n:
+                assert rate == (bad / (passes[role] * n) if bad else 0.0), (role, n, bad, rate)

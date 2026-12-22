@@ -144,15 +144,17 @@ def test_a_missing_alpha_is_written_as_n_a():
     assert dict(a) == {"global_krippendorff_alpha": "n/a"}
 
 
-# characterization: calibration's rates, as scripts/calibrate.py computed them before it read through mara.audit.
-# Every number below is different, so a name read from the wrong counter changes a rate.
+# characterization: calibration's rates, as scripts/calibrate.py computes them from mara.audit's counters, each role's
+# invalid output over the items it handled. Every count below is different from the counts of the other names, so a
+# name read from the wrong counter changes a rate.
 CALIBRATION_DOC = {
+    "exchange_version": 8,
     "reviewer_calls[f]": 10, "reviewer_refusals[f]": 2, "reviewer_errors[f]": 1, "canary_echoes[f]": 3,
-    "findings_with_unverified_quotes[f]": 4, "invalid_findings_dropped[f]": 5,
+    "findings_with_unverified_quotes[f]": 4, "invalid_findings_dropped[f]": 5, "reviewer_items[f]": 40,
     "skeptic_calls[f]": 4, "skeptic_refusals[f]": 1, "skeptic_invalid_items[f]": 2, "skeptic_refuted[f]": 6,
-    "skeptic_unverified_controls[f]": 7,
-    "redteam_calls[f]": 5, "redteam_refusals[f]": 2, "redteam_invalid_items[f]": 1,
-    "judge_calls[f]": 8, "judge_refusals[f]": 4, "judge_invalid_items[f]": 2,
+    "skeptic_unverified_controls[f]": 7, "skeptic_items[f]": 32,
+    "redteam_calls[f]": 5, "redteam_refusals[f]": 2, "redteam_invalid_items[f]": 1, "redteam_items[f]": 50,
+    "judge_calls[f]": 8, "judge_refusals[f]": 4, "judge_invalid_items[f]": 2, "judge_items[f]": 64,
 }
 
 
@@ -162,9 +164,9 @@ def test_characterization_calibration_rates_follow_the_counters_of_each_role():
     rates = calibrate.audit_rates([("s", {"bias_audit": dict(CALIBRATION_DOC)}, [])], ["f", "absent"])
     assert rates["f"] == {
         "calls": 10, "refusal_rate": 0.2, "error_rate": 0.1, "canary_rate": 0.3, "unverified_quotes": 4, "invalid": 5,
-        "invalid_rate": 0.5, "skeptic_calls": 4, "skeptic_refusal_rate": 0.25, "skeptic_invalid_rate": 0.5,
-        "redteam_calls": 5, "redteam_refusal_rate": 0.4, "redteam_invalid_rate": 0.2,
-        "judge_calls": 8, "judge_refusal_rate": 0.5, "judge_invalid_rate": 0.25,
+        "invalid_rate": 0.125, "skeptic_calls": 4, "skeptic_refusal_rate": 0.25, "skeptic_invalid_rate": 0.0625,
+        "redteam_calls": 5, "redteam_refusal_rate": 0.4, "redteam_invalid_rate": 0.02,
+        "judge_calls": 8, "judge_refusal_rate": 0.5, "judge_invalid_rate": 0.015625,
         "skeptic_refuted": 6, "skeptic_unverified_controls": 7}
     assert rates["absent"]["calls"] == 0 and rates["absent"]["refusal_rate"] == 0
 

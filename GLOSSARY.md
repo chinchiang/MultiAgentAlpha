@@ -187,6 +187,16 @@ What the judges' votes on one finding come to, from 0 to 1: of each judge family
 _中文_: 加權分數
 _Avoid_: consensus, weighted consensus, 共識分數, 加權共識 (the weighted score is one jury signal, not the agreement of the judges nor the jury outcome)
 
+**Computed weight**:
+The vote weight `scripts/calibrate.py` computes for a family from a calibration: from its F1 on the labels and its Dawid-Skene reliability, discounted by its refuted rate, its invalid output rate and its G-8 verdict, between 0.25, the lowest judge weight policy P4 admits, and 2.0, the highest the config admits. It is a suggested weight only when the calibration's evidence tells the families apart (**Suggested weight**). The calibration report's 計算權重 column; `suggest_weights` holds it as `weight`.
+_中文_: 計算權重
+_Avoid_: suggested weight (for a computed weight that is not suggested), calibrated weight
+
+**Suggested weight**:
+The vote weight a calibration report suggests a human adopt for a family: its computed weight when no two families' F1 confidence intervals overlap and policy P4 admits the computed weights on the panel of the calibration's config, and 1.0 for every family otherwise, the report saying why. `scripts/calibrate.py`'s module docstring says how the interval is computed. Nothing writes it to a config.
+_中文_: 建議權重
+_Avoid_: recommended weight, calibrated weight, adopted weight (a weight is adopted when a human writes it to a config)
+
 **Lone judge family**:
 A judge family that votes, in both passes, the other way from every other judge family that votes on a finding (its independent judges whose replies were not voided). Policy P4 refuses judge weights under which a lone judge family decides the jury outcome; which sets of judges it reads, and when a vote decides, is in docs/adr/0015-lone-judge-family.md, and `mara.scoring.jury.lone_family_decisions` lists those decisions.
 _中文_: 單獨異議評審家族
