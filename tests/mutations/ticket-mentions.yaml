@@ -1,0 +1,52 @@
+focused: [tests/test_escaping.py, tests/test_human_queue.py]
+mutations:
+  - name: a ticket body's running text keeps its mentions and links
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_ticket_body_mentions_no_one_and_links_nowhere_from_untrusted_text
+    old: '            return unlinked(literal(value))'
+    new: '            return literal(value)'
+  - name: a ticket title keeps its mentions and links
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_ticket_title_mentions_no_one_and_links_nowhere_from_untrusted_text
+    old: '            title = unlinked(decoded(f"[MARA human queue] {it[''finding_id'']} · {it[''title''][:80]}"))'
+    new: '            title = decoded(f"[MARA human queue] {it[''finding_id'']} · {it[''title''][:80]}")'
+  - name: a ticket title is not decoded, so a reference GitHub decodes into a mention is left
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_ticket_title_mentions_no_one_and_links_nowhere_from_untrusted_text
+    old: '            title = unlinked(decoded(f"[MARA human queue] {it[''finding_id'']} · {it[''title''][:80]}"))'
+    new: '            title = unlinked(f"[MARA human queue] {it[''finding_id'']} · {it[''title''][:80]}")'
+  - name: a reference is decoded once, so a doubly encoded one is left
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    old: '    while (once := html.unescape(text)) != text:'
+    new: '    if (once := html.unescape(text)) != text:'
+  - name: a mention is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
+    new: '_LIVE = re.compile(r"(@)(?!)|(?=://)|(?<=[Ww]{3})(?=\.)")'
+  - name: a scheme's link is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
+    new: '_LIVE = re.compile(r"(@)|(?<=[Ww]{3})(?=\.)")'
+  - name: a www link is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
+    new: '_LIVE = re.compile(r"(@)|(?=://)")'
+  - name: the word joiner goes before the at sign, which leaves the mention whole
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    old: '    return _LIVE.sub(lambda m: (m.group(1) or "") + WORD_JOINER, text)'
+    new: '    return _LIVE.sub(lambda m: WORD_JOINER + (m.group(1) or ""), text)'
+  - name: the joiner is no character, so nothing is broken up
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    old: 'WORD_JOINER = "\u2060"  # zero-width and not a space: the text reads the same, and GitHub no longer finds the pattern'
+    new: 'WORD_JOINER = ""  # zero-width and not a space: the text reads the same, and GitHub no longer finds the pattern'
+  - name: an at sign before a character that is not a letter or a digit is left, an e-mail autolink with it
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
+    new: '_LIVE = re.compile(r"(@)(?=[A-Za-z0-9])|(?=://)|(?<=[Ww]{3})(?=\.)")'

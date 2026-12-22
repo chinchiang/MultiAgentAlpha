@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from mara.decisions import Decision  # noqa: E402
 from mara.decisions import read as read_decision  # noqa: E402
 from mara.human_queue import queue_key  # noqa: E402
-from mara.report.escaping import code, literal  # noqa: E402
+from mara.report.escaping import code, decoded, literal, unlinked  # noqa: E402
 from mara.reviewed_content import ReviewedContent  # noqa: E402
 from mara.training import is_trained, load_register  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
@@ -122,13 +122,13 @@ def ticket_body(item: dict, target: str) -> str:
     marker = MARKER.format(key=item["key"])
     def safe(value):
         if isinstance(value, str):
-            return literal(value)
+            return unlinked(literal(value))
         if isinstance(value, list):
             return [safe(v) for v in value]
         if isinstance(value, dict):
             return {k: safe(v) for k, v in value.items()}
         return value
-    raw, item = item, safe(item)  # running text goes through literal(); code spans take the raw text through code()
+    raw, item = item, safe(item)  # running text goes through literal() and unlinked(); code spans take the raw text through code()
     L = [marker, f"**MARA human queue** · target {code(target)} · finding {item['finding_id']} · key `{item['key']}`", "",
          f"- Why: {', '.join(item['reasons'])}",
          f"- {item['dimension']} · {item['cwe']} · {code(str(raw['file']) + ':' + str(raw['line']))} · tier {item['tier']} · CVSS {item['cvss4_score']} {item['cvss4_severity']} · SSVC {item['ssvc_decision']}",
@@ -185,8 +185,11 @@ def create_tickets(queue_path: Path, repo: str, label: str, dry_run: bool, decis
         body_file = Path(f".mara-hq-{it['key']}.md")
         body_file.write_text(ticket_body(it, target), encoding="utf-8")
         try:
-            gh(["issue", "create", "--repo", repo, "--label", label, "--title", f"[MARA human queue] {it['finding_id']} · {it['title'][:80]}",
-                "--body-file", str(body_file)], dry_run=dry_run, mutating=True)
+            # the model's title is derived data, decoded, so that no `&#64;` is left that GitHub might decode into a mention
+            # (whether it decodes a title is not known)
+            title = unlinked(decoded(f"[MARA human queue] {it['finding_id']} · {it['title'][:80]}"))
+            gh(["issue", "create", "--repo", repo, "--label", label, "--title", title, "--body-file", str(body_file)],
+               dry_run=dry_run, mutating=True)
         finally:
             body_file.unlink(missing_ok=True)
         created += 1
