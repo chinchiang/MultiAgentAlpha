@@ -26,13 +26,13 @@ mutations:
   - name: the default branch is reviewed instead of the head
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_each_open_non_draft_pull_request_to_the_default_branch_is_reviewed_once_per_head
-    old: '        git(clone, "checkout", "-q", "--detach", head)'
-    new: '        git(clone, "checkout", "-q", "--detach", "refs/pilot/base")'
+    old: '        git(clone, "checkout", "-q", "--detach", head, env=untrusted)'
+    new: '        git(clone, "checkout", "-q", "--detach", "refs/pilot/base", env=untrusted)'
   - name: the review's base is the default branch's tip, not the merge base
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_review_is_incremental_against_the_merge_base_with_the_config_given_and_its_output_in_the_workspace
-    old: '        base = git(clone, "merge-base", head, "refs/pilot/base")'
-    new: '        base = git(clone, "rev-parse", "refs/pilot/base")'
+    old: '        base = git(clone, "merge-base", head, "refs/pilot/base", env=untrusted)'
+    new: '        base = git(clone, "rev-parse", "refs/pilot/base", env=untrusted)'
   - name: a head merged with a merge commit is reviewed against itself
     file: scripts/pilot_poller.py
     caught_by: tests/test_pilot_poller.py::test_a_pull_request_merged_with_a_merge_commit_is_reviewed_against_where_it_was_cut_from

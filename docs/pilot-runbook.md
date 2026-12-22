@@ -39,7 +39,9 @@ real host, repository or installation: those go in the README of the Ticket repo
 5. The adjudicator's training recorded in the workspace's `training/records.yaml` (`scripts/training_register.py`,
    with `MARA_HOME` set): a decision by an adjudicator untrained on its day answers its ticket and is not used for
    calibration (`docs/adr/0002-usable-decisions.md`).
-6. A clone directory outside the workspace (the poller refuses one inside it, or holding it, with exit 2).
+6. A clone directory outside the workspace (the poller refuses one inside it, or holding it, with exit 2). A clone
+   the poller made before v0.24.1 took the host's git template (hooks and config); empty the directory once on that
+   upgrade, and the poller makes each clone again without it.
 
 ## 3. Running it
 
