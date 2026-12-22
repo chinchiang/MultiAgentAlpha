@@ -119,6 +119,29 @@ def test_a_changed_file_that_does_not_fit_the_increment_stays_omitted(repo, monk
     assert ctx.omitted.get("z.py") == "repository_size_limit" and not ctx.complete
 
 
+def test_an_unchanged_lockfile_stays_in_the_increment(tmp_path):
+    """An incremental review of a change to app.py keeps the unchanged yarn.lock in the bundle beside
+    package-lock.json, as it keeps every manifest."""
+    (tmp_path / "package.json").write_text('{"name": "sample"}\n', encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text('{"lockfileVersion": 3}\n', encoding="utf-8")
+    (tmp_path / "yarn.lock").write_text("# yarn lockfile v1\n", encoding="utf-8")
+    (tmp_path / "app.py").write_text("print('a')\n", encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    commit(tmp_path, "base")
+    (tmp_path / "app.py").write_text("print('b')\n", encoding="utf-8")
+    commit(tmp_path, "change app.py")
+
+    ctx = build_context(tmp_path)
+    restrict_to_increment(ctx, "HEAD~1")
+    assert "yarn.lock" in ctx.content and "yarn.lock" not in ctx.excluded
+    assert sorted(ctx.content) == ["app.py", "package-lock.json", "package.json", "yarn.lock"]
+
+
+def test_every_lockfile_is_a_manifest():
+    """A lockfile added to mara.context.lockfiles.CHECKS is kept by an incremental review as the manifests are."""
+    assert sorted(mod.LOCKFILES - mod.MANIFESTS) == []
+
+
 def test_a_git_failure_survives_the_narrowing(repo, monkeypatch):
     ctx = build_context(repo)
     ctx.omitted["."] = "git_ls_files_failed"

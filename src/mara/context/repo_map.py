@@ -70,8 +70,12 @@ MANIFESTS = {
     "Gemfile",
     "Gemfile.lock",
     "composer.json",
+    "composer.lock",
     "Cargo.toml",
     "Cargo.lock",
+    "pnpm-lock.yaml",
+    "uv.lock",
+    "yarn.lock",
 }
 # Machine-generated lockfiles: deterministic L0 tools (osv-scanner, trivy, gitleaks) scan them directly on disk
 # regardless of MAX_FILE_BYTES. Small ones still enter the bundle; an oversized one is excluded as scanned by L0, so that

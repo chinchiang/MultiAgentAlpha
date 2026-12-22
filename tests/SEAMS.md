@@ -1006,6 +1006,13 @@ so the patch reaches the next `build_context`. `_read_raw` reads `mara.context.r
 when it is given no `limit`. The cases a parser cannot take run `build_context` in a child process, since libyaml can
 crash the process. `test_lockfile_content.py`, `test_arch_lockfile_multilang_batching.py`.
 
+`test_context_increment.py` reads `mara.context.repo_map.MANIFESTS` and `mara.context.repo_map.LOCKFILES` as sets of
+file names and holds the second within the first, so a rename of either, or a type with no set difference, breaks it.
+Its test of a lockfile in an increment commits a target in `tmp_path` with real git, calls
+`mara.context.repo_map.restrict_to_increment` with `"HEAD~1"` on what `build_context` gives, and reads the context's
+`content` and `excluded` by path: the narrowing is read from the context the function changes in place, not from what it
+returns.
+
 ## The CSP extraction (`src/mara/tools/csp_eval.py`)
 
 The tests call `mara.tools.csp_eval.extract_policies(root, skipped)` on a directory of their own in `tmp_path`. They
