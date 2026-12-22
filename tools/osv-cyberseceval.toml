@@ -5,7 +5,7 @@
 # Two sources:
 #  - semgrep 1.179.0 is in the closure because CodeShield's insecure-code detector looks up semgrep-core when it is imported
 #    (CodeShield/insecure_code_detector/oss.py), and benchmark/run.py imports a module that imports CodeShield. It pins mcp==1.29.0,
-#    opentelemetry-api~=1.37.0 and wcmatch~=8.3 exactly as in tools/semgrep-requirements.txt, so the same eight advisories carry the same dated
+#    opentelemetry-api~=1.37.0 and wcmatch~=8.3 exactly as in tools/semgrep-requirements.txt, so the same nine advisories carry the same dated
 #    entries as tools/osv-semgrep.toml (reviewed in docs/cve-2026-59951-exception-review-2026-10-16.md). Here semgrep is never
 #    started at all: the prompt-injection and mitre-frr benchmarks do not call it. Remove them with the entries there.
 #  - setuptools 81.0.0 is the newest release with pkg_resources, which benchmark/autopatching_benchmark.py and arvo_utils.py
@@ -65,6 +65,11 @@ reason = "setuptools Windows path escape through namespace_packages.txt during a
 id = "CVE-2026-132276"
 ignoreUntil = 2027-03-31
 reason = "wcmatch polynomial-time ReDoS when matching untrusted names against multi-star patterns (GHSA-53pm-wgxf-c6qf); fixed in wcmatch 11.2, but semgrep 1.179.0-1.186.0 pin wcmatch~=8.3 so the closure cannot take it. semgrep calls wcmatch only in TargetManager, globmatch of each target path against the path include and exclude patterns of the rules it runs; the reviewed repository controls the paths but no pattern (MARA passes --x-ignore-semgrepignore-files, and the pinned rules are hash-locked). Those rules hold at most two single stars in a segment; their 224 globs against crafted paths (a 4000-byte path, the advisory's 255-byte names) took at most 0.024 s a match (wcmatch 8.5.2, 2026-11-21). Re-check at a semgrep release that relaxes the pin, or when the pinned rules change."
+
+[[IgnoredVulns]]
+id = "CVE-2026-141598"
+ignoreUntil = 2027-03-31
+reason = "wcmatch polynomial-time ReDoS when matching untrusted paths against patterns with several `**` (GLOBSTAR) (GHSA-5fhc-4v76-7q52); fixed in wcmatch 13.0.0, but semgrep 1.179.0-1.190.0 pin wcmatch~=8.3 so the closure cannot take it. semgrep calls wcmatch only in TargetManager, globmatch with GLOBSTAR of each target path against the path include and exclude patterns of the rules it runs; the reviewed repository controls the paths but no pattern (MARA passes --x-ignore-semgrepignore-files, and the pinned rules are hash-locked). Of the 46 globs of the 12 rule directories tools/versions.lock passes, as semgrep scan's TargetManager preprocesses them (legacy_rule_filtering, its default), none holds three `**`, which the advisory needs; of the whole checkout's 224, five do, among them /**/wp-content/plugins/**/*.php/** of php/wordpress-plugins, which MARA does not run: against crafted paths that do not match it took at most 0.03 s at 4,000 bytes and 0.12 s at 8,000 (wcmatch 8.5.2, 2026-12-23). Re-check at a semgrep release that relaxes the pin, or when the pinned rules change."
 
 [[IgnoredVulns]]
 id = "CVE-2026-111182"
