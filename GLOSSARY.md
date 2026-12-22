@@ -187,6 +187,11 @@ What the judges' votes on one finding come to, from 0 to 1: of each judge family
 _中文_: 加權分數
 _Avoid_: consensus, weighted consensus, 共識分數, 加權共識 (the weighted score is one jury signal, not the agreement of the judges nor the jury outcome)
 
+**Lone judge family**:
+A judge family that votes, in both passes, the other way from every other judge family that votes on a finding (its independent judges whose replies were not voided). Policy P4 refuses judge weights under which a lone judge family decides the jury outcome; which sets of judges it reads, and when a vote decides, is in docs/adr/0015-lone-judge-family.md, and `mara.scoring.jury.lone_family_decisions` lists those decisions.
+_中文_: 單獨異議評審家族
+_Avoid_: dissenter, minority judge, outlier family (it is one family against all the others, not a minority of several)
+
 **Jury outcome**:
 What the pipeline itself concluded about a finding from the judges, skeptic, tools and evidence tier: accepted, rejected, dropped, or needing a human.
 _中文_: 評審團結論

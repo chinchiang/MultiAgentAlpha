@@ -38,6 +38,12 @@ The owner chose each bound on 2026-12-13. P4 now also fails a config that leaves
 As with every policy, a config that fails P4 does not load (`MaraConfig`'s validation), so `mara review` refuses it.
 `mara check-config` lists the reason.
 
+Amended by ADR 0015 (docs/adr/0015-lone-judge-family.md): P4 also refuses judge weights under which a lone judge
+family decides a jury outcome, since the bound on each judge's weight above relates no weight to another's. The bounds
+above stand as they were decided. The sentence that `suggest_weights` "now clamps to `MIN_JUDGE_WEIGHT` to 2.0", so
+that it no longer suggests a weight P4 refuses, no longer holds: a set of weights within those clamps can be one P4
+refuses under ADR 0015, until #655 holds the suggestion to it.
+
 ## Considered options
 
 - **Leave the bounds to the schema** (`ge=`/`le=` on the fields): rejected. The schema says what a value can mean;
