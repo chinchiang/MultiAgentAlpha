@@ -1,0 +1,75 @@
+focused: [tests/test_skills_lock.py]
+# skills-lock.json binds the agent skills: tests/test_skills_lock.py recomputes each skill folder's hash as the skills
+# CLI does and reports a mismatch, a folder with no entry, an entry with no folder, a folder that holds a symlink and a
+# lock of another version; each mutation breaks one part of the hash or of the report
+mutations:
+  - name: CRLF is kept in a file with no NUL byte
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_a_crlf_copy_of_a_skill_hashes_as_the_lf_one
+    old: '            content = content.replace(b"\r\n", b"\n")'
+    new: '            pass'
+  - name: CRLF is made LF in a file with a NUL byte too
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_generated_skills_hash_as_the_cli_hashes_them
+    old: '        if b"\0" not in content:'
+    new: '        if True:'
+  - name: a file's length is left out of the hash
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_every_skill_hashes_to_its_lock
+    old: 'digest.update(path.encode("utf-8") + b"\0" + str(len(content)).encode("ascii") + b"\0" + content)'
+    new: 'digest.update(path.encode("utf-8") + b"\0" + b"\0" + content)'
+  - name: a file's path is left out of the hash
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_every_skill_hashes_to_its_lock
+    old: 'digest.update(path.encode("utf-8") + b"\0" + str(len(content)).encode("ascii") + b"\0" + content)'
+    new: 'digest.update(b"\0" + str(len(content)).encode("ascii") + b"\0" + content)'
+  - name: the files are hashed in the order the walk gives
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_every_skill_hashes_to_its_lock
+    old: '    for path in sorted(files, key=lambda p: p.encode("utf-8")):'
+    new: '    for path in files:'
+  - name: a metadata.json file is hashed
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_the_files_and_directories_the_cli_leaves_out_are_not_hashed
+    old: 'EXCLUDED_NAMES = {"metadata.json"}  # a file or a directory'
+    new: 'EXCLUDED_NAMES: set[str] = set()'
+  - name: a directory named metadata.json is hashed
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_the_files_and_directories_the_cli_leaves_out_are_not_hashed
+    old: '        if (path.is_dir() or any(part in EXCLUDED_NAMES for part in rel.parts)'
+    new: '        if (path.is_dir() or rel.name in EXCLUDED_NAMES'
+  - name: a skill folder that holds a symlink is compared
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_a_skill_folder_that_holds_a_symlink_is_reported
+    old: '        elif links := symlinks(folders[name]):'
+    new: '        elif False:'
+  - name: a __pycache__ directory is hashed
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_the_files_and_directories_the_cli_leaves_out_are_not_hashed
+    old: 'EXCLUDED_DIRS = {".git", "__pycache__", "__pypackages__"}'
+    new: 'EXCLUDED_DIRS = {".git", "__pypackages__"}'
+  - name: a lock of another version is compared
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_a_lock_of_another_version_is_reported_and_not_compared
+    old: '    if lock.get("version") != LOCK_VERSION:'
+    new: '    if False:'
+  - name: a lock entry with no folder is not reported
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_a_lock_entry_with_no_folder_is_reported
+    old: '            problems.append(f"{name}: in {LOCK}, but {SKILLS / name} is not there")'
+    new: '            pass'
+  - name: a skill folder with no lock entry is not reported
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_a_skill_folder_with_no_lock_entry_is_reported
+    old: '            problems.append(f"{name}: {SKILLS / name} has no entry in {LOCK}")'
+    new: '            pass'
+  - name: a hash mismatch is not reported
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_a_changed_byte_of_a_skill_file_is_a_mismatch
+    old: '            problems.append(f"{name}: {SKILLS / name} hashes to {got}, {LOCK} records {entries[name][''computedHash'']}")'
+    new: '            pass'
+  - name: only the files at a skill folder's top are hashed
+    file: tests/test_skills_lock.py
+    caught_by: tests/test_skills_lock.py::test_every_skill_hashes_to_its_lock
+    old: '    for path in folder.rglob("*"):'
+    new: '    for path in folder.glob("*"):'
