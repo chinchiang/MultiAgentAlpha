@@ -1,0 +1,44 @@
+focused:
+  - tests/test_pipeline_mock.py::test_ballot_log_distinguishes_missing_answers_from_negative_verdicts
+  - tests/test_audit.py::test_the_log_tags_say_what_the_record_counts
+  - tests/test_calibration_run.py::test_expired_bedrock_session_stops_before_the_next_sample
+  - tests/test_calibration.py::test_live_calibration_refuses_mixed_configurations_before_writing_evidence
+mutations:
+  - name: a refused skeptic answered every finding
+    file: src/mara/ballot_round.py
+    old: '{len(v)}/{len(fs)} verdict(s)'
+    new: '{len(fs)}/{len(fs)} verdict(s)'
+    caught_by: tests/test_pipeline_mock.py::test_ballot_log_distinguishes_missing_answers_from_negative_verdicts
+  - name: missing red team notes count as returned
+    file: src/mara/ballot_round.py
+    old: '{len(n)}/{len(fs)} note(s)'
+    new: '{len(fs)}/{len(fs)} note(s)'
+    caught_by: tests/test_pipeline_mock.py::test_ballot_log_distinguishes_missing_answers_from_negative_verdicts
+  - name: a log counts invalid items but misses invalid replies
+    file: src/mara/audit.py
+    old: 'invalid = sum(_invalid_items(r) for r in records)'
+    new: 'invalid = sum(r.invalid_items for r in records)'
+    caught_by: tests/test_audit.py::test_the_log_tags_say_what_the_record_counts
+  - name: the AWS check accepts deferred credentials without resolving them
+    file: scripts/calibration_run.py
+    old: '        credentials.get_frozen_credentials()'
+    new: '        return True'
+    caught_by: tests/test_calibration_run.py::test_expired_bedrock_session_stops_before_the_next_sample
+  - name: the last sample may use a different configuration
+    file: scripts/calibrate.py
+    old: 'if any(rep["config_hash"] != runs[0][1]["config_hash"] for _, rep, _ in runs):'
+    new: 'if any(rep["config_hash"] != runs[0][1]["config_hash"] for _, rep, _ in runs[:-1]):'
+    error: Failed
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_mixed_configurations_before_writing_evidence
+  - name: equal non-string config hashes count as evidence
+    file: scripts/calibrate.py
+    old: 'not isinstance(digest, str) or not digest.strip()'
+    new: 'not digest or (isinstance(digest, str) and not digest.strip())'
+    error: Failed
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_mixed_configurations_before_writing_evidence
+  - name: expiry after an AWS refresh escapes the credential check
+    file: scripts/calibration_run.py
+    old: 'except (BotoCoreError, ClientError, OSError, RuntimeError):'
+    new: 'except (BotoCoreError, ClientError, OSError):'
+    error: RuntimeError
+    caught_by: tests/test_calibration_run.py::test_expired_bedrock_session_stops_before_the_next_sample

@@ -2,10 +2,13 @@
 
   python3 scripts/calibration_run.py --mode mock [--date YYYY-MM-DD] [--report <path>]
       reproducible locally: the label-driven mock families review every calib/samples/* target.
-  python3 scripts/calibration_run.py --mode live --config config/mara.yaml [--date ...]
+  python3 scripts/calibration_run.py --mode live --config config/local/mara.yaml [--date ...]
       on a host that reaches the three families' endpoints: `mara check-config`, then `mara review`
       on every sample with the live config, then scripts/calibrate.py --mode live. Refused when the
       config contains a mock provider, so a mock run can never be labelled live.
+
+Before each live sample with Bedrock, resolve the AWS credential chain. Stop before starting the review if
+credentials cannot be obtained. This check cannot guarantee that the session will last through the review.
 
 In either mode it stops, exit 1, at the first sample whose review holds a failed call (GLOSSARY.md, **Failed call**:
 any `<role>_errors`, mara.audit.failed_calls), naming each role, family and provider code, before the next sample's
@@ -20,7 +23,8 @@ The report carries YAML front matter (mode, date, families, samples, labels, too
 model_eval) that governance check G-9 reads; calibrate.py also refuses --mode live when any run's
 provider_mode is not live, or when any review holds a failed call. After the reviews, the locked deterministic tools (semgrep, osv-scanner,
 gitleaks) scan every sample and their SARIF is stored under calib-out/<sample>/tools/ as a second
-reference label set for calibrate.py (assessment #10). After a live run, commit calib/history.json and calib/latest.json together with the report: policy P8 verifies calib/latest.json from the repository.
+reference label set for calibrate.py (assessment #10). After a live run, commit the report and the evidence files
+that changed (scripts/calibrate.py). Policy P8 verifies calib/latest.json from the repository.
 """
 
 from __future__ import annotations
@@ -45,6 +49,24 @@ def said(r: subprocess.CompletedProcess) -> str:
     """Every line a child said, its stdout's then its stderr's, for a failure to show what it said before the line that
     ends it."""
     return "\n".join([*r.stdout.strip().splitlines(), *r.stderr.strip().splitlines()])
+
+
+def bedrock_credentials_ready() -> bool:
+    """Resolve the AWS credential chain now, including deferred SSO credentials. May contact AWS.
+    This does not call a model or check permission to invoke it.
+    """
+    import boto3
+    from botocore.exceptions import BotoCoreError, ClientError
+
+    try:
+        credentials = boto3.Session().get_credentials()
+        if credentials is None:
+            return False
+        credentials.get_frozen_credentials()
+    except (BotoCoreError, ClientError, OSError, RuntimeError):
+        # An SDK error may contain details of a profile or token cache.
+        return False
+    return True
 
 
 def main() -> int:
@@ -89,7 +111,12 @@ def main() -> int:
     if not samples:
         print(f"ERROR: no samples under {a.samples_dir}", file=sys.stderr)
         return 2
+    bedrock = any(m.provider == "bedrock" for m in cfg.models)
     for s in samples:
+        if bedrock and not bedrock_credentials_ready():
+            print(f"ERROR: AWS credentials unavailable before {s.name}. Check the AWS credential chain "
+                  "or run aws sso login for the selected SSO profile, then restart calibration.", file=sys.stderr)
+            return 1
         out = a.out_dir / s.name
         # a previous run's report must never stand in for this one
         (out / "report.json").unlink(missing_ok=True)

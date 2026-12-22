@@ -366,3 +366,15 @@ def test_a_retried_skeptic_counts_only_the_answer_it_used(tmp_path):
     assert list(ballots.skeptic) == [f.id] and ballots.skeptic[f.id].source_family == ModelFamily.NEMOTRON
     assert not ballots.unchallenged
     assert panel.audit["skeptic_invalid_items"] == 0 and panel.audit["skeptic_retries"] == 1
+
+
+def test_ballot_log_distinguishes_missing_answers_from_negative_verdicts(tmp_path):
+    from tests.fake_panel import REFUSAL, Panel, items
+
+    missing = items(lambda _: {}, drop=1)
+    panel = Panel().queue("skeptic", REFUSAL).queue("redteam", missing, missing)
+    ballots = panel.run(_ctx(tmp_path), scored_rows.found_by([_finding()], ModelFamily.ANTHROPIC))
+    assert not ballots.skeptic and not ballots.redteam
+    assert panel.audit["redteam_retries"] == 1 and panel.audit["redteam_invalid_items"] == 1
+    assert "L3: skeptic nemotron: 0/1 verdict(s) [REFUSED]" in panel.log
+    assert "L3: red team deepseek: 0/1 note(s) [INVALID ITEMS: 1]" in panel.log

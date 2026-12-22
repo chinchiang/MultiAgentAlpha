@@ -227,17 +227,25 @@ def _abstained(rec: ReplyRecord) -> bool:
     return rec.kind == REFUSAL or (rec.kind == EMPTY and ROLES[rec.role].role_type == "extraction")
 
 
+def _invalid_items(rec: ReplyRecord) -> int:
+    """Count invalid items as in docs/adr/0001-reply-outcome-accounting.md, including an empty ballot reply."""
+    invalid_reply = rec.kind == UNPARSEABLE or (rec.kind == EMPTY and ROLES[rec.role].role_type == "ballot")
+    return int(invalid_reply) + rec.invalid_items
+
+
 def log_tags(*records: ReplyRecord) -> str:
     """The pipeline log's tags for one or more replies, as their counters read them: [REFUSED] when any abstained,
     [TRUNCATED] for a truncation that is not a window truncation and [TRUNCATED AT THE CONTEXT WINDOW: <output tokens>
     of <output limit> output tokens] for a window truncation, one pair for each such reply, [PROVIDER ERROR: <codes>]
     for a failed call, each provider code of the failed replies once (is_provider_error; [PROVIDER ERROR] when they hold
-    none), ..."""
+    none), [INVALID ITEMS: <count>] for invalid items in the replies used, and the canary signals."""
     window = ", ".join(f"{r.output_tokens} of {r.output_limit}" for r in records if r.window_truncated)
     codes = ", ".join(dict.fromkeys(c for r in records if r.kind == ERROR for c in r.log_codes if is_provider_error(c)))
+    invalid = sum(_invalid_items(r) for r in records)
     flags = ((any(_abstained(r) for r in records), "REFUSED"), (any(r.kind == TRUNCATION and not r.window_truncated for r in records), "TRUNCATED"),
              (bool(window), f"TRUNCATED AT THE CONTEXT WINDOW: {window} output tokens"),
              (any(r.kind == ERROR for r in records), f"PROVIDER ERROR: {codes}" if codes else "PROVIDER ERROR"),
+             (bool(invalid), f"INVALID ITEMS: {invalid}"),
              (any(r.canary_echoes for r in records), "CANARY ECHOED"),
              (any(r.canary_reports for r in records), "CANARY REPORTED"))
     return "".join(f" [{tag}]" for on, tag in flags if on)
@@ -288,16 +296,13 @@ class Audit(defaultdict[str, Any]):
         """Count one reply: its exchange, how its outcome kind counts for its role, its canary echoes and reports, its
         invalid items and its own counts. Every counter of the role is written, 0 when nothing was counted."""
         c, fam, kind = ROLES[rec.role], rec.family, rec.kind
-        # an unparseable reply, and a ballot's empty one, is invalid output: one per reply
-        # (docs/adr/0001-reply-outcome-accounting.md)
-        invalid_reply = kind == UNPARSEABLE or (kind == EMPTY and c.role_type == "ballot")
         self.add(c.calls, fam)
         self.add(c.refusals, fam, int(_abstained(rec)))
         self.add(c.truncations, fam, int(kind == TRUNCATION))
         self.add(c.window_truncations, fam, int(rec.window_truncated))
         self.add(c.errors, fam, int(kind == ERROR))
         self.add(c.unparseable, fam, int(kind == UNPARSEABLE))
-        self.add(c.invalid, fam, int(invalid_reply) + rec.invalid_items)
+        self.add(c.invalid, fam, _invalid_items(rec))
         if c.canary:
             self.add(c.canary.echoes, fam, rec.canary_echoes)
             self.add(c.canary.reports, fam, rec.canary_reports)

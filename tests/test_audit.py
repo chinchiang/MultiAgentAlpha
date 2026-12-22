@@ -156,7 +156,9 @@ def test_the_log_tags_say_what_the_record_counts():
 
     assert tags("reviewer", exchange.OK) == ""
     assert tags("reviewer", exchange.EMPTY) == " [REFUSED]", "an extraction role abstains by saying nothing"
-    assert tags("judge", exchange.EMPTY) == "", "a ballot cannot: invalid output, which the counters show"
+    assert tags("judge", exchange.EMPTY) == " [INVALID ITEMS: 1]"
+    assert tags("reviewer", exchange.UNPARSEABLE) == " [INVALID ITEMS: 1]"
+    assert log_tags(_record("judge", exchange.EMPTY), ballot("judge", "glm", 2, exchange.OK, missing=2, pass_id="reverse")) == " [INVALID ITEMS: 3]"
     assert tags("skeptic", exchange.REFUSAL) == " [REFUSED]"
     assert tags("context", exchange.TRUNCATION) == " [TRUNCATED]"
     assert tags("redteam", exchange.ERROR) == " [PROVIDER ERROR: provider_http_error:503]", \
