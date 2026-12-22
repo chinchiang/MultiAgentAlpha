@@ -1,0 +1,67 @@
+focused: [tests/test_calibration.py, tests/test_audit_names.py]
+mutations:
+  - name: overlapping F1 intervals are not read
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_families_whose_f1_intervals_overlap_are_suggested_equal_weights
+    old: '        if lo_a <= hi_b and lo_b <= hi_a:'
+    new: '        if False:'
+  - name: a family not suggested its computed weight is suggested it anyway
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_families_whose_f1_intervals_overlap_are_suggested_equal_weights
+    old: '        out[fam].update(suggested=because is None, suggested_weight=out[fam]["weight"] if because is None else 1.0,'
+    new: '        out[fam].update(suggested=because is None, suggested_weight=out[fam]["weight"],'
+  - name: the F1 interval is the Jaccard index's, not mapped to F1
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_families_whose_f1_intervals_overlap_are_suggested_equal_weights
+    old: '    return 2 * lo / (1 + lo), 2 * hi / (1 + hi)'
+    new: '    return lo, hi'
+  - name: the interval is far narrower than 95%
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_families_whose_f1_intervals_overlap_are_suggested_equal_weights
+    old: 'WILSON_Z = 1.959964  # the two-sided 95% normal quantile of the F1 interval'
+    new: 'WILSON_Z = 0.1  # the two-sided 95% normal quantile of the F1 interval'
+  - name: weights P4 refuses are suggested
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_computed_weights_that_policy_p4_refuses_are_not_suggested
+    old: '        elif not (p4 := _weights_p4(panel, {fam: out[fam]["weight"] for fam in families})).passed:'
+    new: '        elif False:'
+  - name: P4 is read with the config's weights, not the computed ones
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_computed_weights_that_policy_p4_refuses_are_not_suggested
+    old: '        elif not (p4 := _weights_p4(panel, {fam: out[fam]["weight"] for fam in families})).passed:'
+    new: '        elif not (p4 := _weights_p4(panel, {})).passed:'
+  - name: the calibration does not hand the panel of its config to the suggestion
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_calibration_holds_its_suggestion_to_p4_on_the_panel_of_the_config_it_is_given
+    old: '    weights = suggest_weights(stats, rel, families, model_eval, rates=rates, refuted_rates=refuted, panel=panel)'
+    new: '    weights = suggest_weights(stats, rel, families, model_eval, rates=rates, refuted_rates=refuted)'
+  - name: a ballot role's invalid output is over its calls, not its items
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_a_role_s_invalid_rate_is_over_its_items_and_the_discount_reads_it
+    old: '            r[f"{role}_invalid_rate"] = over_items(fam, counters.invalid, counters.local["findings"][0],'
+    new: '            r[f"{role}_invalid_rate"] = over_items(fam, counters.invalid, counters.calls,'
+  - name: an invalid rate may exceed 1
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_a_role_s_invalid_rate_is_over_its_items_and_the_discount_reads_it
+    old: '        return agg[fam][invalid] / max(passes * agg[fam][items], agg[fam][invalid]) if agg[fam][invalid] else 0.0'
+    new: '        return agg[fam][invalid] / max(passes * agg[fam][items], 1) if agg[fam][invalid] else 0.0'
+  - name: a review made before reviewer items existed is measured on them
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_a_review_made_before_reviewer_items_existed_has_no_reviewer_invalid_rate
+    old: '    reviewer_items = exchange_version(runs) >= REVIEWER_ITEMS_SINCE'
+    new: '    reviewer_items = True'
+  - name: the report does not say why the computed weights are not suggested
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_the_report_gives_the_f1_intervals_and_says_why_the_computed_weights_are_not_suggested
+    old: '    L += ["", f"計算權重不建議採用，改建議等權重：{because}。" if because else "計算權重即建議權重：各家族的 F1 區間互不重疊，政策 P4 也接受。"]'
+    new: '    L += ["", "計算權重不建議採用，改建議等權重。" if because else "計算權重即建議權重：各家族的 F1 區間互不重疊，政策 P4 也接受。"]'
+  - name: a judge's items are its forward pass alone
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_a_role_s_invalid_rate_is_over_its_items_and_the_discount_reads_it
+    old: 'JUDGE_PASSES = 2  # a judge is asked about each finding in a forward and a reverse pass (mara.ballot_round)'
+    new: 'JUDGE_PASSES = 1  # a judge is asked about each finding in a forward and a reverse pass (mara.ballot_round)'
+  - name: computed weights are suggested with no panel to check P4 on
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_without_a_panel_to_check_p4_on_the_computed_weights_are_not_suggested
+    old: '            because = "the calibration''s config could not be read, so policy P4 could not be checked on its panel"'
+    new: '            pass'

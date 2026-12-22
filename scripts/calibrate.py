@@ -18,8 +18,13 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
     (assessment #60); every live result is written to calib/latest.json, and policy P8 allows
     gate.unsupervised_reject_allowed only while that result is a pass - a failing run withdraws an
     earlier pass instead of leaving it in force
-  - suggested family weights, clamped to [mara.policy.MIN_JUDGE_WEIGHT, 2.0] (0.25: policy P4 refuses a judge weighing
-    less, docs/adr/0012-gate-bounds.md), with the sample sizes behind them
+  - per family each role's invalid output rate: its invalid items over the items it handled (audit_rates)
+  - computed family weights, clamped to [mara.policy.MIN_JUDGE_WEIGHT, 2.0] (0.25: policy P4 refuses a judge weighing
+    less, docs/adr/0012-gate-bounds.md), with the sample sizes behind them and each family's F1 with its 95% interval
+    (f1_interval: the Wilson score interval of the Jaccard index, mapped to F1); they are the suggested weights only
+    when no two families' intervals overlap and P4 admits them on the panel of the config the calibration reads
+    (--config, else the workspace's config/mara.yaml; no lone judge family decides, docs/adr/0015-lone-judge-family.md),
+    and otherwise every family is suggested 1.0, as when that config cannot be read (suggest_weights)
 
 It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs write calib/latest.json and update
 calib/history.json when alpha is available. Commit the evidence files that changed together with the report,
@@ -34,7 +39,9 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import itertools
 import json
+import math
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -44,12 +51,13 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from mara import panel_admission as adm  # noqa: E402
 from mara.audit import ROLES, Count, alpha, by_family, by_pair, failed_calls  # noqa: E402
+from mara.config import INVALID_FILE_ERRORS, MaraConfig, load_config  # noqa: E402
 from mara.decisions import Decision, TrainingRequirement, select  # noqa: E402
 from mara.decisions import load as load_decision_dir  # noqa: E402
 from mara.evidence import header_fields  # noqa: E402
 from mara.identity import NEAR_LINES, norm_path, same_place  # noqa: E402
 from mara.panel_admission import Measurement  # noqa: E402
-from mara.policy import MIN_JUDGE_WEIGHT  # noqa: E402
+from mara.policy import MIN_JUDGE_WEIGHT, PolicyResult, p4_gate_bounds  # noqa: E402
 from mara.reviewed_content import ReviewedContent  # noqa: E402
 from mara.schemas import ConsensusResult  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
@@ -89,6 +97,18 @@ def apply_decisions(usable: list[Decision], labels: list[dict]) -> tuple[list[di
         elif d.decision == "false_positive":
             applied += 1  # confirmed false positive: no label, the finding keeps counting as fp
     return labels, applied
+
+
+def load_panel(workspace: Workspace, config: Path | None = None) -> MaraConfig | None:
+    """The panel of the MARA config the calibration ran with (the same file training_requirement reads), its policies
+    not checked, for suggest_weights to hold the computed weights to policy P4; None, said on stderr, when the file
+    cannot be read as a config."""
+    path = config or resolve("config/mara.yaml", workspace.root)
+    try:
+        return load_config(path, workspace, enforce_policies=False)
+    except INVALID_FILE_ERRORS as e:
+        print(f"P4: {path} cannot be read as a config ({e}); the computed weights are not suggested, as P4 cannot be checked", file=sys.stderr)
+        return None
 
 
 def training_requirement(workspace: Workspace, config: Path | None = None) -> TrainingRequirement:
@@ -192,11 +212,25 @@ def family_metrics(runs):
 
 
 def audit_rates(runs, families):
+    """Per family, each role's refusal rate over its calls and its invalid output rate over its items: the invalid items
+    (an unparseable or empty ballot reply counting one, mara.audit) over the items the role handled, or over the invalid
+    items when they are more, so that the rate is at most 1. The items handled are the findings of the reviewer's
+    replies, the findings a skeptic or red-team exchange was asked about, and for the judge twice its `judge_items`:
+    each finding is asked about in a forward and a reverse pass, and `judge_items` counts the forward pass only
+    (mara.agents.judge). The reviewer's rate is None for runs made before exchange version 8, which counted no reviewer
+    items (REVIEWER_ITEMS_SINCE), and a role's is None when no run counted its items."""
     agg = defaultdict(lambda: defaultdict(int))
     for _, rep, _ in runs:
         for fam, counters in by_family(rep["bias_audit"]).items():
             for key, v in counters.items():
                 agg[fam][key] += v
+    reviewer_items = exchange_version(runs) >= REVIEWER_ITEMS_SINCE
+
+    def over_items(fam: str, invalid: str, items: str, counted: bool = True, passes: int = 1) -> float | None:
+        if not counted or items not in agg[fam]:
+            return None
+        return agg[fam][invalid] / max(passes * agg[fam][items], agg[fam][invalid]) if agg[fam][invalid] else 0.0
+
     rows = {}
     for fam in families:
         reviewer = ROLES["reviewer"]  # the counters' names are the audit's (mara.audit.ROLES), never typed here
@@ -209,7 +243,7 @@ def audit_rates(runs, families):
             "canary_rate": agg[fam][reviewer.canary.echoes] / calls,
             "unverified_quotes": agg[fam][reviewer.local["unverified_quotes"][0]],
             "invalid": agg[fam][reviewer.invalid],
-            "invalid_rate": agg[fam][reviewer.invalid] / calls,
+            "invalid_rate": over_items(fam, reviewer.invalid, reviewer.local["items"][0], reviewer_items),
         }
         # L3/L4 roles run per finding, not per call; report each role's refusals and invalid
         # output per family (assessment #30/#38) instead of hiding them in pipeline totals
@@ -218,7 +252,8 @@ def audit_rates(runs, families):
             role_calls = agg[fam][counters.calls] or 1
             r[f"{role}_calls"] = agg[fam][counters.calls]
             r[f"{role}_refusal_rate"] = agg[fam][counters.refusals] / role_calls
-            r[f"{role}_invalid_rate"] = agg[fam][counters.invalid] / role_calls
+            r[f"{role}_invalid_rate"] = over_items(fam, counters.invalid, counters.local["findings"][0],
+                                                   passes=JUDGE_PASSES if role == "judge" else 1)
         skeptic = ROLES["skeptic"]
         r["skeptic_refuted"] = agg[fam][skeptic.local["refuted"][0]]
         r["skeptic_unverified_controls"] = agg[fam][skeptic.local["unverified_controls"][0]]
@@ -226,6 +261,7 @@ def audit_rates(runs, families):
     return rows
 
 
+JUDGE_PASSES = 2  # a judge is asked about each finding in a forward and a reverse pass (mara.ballot_round)
 REVIEWER_ITEMS_SINCE = 8  # the exchange version from which reports count reviewer_items (mara.exchange)
 
 
@@ -549,8 +585,40 @@ def _penalty() -> float:
         return 0.8
 
 
+WILSON_Z = 1.959964  # the two-sided 95% normal quantile of the F1 interval
+
+
+def f1_interval(tp: int, fp: int, fn: int) -> tuple[float, float]:
+    """The 95% confidence interval of a family's F1 on its label counts: the Wilson score interval of the Jaccard index
+    J = tp / (tp + fp + fn), a binomial proportion over those counts, mapped to F1 = 2J / (1 + J), which rises with J.
+    (0.0, 1.0) when there is no count."""
+    n, z = tp + fp + fn, WILSON_Z
+    if not n:
+        return 0.0, 1.0
+    j = tp / n
+    centre = (j + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(j * (1 - j) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    lo, hi = max(0.0, centre - half), min(1.0, centre + half)
+    return 2 * lo / (1 + lo), 2 * hi / (1 + hi)
+
+
+def _weights_p4(panel: MaraConfig, weights: dict[str, float]) -> PolicyResult:
+    """Policy P4 on `panel` with each judge of a family in `weights` weighing what it gives (docs/adr/0015-lone-judge-family.md)."""
+    raw = panel.model_dump(mode="json")
+    judges = set(panel.roles.judges)
+    raw["models"] = [dict(m, weight=weights[m["family"]]) if m["name"] in judges and m["family"] in weights else m
+                     for m in raw["models"]]
+    return p4_gate_bounds(MaraConfig.model_validate(raw, context={"skip_policies": True}))
+
+
 def suggest_weights(stats, rel, families, model_eval: dict | None = None, penalty: float | None = None,
-                    rates: dict | None = None, refuted_rates: dict | None = None):
+                    rates: dict | None = None, refuted_rates: dict | None = None, panel: MaraConfig | None = None):
+    """Per family, the weight its labels, its Dawid-Skene reliability, its refuted and invalid output rates and its G-8
+    verdict compute (`weight`), its F1 with its interval (f1_interval), and the weight suggested. The computed weights
+    are suggested when no two families' F1 intervals overlap and policy P4 admits them on `panel`, the panel of the
+    config the calibration ran with; otherwise, and when there is no panel to check them on, every family is suggested
+    1.0, under which no lone judge family decides on any panel (docs/adr/0015-lone-judge-family.md), and `not_suggested_because` says why
+    (suggestion_reason reads it)."""
     penalty = _penalty() if penalty is None else penalty
     out = {}
     for fam in families:
@@ -567,9 +635,12 @@ def suggest_weights(stats, rel, families, model_eval: dict | None = None, penalt
         refuted = (refuted_rates or {}).get(fam, 0.0)
         if refuted:
             w = round(w * (1 - refuted), 2)
-        # chronically unusable output (invalid shapes, dropped findings) discounts the family too
+        # chronically unusable output (invalid shapes, dropped findings) discounts the family too: the highest of its
+        # roles' invalid output rates, each over that role's items (audit_rates); a rate not measured is left out
         r = (rates or {}).get(fam, {})
-        invalid_rate = max([r.get(k, 0.0) for k in ("invalid_rate", "skeptic_invalid_rate", "judge_invalid_rate", "redteam_invalid_rate")] or [0.0])
+        measured = [v for k in ("invalid_rate", "skeptic_invalid_rate", "judge_invalid_rate", "redteam_invalid_rate")
+                    if (v := r.get(k)) is not None]
+        invalid_rate = max(measured or [0.0])
         if invalid_rate > 0.10:
             w = round(w * 0.8, 2)
         verdict = ((model_eval or {}).get("families", {}).get(fam) or {}).get("verdict", {}).get("overall", "none")
@@ -577,10 +648,31 @@ def suggest_weights(stats, rel, families, model_eval: dict | None = None, penalt
         if penalised:
             w = round(w * penalty, 2)
         w = max(MIN_JUDGE_WEIGHT, min(2.0, w))
-        out[fam] = {"precision": prec, "recall": recall, "f1": f1, "n_labels": tp + fn, "ds_reliability": rel.get(fam), "weight": w,
-                    "model_eval": verdict, "penalised": penalised, "skeptic_refuted_rate": round(refuted, 3),
-                    "invalid_output_rate": round(invalid_rate, 3), "invalid_discounted": invalid_rate > 0.10}
+        out[fam] = {"precision": prec, "recall": recall, "f1": f1, "f1_interval": f1_interval(tp, fp, fn), "n_labels": tp + fn,
+                    "ds_reliability": rel.get(fam), "weight": w, "model_eval": verdict, "penalised": penalised,
+                    "skeptic_refuted_rate": round(refuted, 3), "invalid_output_rate": round(invalid_rate, 3),
+                    "invalid_discounted": invalid_rate > 0.10}
+    because = None
+    for a, b in itertools.combinations(families, 2):
+        (lo_a, hi_a), (lo_b, hi_b) = out[a]["f1_interval"], out[b]["f1_interval"]
+        if lo_a <= hi_b and lo_b <= hi_a:
+            because = f"the F1 intervals of {a} and {b} overlap"
+            break
+    if because is None and families:
+        if panel is None:
+            because = "the calibration's config could not be read, so policy P4 could not be checked on its panel"
+        elif not (p4 := _weights_p4(panel, {fam: out[fam]["weight"] for fam in families})).passed:
+            because = f"policy P4 refuses the computed weights on the panel of the calibration's config: {p4.reason}"
+    for fam in families:
+        out[fam].update(suggested=because is None, suggested_weight=out[fam]["weight"] if because is None else 1.0,
+                        not_suggested_because=because)
     return out
+
+
+def suggestion_reason(weights: dict) -> str | None:
+    """Why suggest_weights suggests equal weights in place of the computed ones (the same for every family), or None
+    when it suggests the computed ones."""
+    return next(iter(weights.values()))["not_suggested_because"] if weights else None
 
 
 def front_matter(mode: str, date: str, families, runs, model_eval: dict | None, tool_labels: int = 0,
@@ -621,6 +713,11 @@ def admission_section(measured: dict[str, dict[str, Measurement]]) -> list[str]:
 def _excluded_reasons(aat: dict) -> str:
     by = aat.get("excluded_by_reason") or {}
     return "：" + "、".join(f"{_EXCLUDED_REASONS.get(k, k)} {n}" for k, n in by.items()) if by else ""
+
+
+def _rate(value: float | None) -> str:
+    """A rate as the report's tables show it: two decimals, n/a when it was not measured."""
+    return "n/a" if value is None else f"{value:.2f}"
 
 
 def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mode: str, date: str | None = None,
@@ -664,17 +761,19 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
         r = rates.get(fam, {})
         L.append(f"| {fam} | {r.get('calls', 0)} | {r.get('refusal_rate', 0):.2f} | {r.get('error_rate', 0):.2f} | {r.get('canary_rate', 0):.2f} | {r.get('unverified_quotes', 0)} | {r.get('invalid', 0)} |")
     L += ["", "### 2.1 L3/L4 每角色拒答與無效輸出（每家族）", "",
-          "L3/L4 以 finding 為單位呼叫；拒答（模型拒絕輸出）與無效輸出（格式或引用不可用）分開計數，",
+          "L3/L4 以 finding 為單位呼叫；拒答（模型拒絕輸出）與無效輸出（格式或引用不可用）分開計數。拒答率以呼叫數為分母，",
+          "無效率是無效輸出數除以該角色處理的項目數：skeptic 與 redteam 是被問到的 finding 數，judge 是正反兩次 pass 各問一次，"
+          "故為 finding 數的兩倍；無效輸出較多時以無效輸出數為分母，故不超過 1；未計項目數時記 n/a。",
           "refuted 但控制項引用無法在 bundle 中定位的 skeptic 裁決已降級為 weakened 並計入「未驗證控制」。", "",
           "| 家族 | skeptic 呼叫 | skeptic 拒答率 | skeptic 無效率 | 未驗證控制 | skeptic 否證數 | redteam 呼叫 | redteam 拒答率 | redteam 無效率 | judge 呼叫 | judge 拒答率 | judge 無效率 |",
           "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for fam in families:
         r = rates.get(fam, {})
         L.append(
-            f"| {fam} | {r.get('skeptic_calls', 0)} | {r.get('skeptic_refusal_rate', 0):.2f} | {r.get('skeptic_invalid_rate', 0):.2f} | "
+            f"| {fam} | {r.get('skeptic_calls', 0)} | {r.get('skeptic_refusal_rate', 0):.2f} | {_rate(r.get('skeptic_invalid_rate'))} | "
             f"{r.get('skeptic_unverified_controls', 0)} | {r.get('skeptic_refuted', 0)} | {r.get('redteam_calls', 0)} | "
-            f"{r.get('redteam_refusal_rate', 0):.2f} | {r.get('redteam_invalid_rate', 0):.2f} | {r.get('judge_calls', 0)} | "
-            f"{r.get('judge_refusal_rate', 0):.2f} | {r.get('judge_invalid_rate', 0):.2f} |"
+            f"{r.get('redteam_refusal_rate', 0):.2f} | {_rate(r.get('redteam_invalid_rate'))} | {r.get('judge_calls', 0)} | "
+            f"{r.get('judge_refusal_rate', 0):.2f} | {_rate(r.get('judge_invalid_rate'))} |"
         )
     L += admission_section(admission or {})
     L += ["", "## 3. judge 家族兩兩一致率與全域 α", "", "| 家族對 | 一致率（樣本平均） | 相關錯誤風險 |", "|---|---:|---|"]
@@ -684,8 +783,15 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
           "## 4. Dawid-Skene 無監督可靠度（僅用投票，不看標籤）", "", f"項目數 {n_items}", "", "| 家族 | 可靠度 |", "|---|---:|"]
     for fam, v in sorted(rel.items()):
         L.append(f"| {fam} | {v:.3f} |")
-    L += ["", "## 5. 建議家族權重（0.25–2.0，下限為政策 P4 對評審權重的下限；0.6×監督 F1 + 0.4×DS 可靠度；先按被否證率折抵，無效率>10% 再 ×0.8，G-8 未達門檻者再乘以懲罰係數）", "",
-          "| 家族 | precision | recall | F1 | DS 可靠度 | 被否證率 | 無效率 | G-8 評測 | 建議權重 | 標籤數 |", "|---|---:|---:|---:|---:|---:|---:|---|---:|---:|"]
+    L += ["", "## 5. 建議家族權重", "",
+          "計算權重：0.6 ×（0.5 + F1）+ 0.4 ×（2 × DS 可靠度），限制在 0.25–2.0（下限為政策 P4 對評審權重的下限）；先按被否證率折抵，"
+          "無效率（各角色（reviewer、skeptic、redteam、judge）的無效輸出數 ÷ 該角色處理的項目數，取最高者；reviewer 的項目數是它回覆中的 finding 數，"
+          "其餘見 2.1 節）> 10% 再 ×0.8，G-8 未達門檻者再乘以懲罰係數。",
+          "F1 區間：對 Jaccard 指數 tp ÷（tp + fp + fn）取 95% Wilson score 區間，再以 F1 = 2J ÷（1 + J）換算。"
+          "任兩個家族的區間重疊、政策 P4 不接受計算權重（在本次校準所用設定的面板上），或無法讀取該設定而未能檢查 P4，"
+          "即建議每個家族 1.0，計算權重列為不建議。", "",
+          "| 家族 | precision | recall | F1 | F1 95% 區間 | DS 可靠度 | 被否證率 | 無效率 | G-8 評測 | 計算權重 | 建議權重 | 標籤數 |",
+          "|---|---:|---:|---:|---|---:|---:|---:|---|---:|---:|---:|"]
     for fam in families:
         w = weights[fam]
         ev = w.get("model_eval", "none")
@@ -693,10 +799,14 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
             ev += "（已懲罰）"
         if w.get("invalid_discounted"):
             ev += "（無效率懲罰）"
-        L.append(f"| {fam} | {w['precision']:.2f} | {w['recall']:.2f} | {w['f1']:.2f} | "
+        lo, hi = w["f1_interval"]
+        computed = f"{w['weight']}" if w["suggested"] else f"{w['weight']}（不建議）"
+        L.append(f"| {fam} | {w['precision']:.2f} | {w['recall']:.2f} | {w['f1']:.2f} | [{lo:.2f}, {hi:.2f}] | "
                  f"{w['ds_reliability'] if w['ds_reliability'] is not None else 'n/a'} | {w.get('skeptic_refuted_rate', 0):.2f} | "
-                 f"{w.get('invalid_output_rate', 0):.2f} | {ev} | **{w['weight']}** | {w['n_labels']} |")
-    L += ["", "權重未自動寫入 `config/mara.yaml`；採用與否由人決定。標籤數低於 30 的家族權重只能視為方向，不能視為量測。", ""]
+                 f"{w.get('invalid_output_rate', 0):.2f} | {ev} | {computed} | **{w['suggested_weight']}** | {w['n_labels']} |")
+    because = suggestion_reason({f: weights[f] for f in families})
+    L += ["", f"計算權重不建議採用，改建議等權重：{because}。" if because else "計算權重即建議權重：各家族的 F1 區間互不重疊，政策 P4 也接受。"]
+    L += ["", "權重未自動寫入 `config/mara.yaml`；採用與否由人決定。", ""]
     L += ["## 6. 模型紅隊評測（G-8：garak 與 CyberSecEval 4）", ""]
     if model_eval:
         th = model_eval.get("thresholds", {})
@@ -838,7 +948,8 @@ def main() -> int:
     pair, alpha = judge_agreement(runs)
     rel, n_items, post = dawid_skene(runs)
     model_eval = load_model_eval(ws)
-    weights = suggest_weights(stats, rel, families, model_eval, rates=rates, refuted_rates=refuted)
+    panel = load_panel(ws, Path(args.config) if args.config else None)
+    weights = suggest_weights(stats, rel, families, model_eval, rates=rates, refuted_rates=refuted, panel=panel)
     aat = alternative_annotator_test(runs, load_decisions(anchors["decisions"]), post, training)
     tool_labels = load_tool_labels(out_dir)
     recall_rows = tool_recall(runs, tool_labels)
@@ -866,7 +977,11 @@ def main() -> int:
     print(f"tool reference labels: {n_tool_labels} finding(s) from {len(tool_labels)} sample(s)")
     for fam in families:
         w = weights[fam]
-        print(f"{fam:10s} P={w['precision']:.2f} R={w['recall']:.2f} F1={w['f1']:.2f} DS={w['ds_reliability']} weight={w['weight']}")
+        lo, hi = w["f1_interval"]
+        print(f"{fam:10s} P={w['precision']:.2f} R={w['recall']:.2f} F1={w['f1']:.2f} [{lo:.2f}, {hi:.2f}] DS={w['ds_reliability']} "
+              f"computed={w['weight']} suggested={w['suggested_weight']}")
+    if because := suggestion_reason(weights):
+        print(f"equal weights suggested: {because}")
     return 0
 
 
