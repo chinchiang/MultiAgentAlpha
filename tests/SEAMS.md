@@ -585,9 +585,10 @@ The number of accepted findings `scripts/semgrep_ci.py` reports is not a stable 
 `python.lang.security.audit.dangerous-subprocess-use-tainted-env-args` moves (a taint rule, found or not found from one
 scan to the next, at `scripts/calibration_run.py`, `scripts/osv_ci.py`, `scripts/semgrep_ci.py` and
 `scripts/trivy_ci.py`);
-`dangerous-subprocess-use-audit` is the same every time. The triage entries match by rule and path, so every position
-that moves is covered and the check's result does not change. A test or a script compares the untriaged count (0), not
-the accepted count.
+`dangerous-subprocess-use-audit` is the same every time. The triage entries match by rule, path and, where they list hashes, the snippet's hash,
+and the tainted-env-args entries pin each snippet that rule has reported in those files and that is still in them, so every position that moves is
+covered and the check's result does not change; one a scan does not find is printed as a STALE hash, which does not fail
+it. A test or a script compares the untriaged count (0), not the accepted count.
 
 One cause, seen on each run of #345 and #346, is a timeout: semgrep gives up on that rule for
 `tests/test_model_eval.py`, so its finding there is not counted. `scripts/semgrep_ci.py`'s clean line now says so

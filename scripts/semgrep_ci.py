@@ -2,8 +2,11 @@
 
   python3 scripts/semgrep_ci.py --target . --report semgrep.sarif --triage tools/semgrep-triage.yaml --timeout 30
       scan the repository (minus the triage file's `exclude` directories: the seeded fixtures); every
-      finding must be covered by a triage entry (rule + path glob + reason), otherwise exit 2. Covered
-      findings stay in the SARIF with a `suppressions` entry carrying the reason. A clean scan ends on
+      finding must be covered by a triage entry (rule + path glob + reason + expiry, and the hashes of the
+      snippets it accepts; load_triage says which entries may go without them), otherwise exit 2, each
+      untriaged finding printed with its snippet's hash. Covered findings stay in the SARIF with a
+      `suppressions` entry carrying the reason. An entry within ignore_expiry.WARN_DAYS of its expiry, or past it, is a GitHub warning; an
+      entry that accepts nothing, and a hash no finding has, are printed as STALE. A clean scan ends on
       "clean: <n> accepted finding(s), 0 untriaged", followed, when semgrep gave up on a rule for a file, by
       "; <n> timeout(s) (<files>)", a timeout being a rule semgrep gave up on for a file, each named on a line
       above it as its rule and file: that rule's findings in that file are missing.
@@ -23,6 +26,7 @@ Exit 0 clean, 2 untriaged findings or drift (job fails), 1 semgrep crashed (job 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import fnmatch
 import hashlib
 import json
@@ -34,6 +38,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import ignore_expiry  # noqa: E402
 
 from mara.tools import pins  # noqa: E402
 from mara.tools.runner import installed_manifest_entry, installed_version, tool_path, tools_dir  # noqa: E402
@@ -74,41 +81,77 @@ def check_pins(workspace: Workspace) -> tuple[Path, list[str]] | str:
 
 
 def load_triage(path: Path) -> tuple[list[dict], list[str]]:
-    """(accepted entries, directories to pass as --exclude)."""
+    """(accepted entries, directories to pass as --exclude). Exits with an error naming the entry when one lacks a rule,
+    a list of paths or a non-empty reason, when its `expired_at` is not a date (YAML's unquoted YYYY-MM-DD, with no
+    time), or when it lists no snippet hash (`snippet_sha256`) and one of its globs does not start with tests/: an
+    entry whose globs all do may accept its rule in the files they match, until its expiry."""
     d = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     entries = d.get("accepted") or []
     for i, e in enumerate(entries):
-        if not e.get("rule") or not e.get("paths") or not str(e.get("reason", "")).strip():
-            raise SystemExit(f"ERROR: {path} entry {i + 1} needs rule, paths and a non-empty reason")
+        if not e.get("rule") or not isinstance(e.get("paths"), list) or not e["paths"] or not str(e.get("reason", "")).strip():
+            raise SystemExit(f"ERROR: {path} entry {i + 1} needs rule, a list of paths and a non-empty reason")
+        if type(e.get("expired_at")) is not dt.date:
+            raise SystemExit(f"ERROR: {path} entry {i + 1} needs an expired_at date (YYYY-MM-DD, unquoted, no time)")
+        if not accepted_hashes(e) and not all(str(g).startswith("tests/") for g in e["paths"]):
+            raise SystemExit(f"ERROR: {path} entry {i + 1} needs snippet_sha256: only an entry whose globs all start with tests/ "
+                             "may go without")
     return entries, [str(x) for x in (d.get("exclude") or [])]
 
 
+def snippet_hash(snippet: str) -> str:
+    """The SHA-256, in hex, of a result's snippet text with its leading and trailing whitespace stripped."""
+    return hashlib.sha256(snippet.strip().encode()).hexdigest()
+
+
+def accepted_hashes(entry: dict) -> list[str]:
+    """The snippet hashes an entry accepts: its `snippet_sha256`, one string or a list of them; [] when it has none."""
+    hashes = entry.get("snippet_sha256") or []
+    return [str(hashes)] if isinstance(hashes, str) else [str(h) for h in hashes]
+
+
 def match_triage(rule_id: str, uri: str, entries: list[dict], snippet: str = "") -> dict | None:
+    """The first entry whose rule is `rule_id`, one of whose `paths` globs matches `uri` (fnmatch, whose `*` also
+    crosses `/`) and, when it lists snippet hashes, one of whose hashes is the snippet's; None when there is none."""
     for e in entries:
         if e["rule"] == rule_id and any(fnmatch.fnmatchcase(uri, str(g)) for g in e["paths"]):
-            if e.get("snippet_sha256") and hashlib.sha256(snippet.strip().encode()).hexdigest() != e["snippet_sha256"]:
+            if accepted_hashes(e) and snippet_hash(snippet) not in accepted_hashes(e):
                 continue
             return e
     return None
 
 
-def apply_triage(doc: dict, entries: list[dict]) -> tuple[list[str], list[str], list[dict]]:
-    """Tag covered results with a SARIF suppression. Returns (accepted lines, untriaged lines, stale entries)."""
-    accepted, untriaged, used = [], [], set()
+def apply_triage(doc: dict, entries: list[dict], today: dt.date | None = None) -> tuple[list[str], list[str], list[tuple[dict, str | None]]]:
+    """Tag covered results with a SARIF suppression. Returns (accepted lines, untriaged lines, stale pairs).
+
+    An entry whose `expired_at` is before `today` (default: the date today) accepts nothing and is not stale: the day
+    after its date, as ignore_expiry.expiring counts an exception expired. An untriaged line ends on the hash of its
+    snippet, the one an entry lists to accept it. A stale pair is (entry, None) for an entry that accepted no result,
+    and (entry, hash) for a hash an entry lists that none of the results it accepted had."""
+    today = today or dt.date.today()
+    live = [e for e in entries if not e["expired_at"] < today]
+    accepted, untriaged, used, hashes = [], [], set(), set()
     for run in doc.get("runs", []):
         for res in run.get("results", []):
             loc = (res.get("locations") or [{}])[0].get("physicalLocation", {})
             uri = loc.get("artifactLocation", {}).get("uri", "")
             line = loc.get("region", {}).get("startLine", "?")
             rid = res.get("ruleId", "")
-            e = match_triage(rid, uri, entries, loc.get("region", {}).get("snippet", {}).get("text", ""))
+            snippet = loc.get("region", {}).get("snippet", {}).get("text", "")
+            e = match_triage(rid, uri, live, snippet)
             if e is None:
-                untriaged.append(f"{rid}  {uri}:{line}")
+                untriaged.append(f"{rid}  {uri}:{line}  sha256 {snippet_hash(snippet)}")
                 continue
             used.add(id(e))
+            hashes.add((id(e), snippet_hash(snippet)))
             res["suppressions"] = [{"kind": "external", "status": "accepted", "justification": " ".join(str(e["reason"]).split())}]
             accepted.append(f"{rid}  {uri}:{line}")
-    return accepted, untriaged, [e for e in entries if id(e) not in used]
+    stale: list[tuple[dict, str | None]] = []
+    for e in live:
+        if id(e) not in used:
+            stale.append((e, None))
+        else:
+            stale += [(e, h) for h in accepted_hashes(e) if (id(e), h) not in hashes]
+    return accepted, untriaged, stale
 
 
 def main() -> int:
@@ -186,12 +229,16 @@ def main() -> int:
         print(f"matches the recording {a.expect}")
         return 0
 
+    ignore_expiry.warn(a.triage, [(f"{e['rule']} {e['paths']}", e["expired_at"]) for e in entries])
     accepted, untriaged, stale = apply_triage(doc, entries)
     report.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for h in accepted:
         print(f"  accepted   {h}")
-    for e in stale:
-        print(f"  STALE triage entry matches nothing: {e['rule']} {e['paths']}")
+    for e, pin in stale:
+        if pin is None:
+            print(f"  STALE triage entry matches nothing: {e['rule']} {e['paths']}")
+        else:
+            print(f"  STALE triage hash matches nothing: {e['rule']} {e['paths']} sha256 {pin}")
     if untriaged:
         print(f"UNTRIAGED: {len(untriaged)} finding(s) not covered by {a.triage} (fix the code, or add an entry with a reason)")
         for h in untriaged:

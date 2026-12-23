@@ -2,6 +2,8 @@
 takes the CWE id out of semgrep's tags, the triage file decides what may pass, and (when the locked semgrep
 and the pinned rules are installed under .mara-tools) the seeded fixture reproduces its recording."""
 
+import datetime as dt
+import hashlib
 import json
 import os
 import subprocess
@@ -80,14 +82,16 @@ def test_recorded_fixture_sarif_is_the_normalised_real_thing():
 
 def test_triage_matching_and_suppressions(tmp_path):
     t = tmp_path / "triage.yaml"
-    t.write_text("exclude: [fixtures]\naccepted:\n  - rule: a.b\n    paths: ['scripts/*.py']\n    reason: fine\n  - rule: c.d\n    paths: [x.py]\n    reason: stale\n")
+    t.write_text("exclude: [fixtures]\naccepted:\n  - rule: a.b\n    paths: ['tests/*.py']\n    reason: fine\n    expired_at: 2027-06-23\n"
+                 "  - rule: c.d\n    paths: [x.py]\n    reason: stale\n    snippet_sha256: [abc]\n    expired_at: 2027-06-23\n")
     entries, excludes = load_triage(t)
-    assert excludes == ["fixtures"] and match_triage("a.b", "scripts/x.py", entries) and not match_triage("a.b", "src/x.py", entries)
+    assert excludes == ["fixtures"] and match_triage("a.b", "tests/x.py", entries) and not match_triage("a.b", "src/x.py", entries)
     doc = {"runs": [{"results": [
-        {"ruleId": "a.b", "locations": [{"physicalLocation": {"artifactLocation": {"uri": "scripts/x.py"}, "region": {"startLine": 3}}}]},
+        {"ruleId": "a.b", "locations": [{"physicalLocation": {"artifactLocation": {"uri": "tests/x.py"}, "region": {"startLine": 3}}}]},
         {"ruleId": "a.b", "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/y.py"}, "region": {"startLine": 4}}}]}]}]}
-    accepted, untriaged, stale = apply_triage(doc, entries)
-    assert accepted == ["a.b  scripts/x.py:3"] and untriaged == ["a.b  src/y.py:4"] and [e["rule"] for e in stale] == ["c.d"]
+    accepted, untriaged, stale = apply_triage(doc, entries, dt.date(2026, 12, 23))
+    assert accepted == ["a.b  tests/x.py:3"] and untriaged == [f"a.b  src/y.py:4  sha256 {_sha('')}"]
+    assert [(e["rule"], pin) for e, pin in stale] == [("c.d", None)]
     assert doc["runs"][0]["results"][0]["suppressions"][0] == {"kind": "external", "status": "accepted", "justification": "fine"}
     assert "suppressions" not in doc["runs"][0]["results"][1]
     t.write_text("accepted:\n  - rule: a.b\n    paths: [x]\n    reason: ''\n")
@@ -215,8 +219,10 @@ def test_repo_style_scan_fails_on_untriaged_findings_and_passes_with_a_reason(tm
     r = _run("--target", str(target), "--report", str(tmp_path / "a.sarif"), "--triage", str(triage))
     assert r.returncode == 2 and "UNTRIAGED: 1" in r.stdout and "dangerous-subprocess-use-audit  run.py:4" in r.stdout, r.stdout + r.stderr
     assert "seed.py" not in r.stdout, "the exclude list keeps seeded material out of the repository scan"
-    triage.write_text("exclude: [fixtures]\naccepted:\n  - rule: python.lang.security.audit.dangerous-subprocess-use-audit\n    paths: ['*.py']\n    reason: argv list, no shell\n"
-                      "  - rule: python.lang.security.audit.never-fires\n    paths: ['*.py']\n    reason: stale on purpose\n")
+    triage.write_text("exclude: [fixtures]\naccepted:\n  - rule: python.lang.security.audit.dangerous-subprocess-use-audit\n    paths: ['*.py']\n"
+                      f"    snippet_sha256: [{_sha('subprocess.run(cmd)')}]\n    expired_at: 2999-01-01\n    reason: argv list, no shell\n"
+                      "  - rule: python.lang.security.audit.never-fires\n    paths: ['*.py']\n    snippet_sha256: [abc]\n    expired_at: 2999-01-01\n"
+                      "    reason: stale on purpose\n")
     r = _run("--target", str(target), "--report", str(tmp_path / "b.sarif"), "--triage", str(triage))
     assert r.returncode == 0 and "clean: 1 accepted" in r.stdout and "STALE triage entry" in r.stdout, r.stdout + r.stderr
     doc = json.loads((tmp_path / "b.sarif").read_text())
@@ -324,3 +330,109 @@ def test_a_timeout_given_is_passed_to_semgrep_and_none_otherwise(tmp_path, given
     assert r.returncode == 0, r.stdout + r.stderr
     argv = json.loads((tools / "argv.json").read_text())
     assert [argv[i + 1] for i, arg in enumerate(argv) if arg == "--timeout"] == passed
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def test_an_entry_pinned_to_several_snippets_accepts_each_of_them_and_no_other():
+    entry = {"rule": "a.b", "paths": ["scripts/*.py"], "reason": "r", "snippet_sha256": [_sha("run(one)"), _sha("run(two)")]}
+    assert match_triage("a.b", "scripts/x.py", [entry], "  run(one)\n") is entry
+    assert match_triage("a.b", "scripts/x.py", [entry], "run(two)") is entry
+    assert match_triage("a.b", "scripts/x.py", [entry], "run(three)") is None
+    assert match_triage("a.b", "src/x.py", [entry], "run(one)") is None
+
+
+@pytest.mark.parametrize("entry, refused", [
+    ("  - rule: a.b\n    paths: ['scripts/*.py']\n    reason: fine\n    snippet_sha256: [abc]\n", "expired_at"),
+    ("  - rule: a.b\n    paths: ['scripts/*.py']\n    reason: fine\n    snippet_sha256: [abc]\n    expired_at: '2027-06-23'\n", "expired_at"),
+    ("  - rule: a.b\n    paths: ['scripts/*.py']\n    reason: fine\n    expired_at: 2027-06-23\n", "snippet_sha256"),
+    ("  - rule: a.b\n    paths: ['tests/*.py', 'scripts/x.py']\n    reason: fine\n    expired_at: 2027-06-23\n", "snippet_sha256"),
+    ("  - rule: a.b\n    paths: ['scripts/*.py']\n    reason: fine\n    snippet_sha256: []\n    expired_at: 2027-06-23\n", "snippet_sha256"),
+    ("  - rule: a.b\n    paths: ['tests/*.py']\n    reason: fine\n    expired_at: 2027-06-23 10:00:00\n", "expired_at"),
+    ("  - rule: a.b\n    paths: tests/x.py\n    reason: fine\n    expired_at: 2027-06-23\n", "a list of paths"),
+], ids=["no-expiry", "expiry-not-a-date", "no-pin", "pinless-glob-partly-outside-tests", "empty-pin-list", "expiry-with-a-time",
+        "paths-a-string"])
+def test_load_triage_refuses_an_entry_with_no_expiry_or_no_pin_outside_tests(tmp_path, entry, refused):
+    t = tmp_path / "triage.yaml"
+    t.write_text("accepted:\n" + entry)
+    with pytest.raises(SystemExit, match=f"entry 1 .*{refused}"):
+        load_triage(t)
+
+
+def test_load_triage_takes_a_pinless_entry_whose_globs_are_all_under_tests(tmp_path):
+    t = tmp_path / "triage.yaml"
+    t.write_text("accepted:\n  - rule: a.b\n    paths: ['tests/*.py', tests/test_x.py]\n    reason: fine\n    expired_at: 2027-06-23\n")
+    (entry,), _ = load_triage(t)
+    assert entry["paths"] == ["tests/*.py", "tests/test_x.py"]
+
+
+def _result(rule: str, uri: str, line: int, snippet: str) -> dict:
+    return {"ruleId": rule, "locations": [{"physicalLocation": {"artifactLocation": {"uri": uri},
+                                                                "region": {"startLine": line, "snippet": {"text": snippet}}}}]}
+
+
+def test_an_entry_accepts_through_its_expiry_date_and_nothing_after_it():
+    entry = {"rule": "a.b", "paths": ["tests/*.py"], "reason": "fine", "expired_at": dt.date(2027, 6, 23)}
+
+    def run(today):
+        doc = {"runs": [{"results": [_result("a.b", "tests/x.py", 3, "run(cmd)")]}]}
+        return apply_triage(doc, [entry], today), doc["runs"][0]["results"][0]
+
+    (accepted, untriaged, stale), res = run(dt.date(2027, 6, 23))
+    assert accepted == ["a.b  tests/x.py:3"] and untriaged == [] and stale == [] and "suppressions" in res
+    (accepted, untriaged, stale), res = run(dt.date(2027, 6, 24))
+    assert accepted == [] and untriaged == [f"a.b  tests/x.py:3  sha256 {_sha('run(cmd)')}"] and "suppressions" not in res
+    assert stale == [], "an expired entry is reported as expired, not as stale"
+
+
+def test_a_pinned_hash_no_result_has_is_stale_and_so_is_an_entry_that_accepts_nothing():
+    kept, gone, other = _sha("run(kept)"), _sha("run(gone)"), _sha("run(other)")
+    used = {"rule": "a.b", "paths": ["scripts/*.py"], "reason": "r", "snippet_sha256": [kept, gone], "expired_at": dt.date(2027, 6, 23)}
+    idle = {"rule": "c.d", "paths": ["scripts/*.py"], "reason": "r", "snippet_sha256": [other], "expired_at": dt.date(2027, 6, 23)}
+    doc = {"runs": [{"results": [_result("a.b", "scripts/x.py", 3, "run(kept)")]}]}
+    accepted, untriaged, stale = apply_triage(doc, [used, idle], dt.date(2026, 12, 23))
+    assert accepted == ["a.b  scripts/x.py:3"] and untriaged == []
+    assert stale == [(used, gone), (idle, None)]
+
+
+@needs_tools
+def test_a_scan_warns_of_an_entry_near_or_past_its_expiry_and_gives_each_untriaged_result_its_hash(tmp_path):
+    """An expired entry's results are untriaged (exit 2), each UNTRIAGED line giving the hash to pin; a pinned hash no
+    result has is printed as STALE; an entry within ignore_expiry.WARN_DAYS of its expiry, or past it, is a GitHub
+    warning naming the triage file."""
+    today = dt.date.today()
+    doc = _complete()
+    doc["runs"][0]["results"] = [_result("a.b", "tests/soon.py", 3, "run(soon)"), _result("a.b", "tests/gone.py", 4, "run(gone)")]
+    tools = _tool_dir_with_a_fake_semgrep(tmp_path, 0, doc)
+    target = tmp_path / "t"
+    target.mkdir()
+    triage = tmp_path / "triage.yaml"
+    triage.write_text("exclude: []\naccepted:\n"
+                      f"  - rule: a.b\n    paths: [tests/soon.py]\n    reason: fine\n    expired_at: {today + dt.timedelta(days=10)}\n"
+                      f"    snippet_sha256: [{_sha('run(soon)')}, {_sha('run(moved)')}]\n"
+                      f"  - rule: a.b\n    paths: [tests/gone.py]\n    reason: fine\n    expired_at: {today - dt.timedelta(days=1)}\n")
+    r = _run("--target", str(target), "--report", str(tmp_path / "c.sarif"), "--triage", str(triage), tools=tools)
+    assert r.returncode == 2 and "UNTRIAGED: 1 finding(s)" in r.stdout, r.stdout + r.stderr
+    assert f"  a.b  tests/gone.py:4  sha256 {_sha('run(gone)')}" in r.stdout.splitlines(), r.stdout
+    assert f"  STALE triage hash matches nothing: a.b ['tests/soon.py'] sha256 {_sha('run(moved)')}" in r.stdout.splitlines(), r.stdout
+    warnings = [line for line in r.stdout.splitlines() if line.startswith("::warning")]
+    assert len(warnings) == 2 and all(w.startswith(f"::warning file={triage.as_posix()}::a.b ") for w in warnings), r.stdout
+    assert "(10 days)" in warnings[0] and f"expired on {today - dt.timedelta(days=1)}" in warnings[1], r.stdout
+
+
+AUDIT = "python.lang.security.audit.dangerous-subprocess-use-audit"
+
+
+@pytest.mark.parametrize("rule, uri", [
+    (AUDIT, "scripts/new_tool.py"), (AUDIT, "scripts/check_local.py"), (AUDIT, "src/mara/tools/runner.py"),
+    (AUDIT, "src/mara/web/procs.py"), (AUDIT, "src/mara/process_group.py"),
+    ("python.lang.security.audit.dynamic-urllib-use-detected", "scripts/install_tools.py"),
+    ("python.lang.security.audit.dangerous-subprocess-use-tainted-env-args", "scripts/osv_ci.py"),
+])
+def test_the_shipped_triage_file_leaves_a_new_snippet_outside_tests_untriaged(rule, uri):
+    """A risky call new to a file outside tests/ that an entry already covers is not accepted by the entry's globs: each
+    such entry pins the snippets it accepts."""
+    entries, _ = load_triage(ROOT / "tools" / "semgrep-triage.yaml")
+    assert match_triage(rule, uri, entries, "subprocess.run(user_argv)  # urlopen(anything)") is None

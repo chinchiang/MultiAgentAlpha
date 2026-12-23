@@ -2,6 +2,12 @@
 # finding not covered by an entry here; covered findings stay in the uploaded SARIF with a `suppressions`
 # record carrying the reason. An entry that matches nothing is reported as stale so the list stays honest.
 # `rule` is the canonical semgrep rule id, `paths` are globs relative to the repository root.
+# `snippet_sha256` lists the SHA-256 of each snippet the entry accepts (the result's text, stripped): a call whose
+# snippet's hash is not listed is untriaged until it is added here (the UNTRIAGED line prints it), and a hash no
+# result has any more is reported stale. `expired_at` is the last day the entry accepts anything. Which entries may
+# go without a hash, and the form of the date, are in semgrep_ci.load_triage's docstring; the warning ahead of the
+# date is scripts/ignore_expiry.py's.
+# The comment after each hash names the files that had it when it was pinned.
 
 # Directories passed to semgrep as --exclude for the repository scan: intentionally vulnerable review
 # material, exercised through the pre-recorded SARIF (fixtures/vuln-sample-sarif) and the pipeline tests.
@@ -11,24 +17,82 @@ exclude:
 
 accepted:
   - rule: python.lang.security.audit.dangerous-subprocess-use-audit
-    paths: ["scripts/*.py", "src/mara/tools/*.py", "tests/*.py"]
+    paths: ["scripts/*.py", "src/mara/tools/*.py"]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 58f224fde0cc1f083a936048c583dff67bebceb618f44802f516a4ba5c76fa98  # scripts/actions_inventory.py
+      - cec6b1036360623f8d21d5eb415e2c11cf4865753d80811d0428b1ba7229f906  # scripts/actions_inventory.py
+      - 46e681ee9fb90e1886590535920a4f4bc639ecfe40b9046464cf91efe242c8a0  # scripts/assign_number.py
+      - 32825b19eec1763af0733c9813aa24bcaf1dd79b3d27064e4fd2d03995088641  # scripts/change_counts.py
+      - 3969893d8edd8f91a4b6eccd288a34eb120cedf8d7f132874aef1c9d2265860e  # scripts/change_counts.py
+      - 02bfd0bb2f3536d405b12c394bf0904c1642d107f56e4855bad9c19df9121513  # scripts/change_lines.py
+      - 29b87aafe2d2dade04f40e9db81748e9e555987fd76ec1897b04f476235d9a9c  # scripts/change_lines.py
+      - c7ac8ac16852f97226c3666f220efcdfeab8889c0e333a61b2142ad7ef62a0ae  # scripts/change_lines.py
+      - 20328915172f077d20649dd07482973c9c947b5dd14d0c1f05a39023fdb12ce8  # scripts/check_local.py
+      - 8717bc132ffabbefa008fd0604e04a77f3e7616efa87c238b879027d5b949191  # scripts/check_local.py
+      - 90068c561d2c062781a9739dc586c9fbf76aefb9557b82b52e6b6c85050a732e  # scripts/check_local.py
+      - c3a41b6633c3d6bcf4d657a66bd4a38f94b86a53369f78837a4c2d254ce7ec2c  # scripts/check_local.py
+      - 0f05d0fae8e69d120fd90e9433cd1b4ff97559e61d2a31312b398baf6d7525e0  # scripts/compare_reviews.py
+      - 0c9b4997536ff39628ebb863f7d21d5eac4883b9e0774a56917b6af29d1d093c  # scripts/control_chars.py
+      - 3a0723782a4d1034a37b88d1f1c1c801d5b67ed15999c953273f87249df8cefa  # scripts/csp_ci.py
+      - ee99467f50f845af67f0f59675eafaa9bd41e8f094d46746fc14e5e8e94ca114  # scripts/gitleaks_ci.py
+      - f9f941d943932864db7ae44c8ab1de6fb98ae14120e647836253bad93dfbf742  # scripts/gitleaks_ci.py
+      - bd001e74bf19d0e9caadadcb8e878098419db66edd94cf848e1d1644700ab675  # scripts/gitleaks_ci.py, scripts/osv_ci.py and 5 more
+      - 052aeb742448b5cc86bae6ccd6b2cbcf0e1f25b146857e37132bb68814f70ae2  # scripts/governance_weekly.py
+      - 45d3cd09fb744c8fa6f1989ca808f28c2c8c8c2fb99530f4d5fa722060157e69  # scripts/human_queue_issues.py
+      - 00ced2437e2c244e0f85e8aa6305f2512b809502f6940fdb6529a107c33b3582  # scripts/install_tools.py
+      - 2981b437c888311d8f4d276aa6a176b7f33a49171633219c81c30ae05e320590  # scripts/install_tools.py
+      - 9e6496bcdd20d978ef19b85b1d54562c26ff2193608480946e322958492620c2  # scripts/ml_bom.py
+      - 83166a4cd526abe94e8a6c8a6e16df386f9d34329cce0131137a00c3cf31f56f  # scripts/model_eval.py
+      - d779caaedd570b7f24ff305d2ae9fc05c94b9316137fac2a81784b4e1bd205e0  # scripts/model_eval.py
+      - 6d8d44ed6de789f7c305b721271897ee5e4ee1633d1e2ca2def8f0768e5995c4  # scripts/mutate.py
+      - 9425376df65998e274228d6bd33148ebe94df686f3a2990406408e520a2a7d9f  # scripts/mutate.py
+      - 8e1b15661975b129a8fee7d364f59dd8ac0284db35dd9c2d4d159b8b4e1dd52b  # scripts/osv_ci.py
+      - cc5bfa3c8b3b45910ff288a9eb187b88758f9eaa6bfd8bf3035b12e38dab6d0f  # scripts/osv_watch.py
+      - 20d044046ca598d12406d4433f581e4102ed604fc8aab000abd9ef6830a64da2  # scripts/pilot_poller.py
+      - a46cf759faa97f21601a09b4e98976792f213f637c95c1f412706f8bec624f35  # scripts/pilot_poller.py
+      - df57b8ec65a0b83170f127ca1d8494782dca2a0e658be4de37204336644b56e6  # scripts/pr_checks.py
+      - 001398eb3cb1a9565e20b3fbb03e9e3b95ff49a5eb212f7b8994d9a4e7b28551  # scripts/red_on_base.py
+      - 17fcb754987c35834bc82e5dc98e84b559e6464275662bf1ed67acd538cb10be  # scripts/semgrep_ci.py
+      - e6a8b1bcd598675ed85c303f55466d76a89b4e054195143e03dee5e0504e7f0a  # scripts/semgrep_ci.py
+      - 50c2d864f587a48fb4d7e286e0621544e4a573bcf526783341f39b2ccd1230c5  # scripts/trivy_ci.py
+      - a6e0adb3fc630c9c65e42588a5c23137d67c13ffd13b947f3a9649ba3d0bed28  # scripts/trivy_db.py
+      - 63e23da9cbb47af6144df3f68a56e7359f0d8cd7aa5dc1a52342772ffe6759b8  # scripts/version_commit.py
+      - 7ab4d0caed715bfefb2c138bd2e4c9fe7bd112961e50a36469e0139f2642dadd  # scripts/version_files.py
+      - 141a5ee2d35233431b3e298b8c306f3b1fcf48d771157c276b0030a7c8dae232  # src/mara/tools/csp_eval.py
+      - 1d3753ead32878e4eb28a101138b3e6380ec1bb8d592111934d793776164ab13  # src/mara/tools/csp_eval.py
+      - 4af4b25193baabda59c14b78b51be65a0b0131926b50e6bcbd08c74dc38d901a  # src/mara/tools/csp_eval.py
+      - 7d439d2b5a5c5d88babc968c52d61e36a5a1b39e5874455140953fcff2ca4a03  # src/mara/tools/csp_eval.py
+      - 59b332bdb155adad112b0d88282696bfd69e0c47a9c9e41833ca001bf669ce5b  # src/mara/tools/runner.py
+      - e646a2b4085055ae7919a54fed0a0e308493a0f77922972e4d76251afff65589  # src/mara/tools/runner.py
     reason: >
       Audit-only rule (LOW confidence) that fires on every subprocess call whose argv is not a literal.
-      Every call passes an argv list (never shell=True); the one call that runs a shell line is
-      tests/test_model_eval.py's bash -c, which executes a command line printed by model_eval.py
-      against a stand-in. The executable is a locked tool installed from tools/versions.lock (cosign
-      among them), git, gh (or a test's stand-in via --gh), sys.executable or the mara console script
-      beside it, the node interpreter resolved from PATH, an interpreter the developer names on the
-      command line (mutate.py --python and the tests' stand-in through it; check_local.py --python312 or
-      --python311 and the venvs they build, python3.11 and uv resolved from PATH, and the CPython 3.11
-      `uv python find 3.11` prints), on Windows the shell a script tool needs (install_tools.py's sh lookup,
-      and runner.py's MARA_WINDOWS_SH — see that file's tainted-env-args entry below), or in tests
-      openssl from PATH and the bash -c call above; arguments are fixed flags plus caller-validated
-      values. csp_eval.py feeds the serialized request to the pinned csp-evaluator driver over stdin
-      and synthesizes CompletedProcess results when the driver or node is missing. Reviewed 2026-12-05
-      with #499 (164 hits on these three globs).
+      Every call passes an argv list (never shell=True). The executable is a locked tool installed from
+      tools/versions.lock (cosign among them), git, gh (or a test's stand-in via --gh), sys.executable or
+      the mara console script beside it, the node interpreter resolved from PATH, an interpreter the
+      developer names on the command line (mutate.py --python; check_local.py --python312 or --python311
+      and the venvs they build, python3.11 and uv resolved from PATH, and the CPython 3.11
+      `uv python find 3.11` prints), or on Windows the shell a script tool needs (install_tools.py's sh
+      lookup, and runner.py's MARA_WINDOWS_SH — see that file's tainted-env-args entry below); arguments
+      are fixed flags plus caller-validated values. csp_eval.py feeds the serialized request to the
+      pinned csp-evaluator driver over stdin and synthesizes CompletedProcess results when the driver or
+      node is missing. Reviewed 2026-12-05 with #499 (164 hits on these globs and tests/*.py); pinned on
+      2026-12-23 (#656) to the snippets the scan of f46294b had here, tests/*.py having an entry of its own below.
+  - rule: python.lang.security.audit.dangerous-subprocess-use-audit
+    paths: ["tests/*.py"]
+    expired_at: 2027-06-23
+    reason: >
+      The test suite's own subprocess calls: argv lists, never shell=True, whose executable is sys.executable,
+      git, a locked tool, a test's stand-in (through mutate.py --python's interpreter among others), openssl
+      from PATH, or test_model_eval.py's bash -c, the one call that runs a shell line, which executes a command
+      line model_eval.py printed against a stand-in. Not pinned to its snippets (semgrep_ci.load_triage says
+      which entries may go without); it had 129 results when it was split from the entry above on 2026-12-23.
   - rule: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
     paths: [scripts/calibration_run.py, scripts/gitleaks_ci.py, scripts/osv_ci.py, scripts/scorecard_ci.py, scripts/semgrep_ci.py, scripts/trivy_ci.py, scripts/zizmor_ci.py]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - bd001e74bf19d0e9caadadcb8e878098419db66edd94cf848e1d1644700ab675  # scripts/gitleaks_ci.py, scripts/osv_ci.py and 3 more
+      - e6a8b1bcd598675ed85c303f55466d76a89b4e054195143e03dee5e0504e7f0a  # scripts/semgrep_ci.py
     reason: >
       The taint source is sys.argv, i.e. the operator's own command line; each value becomes one argv
       element of the pinned tool, no shell is involved. gitleaks_ci.py verifies --base/--head as commits
@@ -39,6 +103,9 @@ accepted:
       against github.com/<owner>/<repo>), --commit and --checks to the locked scorecard.
   - rule: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
     paths: [src/mara/tools/runner.py]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - f525aef63fddff8cc1e44e2acc2aef8755b1f6536a703989f821aa86c9ec0107  # src/mara/tools/runner.py
     reason: >
       runner._run on Windows, when a tool is a script (WinError 193): the interpreter is MARA_WINDOWS_SH, which the
       operator sets explicitly (the test suite sets it for its shell-script fakes), and it runs only if it is an
@@ -47,6 +114,9 @@ accepted:
       Reviewed 2026-10-13 with the scan that introduced it.
   - rule: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
     paths: [scripts/model_eval.py, tests/test_model_eval.py]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 752db8ff4efe386e33c5ba2d07e57da407d6bbf1eaf602a7c5e7844d78ce80a3  # tests/test_model_eval.py
     reason: >
       run gives garak and CyberSecEval the operator's own environment (PATH, the cloud credentials, and the keys
       prepare() read from it) plus the invocation's SSL_CERT_FILE. argv is the list invocations() built, never a
@@ -54,6 +124,10 @@ accepted:
       OS command line. Reviewed 2026-11-14 with the evaluation-invocation refactor.
   - rule: python.lang.security.audit.dangerous-subprocess-use-audit
     paths: ["src/mara/web/*.py"]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 5a6bd8bfe1eb41b0354d2bd015f0e45a47c805b652e3357e083b6aa440dca7c0  # src/mara/web/env.py
+      - a7bfa3d82861140cdb9f30793209ff5ab705fe1471d84f653a638f1c78d53673  # src/mara/web/procs.py
     reason: >
       The local workbench (mara serve, docs/adr/0006-local-web-workbench.md) starts children only as argv lists, never
       with shell=True: procs.spawn runs sys.executable with `-m mara.cli review|check-config` or one of the workspace's
@@ -64,6 +138,10 @@ accepted:
       csp-evaluator driver uses with --version only. Reviewed 2026-10-14 with the scan that introduced the package.
   - rule: python.lang.security.audit.dangerous-subprocess-use-audit
     paths: ["src/mara/process_group.py"]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 156078eb2c4c131e9aa7f0406bd7382ff5dbd7d91e04b8f2988f656c032224d6  # src/mara/process_group.py
+      - 1739900f804f4a06086b5b9cc88f1bc59d995319f02804c747c44a822b178cca  # src/mara/process_group.py
     reason: >
       mara.process_group.run_child starts the argv list its caller gives, never with shell=True, in a process group
       of its own so that a stop reaches the tools the child starts. Its callers are scripts/calibration_run.py
@@ -73,17 +151,30 @@ accepted:
       process-group stop out of mara.web.procs.
   - rule: generic.secrets.security.detected-stripe-api-key
     paths: [scripts/gen_calib_samples.py]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 05e23bfd6d802c1c4414c9a8c36239e48d868ce8ed89c92746103714fb351401  # scripts/gen_calib_samples.py
     reason: >
       The string is the seed the generator writes into calib/samples/s3-django-orders/settings.py: a fake
       sk_live_ key the secrets reviewer must find during calibration. calib/samples itself is excluded from
       this scan for the same reason. It is not a credential for any service.
   - rule: generic.secrets.security.detected-aws-secret-access-key
     paths: [tests/test_gitleaks_ci.py]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 215d61ca4141a0b4f2d600a9dffb5c7cee61b31d1c52f525a229ed0e872c17f6  # tests/test_gitleaks_ci.py
     reason: >
       AWS's own documentation example secret key, committed into a throwaway repository by the test so that
       the locked gitleaks demonstrably trips and redacts it. It is not a credential for any account.
   - rule: python.lang.security.audit.dynamic-urllib-use-detected
     paths: [scripts/advisory_facts.py, scripts/install_tools.py, scripts/osv_db.py, scripts/trivy_db.py, src/mara/mlbom.py]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 405e456a054bfedda5c81099c5dbdb40177e1a42c0d68e1c79608f40b1da6b2f  # scripts/advisory_facts.py
+      - 0025c9a4478613478c3c5603e39530db42c3d395a4d5ec71a581a41c8f3f810b  # scripts/install_tools.py
+      - fd27468c65f5d06d43056a5c37b1ec948b0396a9e39d012e8196e442581f3f29  # scripts/osv_db.py
+      - 5206c06fc71aa73890e4b0b818c29debd19fe168247efad9ef79939c310b97a3  # scripts/trivy_db.py
+      - f96996a7be3aa765a9ef70690d5d32ef98e0124ba5e89bce43cd06350f66450e  # scripts/trivy_db.py
     reason: >
       install_tools.py: the URL is read from tools/versions.lock (https release URLs that go through change
       management; file:// only in tests) and every download is SHA-256-checked against the lock before use.
@@ -103,13 +194,18 @@ accepted:
       osv-scanner only. Reviewed 2026-11-29 with the scan that introduced the file.
   - rule: generic.secrets.security.detected-stripe-api-key
     paths: [".gitleaks.toml"]
-    snippet_sha256: 90a49f6dfb4e862e9041cd3e0383488143a0537b6ca6099dc03724de68ab99c6
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 90a49f6dfb4e862e9041cd3e0383488143a0537b6ca6099dc03724de68ab99c6  # .gitleaks.toml
     reason: >
       Exact allowlist line for the pre-existing synthetic Stripe credential in the Django calibration
       fixture. The snippet hash binds this exception to that literal; changed values or other lines
       are not accepted. All fixture paths remain covered by gitleaks with exact-value exceptions.
   - rule: python.lang.security.use-defused-xml
     paths: [scripts/red_on_base.py]
+    expired_at: 2027-06-23
+    snippet_sha256:
+      - 925185a804f421190a7a0276a73594730bf5ea098b8fd7fb781ad42e365b8cc9  # scripts/red_on_base.py
     reason: >
       red_on_base.outcomes parses the JUnit XML that the pytest red_on_base.py itself started wrote, into a directory
       it made with tempfile.mkdtemp under the checkout's scratch/ and removes afterwards; the XML holds the results of
