@@ -67,3 +67,45 @@ def test_public_docs_never_name_the_internal_endpoints():
              if p.is_file() and p.suffix in {".md", ".html", ".json", ".txt", ".yaml", ".yml"}
              for n in sorted(needles) if n in p.read_text(encoding="utf-8", errors="replace")]
     assert not leaks, leaks
+
+
+RECORD_KINDS = ("assessment", "governance-check")
+# The `-host` suffix is the host run's governance check, which the unfinished 2026-12 assessment names
+# `governance-check-<date>-host.md`.
+RECORD_NAME = re.compile(rf"({'|'.join(RECORD_KINDS)})-(\d{{4}}-\d{{2}}-\d{{2}})(?:-host)?\.md")
+
+
+def record_name_problems(names):
+    """Each of `names` that is not `<kind>-YYYY-MM-DD[-host].md` with a real date, a kind of RECORD_KINDS, as
+    `<name>: <why>`, in the order given."""
+    import datetime as dt
+
+    problems = []
+    for name in names:
+        m = RECORD_NAME.fullmatch(name)
+        if not m:
+            problems.append(f"{name}: not <kind>-YYYY-MM-DD[-host].md")
+            continue
+        try:
+            dt.date.fromisoformat(m.group(2))
+        except ValueError:
+            problems.append(f"{name}: {m.group(2)} is not a date")
+    return problems
+
+
+def test_published_assessments_and_governance_checks_carry_a_real_date():
+    """GitHub Pages serves every file under docs/, so an assessment or a governance check placed there under a
+    placeholder date (`2026-12-xx`) is published as a record before its owner has dated it: a draft waits outside
+    docs/ until it is final."""
+    names = sorted(p.name for kind in RECORD_KINDS for p in DOCS.glob(f"{kind}-*.md"))
+    found = {m.group(1) for m in map(RECORD_NAME.fullmatch, names) if m}
+    assert found == set(RECORD_KINDS), f"the glob did not find a well-named record of every kind: {names}"
+    assert record_name_problems(names) == []
+
+
+def test_record_names_with_a_placeholder_or_impossible_date_are_refused():
+    names = ["assessment-2026-12-xx.md", "governance-check-2026-12-xx.md", "governance-check-2026-12-xx-host.md",
+             "assessment-2026-13-01.md", "governance-check-2026-02-30.md", "assessment-2026-12-18-draft.md"]
+    problems = record_name_problems(names)
+    assert [p.split(":")[0] for p in problems] == names
+    assert record_name_problems(["assessment-2026-10-12.md", "governance-check-2026-12-18-host.md"]) == []
