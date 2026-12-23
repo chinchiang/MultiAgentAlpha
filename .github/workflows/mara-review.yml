@@ -21,12 +21,13 @@
 #     security-events: write; it is skipped for pull requests from forks and from Dependabot (read-only
 #     token). The fixture scans and the mock review report describe seeded material and are never uploaded
 #   - csp-evaluator is the npm package pinned and verified in tools/versions.lock (SHA-256 + the
-#     registry's own dist.integrity for the exact version; scripts/csp_ci.py drives it with the node
-#     interpreter and the repository's driver, never from PATH). The seeded fixture must reproduce
+#     registry's own dist.integrity for the exact version; scripts/csp_ci.py drives it with the repository's
+#     driver, never with a csp-evaluator from PATH; node comes from the runner image, a host program that
+#     docs/tools-provenance.md §3 lists). The seeded fixture must reproduce
 #     fixtures/vuln-sample-sarif/csp-evaluator.sarif exactly, and the repository scan fails on any
 #     finding not triaged with a reason in tools/csp-triage.yaml
 #   - L0 tool binaries come only from tools/versions.lock via scripts/install_tools.py (SHA-256 + publisher
-#     signature/provenance verified); nothing is taken from PATH or installed unpinned
+#     signature/provenance verified); no tool binary is taken from PATH or installed unpinned
 #   - semgrep runs with the semgrep-rules checkout pinned in the lock (commit + content digest + GitHub's
 #     web-flow commit signature), metrics off, never --config auto: nothing is sent to semgrep.dev. The
 #     repository scan fails on any finding not triaged with a reason in tools/semgrep-triage.yaml, and the

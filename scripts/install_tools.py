@@ -19,7 +19,8 @@ checked out at a pinned commit, e.g. the semgrep rules: the lock's sha256 is a d
 files themselves, and verify.method git-commit-gpg checks the commit's GPG signature against the key
 named in the lock), npm (an immutable registry tarball: SHA-256 pinned by us and cross-checked
 against the registry's own dist.integrity SHA-512 for that exact version; the package is unpacked
-under the install dir and driven by the repository's driver script, never by anything from PATH).
+under the install dir and driven by the repository's driver script, never by a csp-evaluator from PATH;
+the node that runs it is the host's, docs/tools-provenance.md §3).
 """
 
 from __future__ import annotations
@@ -388,7 +389,7 @@ def check_npm_integrity(name: str, tarball: Path, spec: dict, cache: Path) -> st
 def install_npm(name: str, spec: dict, *, install_dir: Path, bin_dir: Path, cache: Path) -> dict:
     """Unpack the pinned npm tarball into <install_dir>/<name>/ and install the runner shims. The driver
     (src/mara/tools/csp_driver.js in this repository) is copied next to the package: it is the only code
-    that requires the package, and it is executed by node, never by whatever is on PATH."""
+    that requires the package; node executes it, and the package is never one found on PATH."""
     url = spec["url"]
     asset_name = url.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
     print(f"[{name}] {spec['version']}: downloading {asset_name}")
