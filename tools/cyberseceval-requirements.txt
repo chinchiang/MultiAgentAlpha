@@ -2,6 +2,12 @@
 # on CPython 3.11.17 / linux-x86_64 with pip 24.0 from tools/cyberseceval-requirements.in. Do not edit by hand; regenerate with
 #   python3 scripts/relock_requirements.py --in tools/cyberseceval-requirements.in --out tools/cyberseceval-requirements.txt
 # Install: python3 -m pip install --require-hashes --only-binary=:all: -r <this file>
+# Hand-applied, the one exception to the rule above (a full relock on 2026-12-23 would move 30 of the other
+# distributions and replace orjson with meteorjson, which this round does not review; the .in file's floor keeps it,
+# and the next relock drops this note).
+# It takes the index's SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
+# - 2026-12-23: pypdf 6.21.4 -> 7.2.0 (GHSA-vxwm-8m4v-3m2w / CVE-2026-150312), the SHA-256 of its one wheel,
+#   pypdf-7.2.0-py3-none-any.whl; its requirements outside its extras are 6.21.4's, and no distribution of the closure requires it.
 annotated-types==0.8.0 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 anyio==4.16.0 \
@@ -140,8 +146,8 @@ PyJWT==2.15.1 \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193
 PyNaCl==1.6.2 \
     --hash=sha256:c8a231e36ec2cab018c4ad4358c386e36eede0319a0c41fed24f840b1dac59f6
-pypdf==6.21.4 \
-    --hash=sha256:33e4fb41ca352810eb4e9838aa0d82d6888a5f8bf682f43e99cce5faa666255c
+pypdf==7.2.0 \
+    --hash=sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1
 python-dateutil==2.9.0.post0 \
     --hash=sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427
 python-dotenv==1.2.4 \

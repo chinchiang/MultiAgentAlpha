@@ -104,6 +104,19 @@ vulnerabilities:
       The same version is in tools/cyberseceval-requirements.txt, which holds semgrep only so that CodeShield finds semgrep-core;
       mirrors tools/osv-cyberseceval.toml.
     expired_at: 2027-03-31
+  - id: CVE-2026-141598
+    paths: ["tools/semgrep-requirements.txt", "tools/cyberseceval-requirements.txt"]
+    statement: >-
+      wcmatch 8.5.2 in the semgrep closure (GHSA-5fhc-4v76-7q52): polynomial-time ReDoS when matching untrusted
+      paths against patterns with several `**` (GLOBSTAR); fixed in wcmatch 13.0.0. semgrep 1.179.0 through
+      1.190.0 (the newest release, checked 2026-12-23) pin wcmatch~=8.3, so relocking cannot reach the fix.
+      semgrep matches target paths against the pinned rules' path patterns only, which the reviewed repository
+      does not control; none of the rules MARA runs has three `**`; 16 rules of the checkout it does not run have,
+      and crafted paths of 4,000 bytes take at most 0.03 s against each of their five globs. Mirrors
+      tools/osv-semgrep.toml; re-check at a semgrep release that relaxes the pin.
+      The same version is in tools/cyberseceval-requirements.txt, which holds semgrep only so that CodeShield finds semgrep-core;
+      mirrors tools/osv-cyberseceval.toml.
+    expired_at: 2027-03-31
   - id: CVE-2026-59890
     paths: ["tools/cyberseceval-requirements.txt"]
     statement: >-
