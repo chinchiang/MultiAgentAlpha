@@ -1,10 +1,11 @@
-"""Jury scoring (GLOSSARY.md: jury, jury signals, co-reporting family, spliced finding, lone judge family): each finding's
-jury signals measured from its ballots, its finders, the tool results and the jury, its jury outcome decided from them by
-mara.scoring.outcome.decide, and the jury's agreement over the whole review (docs/adr/0005-jury-outcome.md,
-docs/adr/0011-claim-identity.md, docs/adr/0013-spliced-findings.md); and the jury outcomes a lone judge family would
-decide under a jury's weights, which policy P4 reads (docs/adr/0015-lone-judge-family.md). Pure: nothing is read from disk and nothing is
-written to the audit. The rows it returns hold the jury outcome as the jury concluded it; the pipeline has them finished
-by the usable decisions and the blocking reasons (mara.settlement) and writes the audit from what it returns."""
+"""Jury scoring (GLOSSARY.md: jury, jury signals, co-reporting family, spliced finding, lone judge family, operational
+severity, gate severity): each finding's jury signals measured from its ballots, its finders, the tool results and the
+jury, its jury outcome decided from them by mara.scoring.outcome.decide, and the jury's agreement over the whole review
+(docs/adr/0005-jury-outcome.md, docs/adr/0011-claim-identity.md, docs/adr/0013-spliced-findings.md); and the jury
+outcomes a lone judge family would decide under a jury's weights, which policy P4 reads
+(docs/adr/0015-lone-judge-family.md). Pure: nothing is read from disk and nothing is written to the audit. The rows it
+returns hold the jury outcome as the jury concluded it; the pipeline has them finished by the usable decisions and the
+blocking reasons (mara.settlement) and writes the audit from what it returns."""
 
 from __future__ import annotations
 
@@ -122,8 +123,9 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         # finding with an invalid vector is dropped at L2 as an invalid item, so scoring here cannot fail
         num = cvss4.score(f.cvss4_vector)
         sev = cvss4.severity(num)
-        # The mathematical CVSS severity and the jury's operational opinion are recorded apart; the higher of the two is
-        # the gate severity (schemas.ConsensusResult.gate_severity), which the tier C rule below reads like the gate
+        # The mathematical CVSS severity and the judges' operational severity (GLOSSARY.md) are recorded apart; the higher
+        # of the two is the gate severity (schemas.ConsensusResult.gate_severity), which the tier C rule below reads like
+        # the gate
         family_bands = [max((v.severity_band for v in fv if v.judge_family == fam), key=SEVERITY_ORDER.index) for fam in valid_families]
         operational = sorted(family_bands, key=SEVERITY_ORDER.index)[len(family_bands) // 2] if family_bands else None
         rt = ballots.redteam.get(f.id)

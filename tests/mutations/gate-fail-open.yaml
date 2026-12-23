@@ -128,3 +128,23 @@ mutations:
     error: ValueError
     old: '    if other is None or other not in SEVERITY_ORDER or severity not in SEVERITY_ORDER:'
     new: '    if other is None or severity not in SEVERITY_ORDER:'
+  - name: with two judge families the operational severity is the lower band
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_gate_severity.py::test_with_two_judge_families_the_operational_severity_is_the_higher_band_and_with_three_the_middle_one
+    old: '        operational = sorted(family_bands, key=SEVERITY_ORDER.index)[len(family_bands) // 2] if family_bands else None'
+    new: '        operational = sorted(family_bands, key=SEVERITY_ORDER.index)[(len(family_bands) - 1) // 2] if family_bands else None'
+  - name: the operational severity is the highest band of three judge families, not the middle one
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_gate_severity.py::test_with_two_judge_families_the_operational_severity_is_the_higher_band_and_with_three_the_middle_one
+    old: '        operational = sorted(family_bands, key=SEVERITY_ORDER.index)[len(family_bands) // 2] if family_bands else None'
+    new: '        operational = sorted(family_bands, key=SEVERITY_ORDER.index)[-1] if family_bands else None'
+  - name: a judge family's band is the lower of its two passes
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_gate_severity.py::test_a_judge_familys_band_is_the_higher_of_its_two_passes
+    old: '        family_bands = [max((v.severity_band for v in fv if v.judge_family == fam), key=SEVERITY_ORDER.index) for fam in valid_families]'
+    new: '        family_bands = [min((v.severity_band for v in fv if v.judge_family == fam), key=SEVERITY_ORDER.index) for fam in valid_families]'
+  - name: a judge family's band is that of its reverse pass
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_gate_severity.py::test_a_judge_familys_band_is_the_higher_of_its_two_passes
+    old: '        family_bands = [max((v.severity_band for v in fv if v.judge_family == fam), key=SEVERITY_ORDER.index) for fam in valid_families]'
+    new: '        family_bands = [next(v.severity_band for v in fv if v.judge_family == fam and v.pass_id == "reverse") for fam in valid_families]'
