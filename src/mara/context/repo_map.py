@@ -381,11 +381,15 @@ GIT_TIMEOUT = 60
 #   - core.fsmonitor and core.hooksPath name programs git runs with no transport (on an index read, on a ref update);
 #     they are set to a non-program so the target's cannot run.
 # The remaining program-naming settings (filter.<name>.clean/smudge via .gitattributes, diff.<driver>.textconv,
-# diff.external) fire only when git materialises a blob's content (checkout, archive, a content diff, git log -p). The
-# calls here and the scanners' own are metadata only (merge-base, diff --name-only, rev-parse, ls-files, and semgrep's
-# git ls-files; gitleaks runs in `dir` mode, not over history), so none of those settings is reached. A git command
-# that materialises content, were one added, would need them neutralised too; this is not a list of every setting that
-# names a program.
+# diff.external) fire only when git reads content (checkout, archive, a content diff, git log -p, a status that finds
+# a file's stat changed runs a clean filter). The calls here and the scanners' own are metadata only (merge-base,
+# diff --name-only, rev-parse, ls-files, and semgrep's git ls-files; gitleaks runs in `dir` mode, not over history),
+# but for check_increment_tree's status, which empties every configured clean and process filter, and makes none
+# required, for itself; so none of those settings is reached. A git command that materialises content, were one added, would need them
+# neutralised too; this is not a list of every setting that names a program.
+# tests/test_git_subprocess_bounds.py::test_no_git_call_of_a_review_runs_a_filter_textconv_or_external_diff_the_host_or_the_target_defines
+# fails when a review's own call, or one of the L0 tools installed where it runs, reaches a filter, textconv or
+# diff.external that the host's global config or the target's own config defines.
 GIT_SAFE_CONFIG = {"core.fsmonitor": "false", "core.hooksPath": os.devnull}
 # Variables that close the transports, set beside GIT_SAFE_CONFIG. remote.<name>.uploadpack, core.sshCommand,
 # url.<base>.insteadOf=ext::…, core.gitProxy and the git:// proxy all take effect only when git opens a transport, and

@@ -84,6 +84,15 @@ Each seam: how tests use it; what the code keeps for them to still reach it; the
   `admit` calls `check_paths` first, so a config inside the target is never read.
   `test_security_regressions.py`, `test_invocation_admit.py`.
 - `cli.console`: patched as a module name; output goes through the module's `console`. `test_policy.py`.
+- `review` run whole, by
+  `test_git_subprocess_bounds.py::test_no_git_call_of_a_review_runs_a_filter_textconv_or_external_diff_the_host_or_the_target_defines`,
+  which runs `review --provider mock --base HEAD~1` on a target of its own and patches nothing. It relies on every git
+  call a review makes in the target going through `_run_git` or a tool's run under `tool_env`: `admit`'s
+  `check_increment_tree`, the pipeline's `git_changed_files` and `build_context`, and each installed L0 tool's. It gives
+  the host's global git config as the .gitconfig in HOME, because `tool_env` keeps HOME and drops GIT_CONFIG_GLOBAL.
+  It sets MARA_HOME to this checkout and unsets MARA_TOOLS_DIR, so the tools are those installed in `.mara-tools` here
+  and none where nothing is installed; it relies on a review with no tool installed still exiting 0 under the mock
+  config.
 
 ## The agents: the Provider seam (`src/mara/providers/base.py`)
 

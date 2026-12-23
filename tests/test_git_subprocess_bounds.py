@@ -6,11 +6,14 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 import mara.context.repo_map as mod
 from mara.context.repo_map import build_context, git_changed_files, target_identity
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def git(root, *args):
@@ -187,3 +190,68 @@ def test_the_settings_are_added_after_those_the_host_already_gives_through_the_e
     assert seen is not None and "*" in seen.splitlines()
     assert mod._git(repo, "config", "--get", "core.fsmonitor") == "false"
 
+
+_DRIVER_SCRIPT = """#!/bin/sh
+# a stand-in filter, textconv or external diff: records that it ran, then passes the content through
+label=$1
+shift
+echo "$label $*" >> '{log}'
+if [ $# -gt 0 ] && [ -f "$1" ]; then cat "$1"; else cat; fi
+"""
+
+
+def test_no_git_call_of_a_review_runs_a_filter_textconv_or_external_diff_the_host_or_the_target_defines(tmp_path, monkeypatch):
+    """No git call a review makes in the target runs a driver (the comment above GIT_SAFE_CONFIG says why): an
+    incremental review, through the command line and the L0 tools installed in this workspace, of a target whose
+    .gitattributes selects a driver the host's global git config defines (`h`) and one the target's own .git/config
+    defines (`x`, beside its diff.external), each file a driver applies to with a stale stat, runs none of them. The
+    host's config is the one in HOME, which the tools are given too (mara.tools.runner.tool_env)."""
+    from typer.testing import CliRunner
+
+    from mara.cli import app
+
+    log = tmp_path / "drivers.log"
+    driver = tmp_path / "driver.sh"
+    driver.write_text(_DRIVER_SCRIPT.format(log=log), encoding="utf-8")
+    driver.chmod(0o755)
+    target = tmp_path / "target"
+    target.mkdir()
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)  # the target is committed before any driver is defined
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    (target / ".gitattributes").write_text("*.py diff=x filter=x\n*.txt diff=h filter=h\n", encoding="utf-8")
+    (target / "app.py").write_text("import os\n\nos.system(input())\n", encoding="utf-8")
+    (target / "notes.txt").write_text("one\n", encoding="utf-8")
+    git(target, "init", "-q", "-b", "main")
+    git(target, "add", ".")
+    git(target, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "one")
+    (target / "app.py").write_text("import os\n\nos.system(input() + 'x')\n", encoding="utf-8")
+    (target / "notes.txt").write_text("two\n", encoding="utf-8")
+    git(target, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-am", "two")
+    home = tmp_path / "home"
+    home.mkdir()
+    host = home / ".gitconfig"
+    host.write_text(f'[diff "h"]\n\ttextconv = "{driver}" host-textconv\n'
+                    f'[filter "h"]\n\tclean = "{driver}" host-clean\n\tsmudge = "{driver}" host-smudge\n', encoding="utf-8")
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL")  # git reads HOME's .gitconfig, as a tool's git does
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    git(target, "config", "diff.x.textconv", f'"{driver}" target-textconv')
+    git(target, "config", "filter.x.clean", f'"{driver}" target-clean')
+    git(target, "config", "diff.external", f'"{driver}" target-external')
+    for name in ("app.py", "notes.txt"):
+        os.utime(target / name, (978307200, 978307200))  # stale: git compares the file's content, not only its stat
+    assert not log.exists()
+    monkeypatch.setenv("MARA_HOME", str(ROOT))  # the tools installed in this workspace, when any are
+    monkeypatch.delenv("MARA_TOOLS_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    res = CliRunner().invoke(app, ["review", str(target), "--provider", "mock", "--config", str(ROOT / "config" / "mara.mock.yaml"),
+                                   "--base", "HEAD~1", "--out", str(tmp_path / "out")])
+    assert res.exit_code == 0, res.output
+    assert not log.exists(), f"a driver ran in a review: {log.read_text(encoding='utf-8')}"
+    # each driver but the host's smudge (which only a checkout runs) does run for a git that reads content: the test
+    # would notice
+    subprocess.run(["git", "-C", str(target), "status", "--porcelain"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(target), "log", "-p", "-1", "--no-ext-diff"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(target), "diff", "HEAD~1", "HEAD"], check=True, capture_output=True)
+    ran = {line.split()[0] for line in log.read_text(encoding="utf-8").splitlines()}
+    assert {"host-clean", "host-textconv", "target-clean", "target-textconv", "target-external"} <= ran
