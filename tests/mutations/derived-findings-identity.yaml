@@ -1,0 +1,25 @@
+focused: [tests/test_derived_findings.py]
+# The findings the skeptic and the red team are sent as derived data leave out who found them (#643). Two mutations
+# give each role's findings the finder's family as a key of its own; two more carry the finder's model or families into
+# a key they already have, which the key check cannot see and the check of the prompt's text must.
+mutations:
+  - name: the skeptic's findings gain the finder's family
+    file: src/mara/agents/skeptic.py
+    caught_by: tests/test_derived_findings.py::test_the_derived_findings_a_role_is_sent_have_their_keys_and_name_no_finder
+    old: '"reachability_argument": f.reachability_argument}'
+    new: '"reachability_argument": f.reachability_argument, "source_family": f.source_family}'
+  - name: the red team's findings gain the finder's family
+    file: src/mara/agents/redteam.py
+    caught_by: tests/test_derived_findings.py::test_the_derived_findings_a_role_is_sent_have_their_keys_and_name_no_finder
+    old: '"exploit_sketch": f.exploit_sketch,'
+    new: '"exploit_sketch": f.exploit_sketch, "source_family": f.source_family,'
+  - name: the skeptic's claim carries the finder's model
+    file: src/mara/agents/skeptic.py
+    caught_by: tests/test_derived_findings.py::test_the_derived_findings_a_role_is_sent_have_their_keys_and_name_no_finder
+    old: '"claim": f.title,'
+    new: '"claim": f"{f.title} ({f.source_model})",'
+  - name: the red team's claim carries the finder's families
+    file: src/mara/agents/redteam.py
+    caught_by: tests/test_derived_findings.py::test_the_derived_findings_a_role_is_sent_have_their_keys_and_name_no_finder
+    old: '"claim": f.title,'
+    new: '"claim": f"{f.title} ({f.finder_families})",'
