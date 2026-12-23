@@ -1,0 +1,97 @@
+focused: [tests/test_semgrep_ci.py]
+# The repository scan's triage entries are pinned to their snippets and dated (#656): load_triage refuses an entry with
+# no expiry, or with no hash outside tests/; match_triage accepts only a pinned snippet; apply_triage gives an expired
+# entry nothing, names each untriaged result's hash and reports a hash no result has as stale; main warns of an entry
+# near or past its expiry and prints the stale hashes. Each mutation breaks one of those.
+mutations:
+  - name: a list of pinned hashes is read as one hash
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_an_entry_pinned_to_several_snippets_accepts_each_of_them_and_no_other
+    old: 'return [str(hashes)] if isinstance(hashes, str) else [str(h) for h in hashes]'
+    new: 'return [str(hashes)]'
+  - name: a pinned entry accepts any snippet
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_an_entry_pinned_to_several_snippets_accepts_each_of_them_and_no_other
+    old: 'if accepted_hashes(e) and snippet_hash(snippet) not in accepted_hashes(e):'
+    new: 'if False:'
+  - name: a snippet is hashed with its surrounding whitespace
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_an_entry_pinned_to_several_snippets_accepts_each_of_them_and_no_other
+    old: 'return hashlib.sha256(snippet.strip().encode()).hexdigest()'
+    new: 'return hashlib.sha256(snippet.encode()).hexdigest()'
+  - name: an entry with no expiry is taken
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_no_pin_outside_tests
+    error: Failed
+    old: 'if type(e.get("expired_at")) is not dt.date:'
+    new: 'if "expired_at" in e and type(e.get("expired_at")) is not dt.date:'
+  - name: a quoted expiry is taken
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_no_pin_outside_tests
+    error: Failed
+    old: 'if type(e.get("expired_at")) is not dt.date:'
+    new: 'if "expired_at" not in e:'
+  - name: an expiry with a time is taken
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_no_pin_outside_tests
+    error: Failed
+    old: 'if type(e.get("expired_at")) is not dt.date:'
+    new: 'if not isinstance(e.get("expired_at"), dt.date):'
+  - name: a single path given as a string is taken as a list of its characters
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_no_pin_outside_tests
+    old: 'if not e.get("rule") or not isinstance(e.get("paths"), list) or not e["paths"] or'
+    new: 'if not e.get("rule") or not e.get("paths") or'
+  - name: an entry with no hash is taken outside tests/
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_no_pin_outside_tests
+    error: Failed
+    old: 'if not accepted_hashes(e) and not all(str(g).startswith("tests/") for g in e["paths"]):'
+    new: 'if not accepted_hashes(e) and not all(str(g).startswith(("tests/", "scripts/")) for g in e["paths"]):'
+  - name: an entry with no hash is taken when one of its globs is under tests/
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_no_pin_outside_tests
+    error: Failed
+    old: 'if not accepted_hashes(e) and not all(str(g).startswith("tests/") for g in e["paths"]):'
+    new: 'if not accepted_hashes(e) and not any(str(g).startswith("tests/") for g in e["paths"]):'
+  - name: an entry with no hash is refused under tests/ too
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_load_triage_takes_a_pinless_entry_whose_globs_are_all_under_tests
+    error: SystemExit
+    old: 'if not accepted_hashes(e) and not all(str(g).startswith("tests/") for g in e["paths"]):'
+    new: 'if not accepted_hashes(e):'
+  - name: an expired entry still accepts
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_an_entry_accepts_through_its_expiry_date_and_nothing_after_it
+    old: 'live = [e for e in entries if not e["expired_at"] < today]'
+    new: 'live = list(entries)'
+  - name: an entry stops accepting on its expiry date
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_an_entry_accepts_through_its_expiry_date_and_nothing_after_it
+    old: 'live = [e for e in entries if not e["expired_at"] < today]'
+    new: 'live = [e for e in entries if not e["expired_at"] <= today]'
+  - name: an expired entry is reported stale
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_an_entry_accepts_through_its_expiry_date_and_nothing_after_it
+    old: "    for e in live:\n        if id(e) not in used:"
+    new: "    for e in entries:\n        if id(e) not in used:"
+  - name: a pinned hash no result has is not stale
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_a_pinned_hash_no_result_has_is_stale_and_so_is_an_entry_that_accepts_nothing
+    old: 'stale += [(e, h) for h in accepted_hashes(e) if (id(e), h) not in hashes]'
+    new: 'pass'
+  - name: an untriaged result is printed without its hash
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_triage_matching_and_suppressions
+    old: 'untriaged.append(f"{rid}  {uri}:{line}  sha256 {snippet_hash(snippet)}")'
+    new: 'untriaged.append(f"{rid}  {uri}:{line}")'
+  - name: the scan does not warn of an entry near or past its expiry
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_a_scan_warns_of_an_entry_near_or_past_its_expiry_and_gives_each_untriaged_result_its_hash
+    old: '    ignore_expiry.warn(a.triage, [(f"{e[''rule'']} {e[''paths'']}", e["expired_at"]) for e in entries])'
+    new: '    pass'
+  - name: the scan does not print a stale hash
+    file: scripts/semgrep_ci.py
+    caught_by: tests/test_semgrep_ci.py::test_a_scan_warns_of_an_entry_near_or_past_its_expiry_and_gives_each_untriaged_result_its_hash
+    old: '            print(f"  STALE triage hash matches nothing: {e[''rule'']} {e[''paths'']} sha256 {pin}")'
+    new: '            pass'

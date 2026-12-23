@@ -3,7 +3,8 @@
 tools/osv-*.toml (IgnoredVulns: id + ignoreUntil) and tools/trivyignore.yaml (vulnerabilities/misconfigurations:
 id + expired_at) let a finding that cannot be relocked away pass until a date; after it the scan fails again.
 scripts/osv_ci.py and scripts/trivy_ci.py call warn() so the job shows a GitHub annotation WARN_DAYS ahead
-instead of the first notice being a red L0 job. Standard library plus PyYAML (already in the CI closure).
+instead of the first notice being a red L0 job; scripts/semgrep_ci.py calls it for the `expired_at` of the entries of
+tools/semgrep-triage.yaml, which it reads itself. Standard library plus PyYAML (already in the CI closure).
 """
 
 from __future__ import annotations

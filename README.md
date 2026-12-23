@@ -728,7 +728,11 @@ differs from the lock:
 - `scripts/semgrep_ci.py --target . --triage tools/semgrep-triage.yaml` scans the repository
   (minus the seeded `fixtures/` and `calib/samples/`); every finding must be covered by a triage
   entry with a reason or the job fails, covered findings are uploaded with a SARIF `suppressions`
-  record, and entries that no longer match anything are reported as stale.
+  record, and entries that no longer match anything are reported as stale. An entry lists the
+  hashes of the snippets it accepts (`snippet_sha256`), so a call whose snippet's hash is not listed
+  is untriaged until it is added, and it stops accepting anything after its date
+  (`expired_at`); `load_triage` in `scripts/semgrep_ci.py` says which entries may go without hashes,
+  and `scripts/ignore_expiry.py` warns ahead of the date.
 - `scripts/osv_ci.py --target fixtures/vuln-sample --expect-package requests` must see the
   fixture's `requests==2.19.0` flagged, so a silent scanner or database regression is caught.
 - The bootstrap, dev, typecheck and build closures use `tools/osv-scanner.toml` with no advisory
