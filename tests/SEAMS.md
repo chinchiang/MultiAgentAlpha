@@ -106,7 +106,9 @@ agents call `complete` with keywords and the prompt the tests inspect is `user`;
   provider does unless a test scripted that role's reply, with every exchange recorded.
 
 Tests: `test_agent_harness.py`, `test_prompt_fences.py`, `test_reply_exchange.py`, `test_live_providers.py`,
-`test_core_review_fixes.py`, `test_exchange.py`, `test_audit.py`, `test_redteam_strip.py`, `test_common_system_prompt.py`.
+`test_core_review_fixes.py`, `test_exchange.py`, `test_audit.py`, `test_redteam_strip.py`, `test_common_system_prompt.py`,
+`test_derived_findings.py` (the keys of the findings the skeptic and the red team are sent as derived data, read back
+with `exchange.read_derived(prompt, "findings")` from the one exchange either role makes for one finding).
 
 A provider's `served_models` (a set) and `error_codes` (a Counter of the codes of failed calls) are what
 `mara.exchange.call` fills, the served model of each reply and the sanitised code of each failed call; `budget.Limited`
