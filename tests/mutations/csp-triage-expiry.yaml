@@ -1,0 +1,67 @@
+focused: [tests/test_csp_ci.py]
+# The csp triage entries carry an expiry and may only cover tests/ or the seeded fixture (#680): load_triage refuses
+# an entry with no date, a date not a plain date, paths not a list, or a glob outside those two directories;
+# apply_triage gives an entry past its date nothing and does not report it stale; main warns of an entry near or past
+# it. Each mutation breaks one.
+mutations:
+  - name: an entry with no expiry is taken
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_a_glob_outside_tests_and_the_fixture
+    error: Failed
+    old: 'if type(e.get("expired_at")) is not dt.date:'
+    new: 'if "expired_at" in e and type(e.get("expired_at")) is not dt.date:'
+  - name: a quoted expiry is taken
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_a_glob_outside_tests_and_the_fixture
+    error: Failed
+    old: 'if type(e.get("expired_at")) is not dt.date:'
+    new: 'if type(e.get("expired_at")) not in (dt.date, str):'
+  - name: an expiry with a time is taken
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_a_glob_outside_tests_and_the_fixture
+    error: Failed
+    old: 'if type(e.get("expired_at")) is not dt.date:'
+    new: 'if not isinstance(e.get("expired_at"), dt.date):'
+  - name: a single path given as a string is taken as a list of its characters
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_a_glob_outside_tests_and_the_fixture
+    old: 'if not e.get("rule") or not isinstance(e.get("paths"), list) or not e["paths"] or'
+    new: 'if not e.get("rule") or not e.get("paths") or'
+  - name: an entry is taken when one of its globs is under tests/
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_a_glob_outside_tests_and_the_fixture
+    error: Failed
+    old: 'if not all(str(g).startswith(TRIAGED_DIRS) for g in e["paths"]):'
+    new: 'if not any(str(g).startswith(TRIAGED_DIRS) for g in e["paths"]):'
+  - name: an entry may cover every fixture, not the seeded one alone
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_load_triage_refuses_an_entry_with_no_expiry_or_a_glob_outside_tests_and_the_fixture
+    error: Failed
+    old: 'TRIAGED_DIRS = ("tests/", "fixtures/vuln-sample/")'
+    new: 'TRIAGED_DIRS = ("tests/", "fixtures/")'
+  - name: an entry over the seeded fixture is refused
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_load_triage_takes_an_entry_over_tests_and_one_over_the_seeded_fixture
+    error: SystemExit
+    old: 'TRIAGED_DIRS = ("tests/", "fixtures/vuln-sample/")'
+    new: 'TRIAGED_DIRS = ("tests/",)'
+  - name: an expired entry still accepts
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_an_entry_accepts_through_its_expiry_date_and_nothing_after_it
+    old: 'live = [e for e in entries if not e["expired_at"] < today]'
+    new: 'live = list(entries)'
+  - name: an entry stops accepting on its expiry date
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_an_entry_accepts_through_its_expiry_date_and_nothing_after_it
+    old: 'live = [e for e in entries if not e["expired_at"] < today]'
+    new: 'live = [e for e in entries if not e["expired_at"] <= today]'
+  - name: an expired entry is reported stale
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_an_entry_accepts_through_its_expiry_date_and_nothing_after_it
+    old: 'return accepted, untriaged, [e for e in live if id(e) not in used]'
+    new: 'return accepted, untriaged, [e for e in entries if id(e) not in used]'
+  - name: the scan does not warn of an entry near or past its expiry
+    file: scripts/csp_ci.py
+    caught_by: tests/test_csp_ci.py::test_a_scan_warns_of_an_entry_near_or_past_its_expiry_and_fails_on_the_expired_one_s_results
+    old: '    ignore_expiry.warn(a.triage, [(f"{e[''rule'']} {e[''paths'']}", e["expired_at"]) for e in entries])'
+    new: '    pass'
