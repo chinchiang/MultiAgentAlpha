@@ -674,7 +674,9 @@ review incomplete; re-run `scripts/install_tools.py` after a relock. For a tool 
 or `binary` kind) the installer also records the SHA-256 of the file it installed, and for the four the runner runs
 (gitleaks, osv-scanner, trivy, zizmor) the runner compares it each time before it runs the tool: a binary that changed since, or one installed before this was recorded, is not
 run. It is one more thing to get past, not a boundary, since whoever can write `.mara-tools` can write its manifest;
-semgrep's virtual environment and csp-evaluator's package directory are checked only when installed. PATH is never consulted. `docs/tools-provenance.md` records source, licence, what each verification
+semgrep's virtual environment and csp-evaluator's package directory are checked only when installed. No tool's binary is
+taken from PATH; the programs the installer and a review do take from the host are listed in `docs/tools-provenance.md`
+§3 with why they are trusted. `docs/tools-provenance.md` records source, licence, what each verification
 proves and the remaining gaps (gitleaks, semgrep and csp-evaluator publish no signature). CI's L0 job installs and verifies
 the whole set on every run; the `tests + mock review` job installs gitleaks, semgrep, semgrep-rules and csp-evaluator,
 and with `MARA_REQUIRE_LOCKED_TOOLS` set a test that needs a locked tool fails there when it is missing, instead of

@@ -132,18 +132,18 @@ Run it from the repository root (or with `MARA_HOME` set). Open the printed URL,
 
 ## 3. L0 掃描工具（可選）/ L0 scanning tools (optional)
 
-要對自己的 repo 做真實的 semgrep、gitleaks、osv-scanner、zizmor、trivy、csp-evaluator 掃描才需要。工具版本、下載 URL 與 SHA-256 都固定在 `tools/versions.lock`，安裝器會核對雜湊並執行發行者的簽章或 provenance 驗證，裝進 `mara` 執行工具的同一個目錄：有設 `MARA_TOOLS_DIR` 就是它，否則是 MARA 工作區（`MARA_HOME`，未設時為目前目錄）下的 `.mara-tools/`；從 repo 根目錄執行時就是 repo 內的 `.mara-tools/`。程式只從那裡執行工具，永遠不看系統 PATH。目前只鎖定 Linux x86_64 的二進位；csp-evaluator 是 npm 套件，另外需要 node ≥ 18（直譯器路徑可用 `MARA_NODE` 覆寫）。
+要對自己的 repo 做真實的 semgrep、gitleaks、osv-scanner、zizmor、trivy、csp-evaluator 掃描才需要。工具版本、下載 URL 與 SHA-256 都固定在 `tools/versions.lock`，安裝器會核對雜湊並執行發行者的簽章或 provenance 驗證，裝進 `mara` 執行工具的同一個目錄：有設 `MARA_TOOLS_DIR` 就是它，否則是 MARA 工作區（`MARA_HOME`，未設時為目前目錄）下的 `.mara-tools/`；從 repo 根目錄執行時就是 repo 內的 `.mara-tools/`。程式只從那裡執行工具，從不在系統 PATH 上找工具。目前只鎖定 Linux x86_64 的二進位；csp-evaluator 是 npm 套件，另外需要 node ≥ 18，取自 PATH（可用 `MARA_NODE` 指定）。
 
-Needed only for real semgrep, gitleaks, osv-scanner, zizmor, trivy and csp-evaluator scans of your own repository. Versions, download URLs and SHA-256 digests are pinned in `tools/versions.lock`; the installer checks the digests, runs each publisher's signature or provenance verification and installs into the directory `mara` runs tools from: `MARA_TOOLS_DIR` when set, else `.mara-tools/` below the MARA workspace (`MARA_HOME`, or the working directory), which is the repository's `.mara-tools/` when run from its root. The code executes tools from there only and never consults PATH. Only Linux x86_64 binaries are locked; csp-evaluator is an npm package and additionally needs node ≥ 18 (override the interpreter with `MARA_NODE`).
+Needed only for real semgrep, gitleaks, osv-scanner, zizmor, trivy and csp-evaluator scans of your own repository. Versions, download URLs and SHA-256 digests are pinned in `tools/versions.lock`; the installer checks the digests, runs each publisher's signature or provenance verification and installs into the directory `mara` runs tools from: `MARA_TOOLS_DIR` when set, else `.mara-tools/` below the MARA workspace (`MARA_HOME`, or the working directory), which is the repository's `.mara-tools/` when run from its root. The code executes tools from there only and never looks for a tool on PATH. Only Linux x86_64 binaries are locked; csp-evaluator is an npm package and additionally needs node ≥ 18, taken from PATH (or the interpreter `MARA_NODE` names).
 
 ```bash
 python -m pip install --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
 python scripts/install_tools.py
 ```
 
-外部需求：zizmor 的 GitHub attestation 驗證需要 `gh` CLI；semgrep-rules 的 commit 簽章驗證需要 `gpg` 並能連到 `https://github.com/web-flow.gpg`。沒有 `gh` 的機器可以只裝一部分（semgrep-rules 仍需要 `gpg`）：
+外部需求：zizmor 的 GitHub attestation 驗證需要 `gh` CLI；semgrep-rules 的 commit 簽章驗證需要 `gpg` 並能連到 `https://github.com/web-flow.gpg`；執行中的直譯器不是 CPython 3.11 時，semgrep 的安裝需要 `PATH` 上的 `python3.11`；取出 semgrep-rules 需要 `git`；CSP 掃描需要 node（見下）。這些程式取自主機、不經 lock，`docs/tools-provenance.md` 第 3 節說明信任它們的理由。沒有 `gh` 的機器可以只裝一部分（semgrep-rules 仍需要 `gpg`）：
 
-External requirements: zizmor's GitHub attestation check needs the `gh` CLI; the semgrep-rules commit signature check needs `gpg` and access to `https://github.com/web-flow.gpg`. A machine without `gh` can install a subset (semgrep-rules still needs `gpg`):
+External requirements: zizmor's GitHub attestation check needs the `gh` CLI; the semgrep-rules commit signature check needs `gpg` and access to `https://github.com/web-flow.gpg`; semgrep's install needs `python3.11` on `PATH` when the running interpreter is not CPython 3.11; fetching semgrep-rules needs `git`; the CSP scan needs node (below). These come from the host, not the lock: `docs/tools-provenance.md` §3 says why they are trusted. A machine without `gh` can install a subset (semgrep-rules still needs `gpg`):
 
 ```bash
 python scripts/install_tools.py --only gitleaks semgrep semgrep-rules

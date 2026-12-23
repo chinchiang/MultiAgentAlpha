@@ -35,6 +35,15 @@
 - **CI 的 secret scanning 已改用 lock 內的 gitleaks（2026-09-13）。** 原本的 `gitleaks/gitleaks-action` 自行下載 gitleaks 8.24.3（未驗雜湊），與 lock 的 8.30.1 是兩份不同的 gitleaks，還需要 `pull-requests: read` 與 `GITHUB_TOKEN`。現在 `scripts/gitleaks_ci.py` 只從 `.mara-tools/bin` 取（版本必須等於 lock），PR 掃 `merge-base(base,head)..head`（含 merge 在內的全部引入 commit）、push 掃 `base..head`、沒有可信的範圍時掃 head 可及的全部歷史（不漏掉先加後刪或合併進來的祕密）；SARIF 上傳為 artifact，洩漏或崩潰都讓 job 紅。L0 job 不再需要 `pull-requests: read`，也不再有任何 action 自行下載工具。
 - **TruffleHog 未納入。** Shai-Hulud 蠕蟲曾用 TruffleHog 採集憑證（報告 C6.13）；若日後加入，只能在無出口網路的 job 中執行，且其輸出不得回寫任何憑證存放處。
 - **平台。** lock 只涵蓋 linux/x86_64 與 CPython 3.11。wheel 是 ABI 專用的：安裝器只會用 lock 指定的 `python3.11` 建 venv，找不到就中止（CI 的 runner 固定為 `ubuntu-24.04`，預設是 3.12，所以 L0 job 先以 `actions/setup-python` 裝 3.11）。其他平台或直譯器需另外鎖定。
+- **主機提供的程式（不鎖定）。** 安裝器與審查從主機的 `PATH` 取用下列程式，不經 `tools/versions.lock`；L0 工具本身的二進位一律只從工具目錄取用。各程式被換掉時能破壞的範圍不同：
+  - `gh`：`scripts/install_tools.py` 以它驗證 zizmor 的 GitHub attestation（`github-attestation`）。安裝器找驗證器二進位時，只有它在工具目錄裡沒有時可以改從 `PATH` 取用（cosign、slsa-verifier 都來自 lock）。換掉它能偽造第 2 層；第 1 層 SHA-256 由安裝器自己計算，不受影響。
+  - `gpg`：安裝器驗證 semgrep-rules 的 commit 簽章（`git-commit-gpg`）。換掉它能偽造 semgrep-rules 的第 2 層。
+  - `git`：安裝器以它取出 semgrep-rules；審查的 L1 也以它讀目標（`mara.context.repo_map`：`ls-files`、`status`、`merge-base`、`diff`），由它決定審查看到哪些檔案與增量範圍。換掉它能偽造 semgrep-rules 的第 2 層（`git verify-commit` 回報的簽章狀態），規則內容仍由安裝器自己計算的 paths digest（第 1 層）把關；也能改變審查讀到的內容。
+  - `python3.11`：執行中的直譯器不是 lock 的 `platform.python` 時，安裝器以它建 semgrep 的 venv。`--require-hashes` 由這個直譯器裡的 pip 執行，所以換掉它能繞過 semgrep 僅有的第 1 層（wheel 雜湊）。
+  - `node`：csp-evaluator 的直譯器（`mara.tools.csp_eval.node_exe`：`MARA_NODE`，否則 `PATH`），csp-evaluator 已安裝、且目標裡找到 CSP 的每次審查都會用到，`scripts/csp_ci.py` 亦同。換掉它能改變 CSP 掃描的結果。
+  - `sh`：僅 Windows，安裝器遇到無法直接執行的程式（WinError 193）時才用，換掉它能改變該程式實際執行的內容。
+
+  不鎖定的理由：能換掉主機 `PATH` 上程式的人，也能改寫工具目錄與它的 manifest，README 已說明那道檢查「is one more thing to get past, not a boundary」；主機本身就是信任根。CI 上這些程式來自 runner 映像檔，`python3.11` 由以 SHA 固定的 `actions/setup-python` 安裝。要鎖定 `gh`、`python3.11` 等於自行發行 CLI 與直譯器，目前不做（#665）。本 repo 自身維護用的腳本（`scripts/actions_inventory.py` 的 zizmor、`scripts/human_queue_issues.py` 的 `gh`）與開發者本機檢查的直譯器（`scripts/check_local.py`）不在此列：它們不屬於安裝或審查。
 - **未做 actions/cache。** 工具每次 CI 都重新下載並驗證（約 300 MB）。cache 是信任邊界（Ultralytics 事件，報告 C7.17），若日後加入，key 必須含 lock 檔的雜湊且 restore-keys 留空。
 
 ## 3a. 執行期的網路需求（與驗證無關，但決定工具在隔離環境能否產出結果）
