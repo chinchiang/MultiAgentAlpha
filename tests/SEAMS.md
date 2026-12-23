@@ -1031,6 +1031,15 @@ dropped, a policy kept only when it names a directive (the generated pages name 
 change to any of these changes what that test expects. `test_tools_csp.py`, `test_csp_extraction_bounds.py`,
 `test_tool_integrity.py`, `test_audit_fixes.py`.
 
+## The csp triage (`scripts/csp_ci.py`)
+
+`test_csp_ci.py` imports the script and calls `load_triage(path)` on a triage file it writes, reading the refusal's
+message by its words (`entry <n>` and what is missing, or that a glob lies outside), and `apply_triage(doc, entries, today)` on a SARIF of its own,
+reading the three lists it returns. It runs `main()` with the argument vector patched and two functions replaced:
+`check_pins(workspace)`, which returns `(version, node)`, and `run_csp_eval(target, sarif_path, **kwargs)`, whose
+stand-in writes a complete SARIF where `sarif_path` says and returns a completed process with code 0. It reads the
+`::warning` lines `ignore_expiry.warn` prints and the UNTRIAGED lines, and `main`'s exit code. `test_csp_ci.py`.
+
 ## The report and HTML scripts (`scripts/build_html.py`, `scripts/count_words.py`)
 
 `test_security_regressions.py` imports `scripts/build_html.py` and calls `safe_body` and `csp_hash`, reading

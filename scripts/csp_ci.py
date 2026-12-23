@@ -2,8 +2,10 @@
 
   python3 scripts/csp_ci.py --target . --report csp-evaluator.sarif --triage tools/csp-triage.yaml
       scan the repository; every finding must be covered by a triage entry (rule + path glob +
-      reason, same contract as semgrep_ci.py), otherwise exit 2. Covered findings stay in the
-      SARIF with a `suppressions` entry carrying the reason.
+      reason, until its expiry; load_triage says where an entry may have globs), otherwise exit 2.
+      Covered findings stay in the SARIF with a `suppressions` entry carrying the reason. An entry
+      within ignore_expiry.WARN_DAYS of its expiry, or past it, is a GitHub warning; an entry
+      before its expiry that accepts nothing is printed as STALE.
   python3 scripts/csp_ci.py --target fixtures/vuln-sample --report fixture-csp.sarif --expect fixtures/vuln-sample-sarif/csp-evaluator.sarif
       scan the seeded fixture and require exactly the pre-recorded (rule, file, line) set: exit 2
       on drift. Regenerate the recording by copying --report over the --expect file after
@@ -17,6 +19,7 @@ Exit 0 clean, 2 untriaged findings or drift (job fails), 1 the scanner crashed (
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import fnmatch
 import json
 import re
@@ -28,6 +31,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import ignore_expiry  # noqa: E402
 
 from mara.tools import pins  # noqa: E402
 from mara.tools.csp_eval import node_exe, run_csp_eval  # noqa: E402
@@ -62,12 +68,25 @@ def check_pins(workspace: Workspace) -> str | tuple[str, str]:
     return have, node
 
 
+# where an entry may accept a rule: the test literals, and the seeded fixture the --expect scan pins to its recording
+TRIAGED_DIRS = ("tests/", "fixtures/vuln-sample/")
+
+
 def load_triage(path: Path) -> list[dict]:
+    """The accepted entries. Exits with an error naming the entry when one lacks a rule, a list of paths or a non-empty
+    reason, when its `expired_at` is not a date (YAML's unquoted YYYY-MM-DD, with no time), or when one of its globs
+    does not start with one of TRIAGED_DIRS: the csp scan pins no snippet, so an entry may accept a rule only where
+    test literals or the --expect recording stand guard, and a weak policy anywhere else is fixed, not triaged."""
     d = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     entries = d.get("accepted") or []
     for i, e in enumerate(entries):
-        if not e.get("rule") or not e.get("paths") or not str(e.get("reason", "")).strip():
-            raise SystemExit(f"ERROR: {path} entry {i + 1} needs rule, paths and a non-empty reason")
+        if not e.get("rule") or not isinstance(e.get("paths"), list) or not e["paths"] or not str(e.get("reason", "")).strip():
+            raise SystemExit(f"ERROR: {path} entry {i + 1} needs rule, a list of paths and a non-empty reason")
+        if type(e.get("expired_at")) is not dt.date:
+            raise SystemExit(f"ERROR: {path} entry {i + 1} needs an expired_at date (YYYY-MM-DD, unquoted, no time)")
+        if not all(str(g).startswith(TRIAGED_DIRS) for g in e["paths"]):
+            raise SystemExit(f"ERROR: {path} entry {i + 1} has a glob outside {' or '.join(TRIAGED_DIRS)}, "
+                             "where no entry may accept a rule")
     return entries
 
 
@@ -78,8 +97,13 @@ def match_triage(rule_id: str, uri: str, entries: list[dict]) -> dict | None:
     return None
 
 
-def apply_triage(doc: dict, entries: list[dict]) -> tuple[list[str], list[str], list[dict]]:
-    """Tag covered results with a SARIF suppression. Returns (accepted lines, untriaged lines, stale entries)."""
+def apply_triage(doc: dict, entries: list[dict], today: dt.date | None = None) -> tuple[list[str], list[str], list[dict]]:
+    """Tag covered results with a SARIF suppression. Returns (accepted lines, untriaged lines, stale entries).
+
+    An entry whose `expired_at` is before `today` (default: the date today) accepts nothing and is not stale: the day
+    after its date, as ignore_expiry.expiring counts an exception expired."""
+    today = today or dt.date.today()
+    live = [e for e in entries if not e["expired_at"] < today]
     accepted, untriaged, used = [], [], set()
     for run in doc.get("runs", []):
         for res in run.get("results", []):
@@ -87,14 +111,14 @@ def apply_triage(doc: dict, entries: list[dict]) -> tuple[list[str], list[str], 
             uri = loc.get("artifactLocation", {}).get("uri", "")
             line = loc.get("region", {}).get("startLine", "?")
             rid = res.get("ruleId", "")
-            e = match_triage(rid, uri, entries)
+            e = match_triage(rid, uri, live)
             if e is None:
                 untriaged.append(f"{rid}  {uri}:{line}")
                 continue
             used.add(id(e))
             res["suppressions"] = [{"kind": "external", "status": "accepted", "justification": " ".join(str(e["reason"]).split())}]
             accepted.append(f"{rid}  {uri}:{line}")
-    return accepted, untriaged, [e for e in entries if id(e) not in used]
+    return accepted, untriaged, [e for e in live if id(e) not in used]
 
 
 def main() -> int:
@@ -156,6 +180,7 @@ def main() -> int:
         return 0
 
     entries = load_triage(a.triage)
+    ignore_expiry.warn(a.triage, [(f"{e['rule']} {e['paths']}", e["expired_at"]) for e in entries])
     accepted, untriaged, stale = apply_triage(doc, entries)
     report.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for h in accepted:
