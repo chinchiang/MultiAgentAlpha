@@ -456,3 +456,61 @@ def test_a_handle_that_stays_held_still_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(install_tools.time, "sleep", lambda s: None)
     with pytest.raises(PermissionError):
         install_tools.move_into_place(src, tmp_path / "x")
+
+
+# a github-attestation entry as tools/versions.lock gives zizmor's: the repository, the workflow that signed, the ref
+ATTESTED = {"method": "github-attestation", "repo": "owner/tool",
+            "signer_workflow": "owner/tool/.github/workflows/release.yml", "source_ref": "refs/tags/v1.0.0"}
+
+
+@pytest.mark.parametrize("missing", ["signer_workflow", "source_ref"])
+def test_lock_validation_rejects_a_github_attestation_entry_without_its_signer_workflow_or_source_ref(tmp_path, missing):
+    verify = {k: v for k, v in ATTESTED.items() if k != missing}
+    lock = {"schema": 1, "tools": {"tool": {"version": "1.0.0", "kind": "binary", "url": "file:///x", "sha256": "0" * 64,
+                                            "verify": verify}}}
+    p = tmp_path / "attested.lock"
+    p.write_text(yaml.safe_dump(lock))
+    with pytest.raises(InstallError, match=f"tool tool's github-attestation lacks '{missing}'"):
+        load_lock(p)
+    lock["tools"]["tool"]["verify"] = ATTESTED
+    p.write_text(yaml.safe_dump(lock))
+    assert load_lock(p)["tools"]["tool"]["verify"] == ATTESTED
+
+
+def _attested_install(tmp_path, gh_exit: int):
+    """install() of one tool verified by github-attestation, with a fake gh in the tool directory's bin/ (need_tool
+    takes it before PATH) that logs its arguments one per line and exits `gh_exit`. Returns (install's manifest, the
+    arguments gh was given); raises what install raises."""
+    src = tmp_path / "src"
+    src.mkdir()
+    tool = _fake_tool("echo attested")
+    (src / "tool").write_bytes(tool)
+    dest = tmp_path / "mt"
+    (dest / "bin").mkdir(parents=True)
+    log = tmp_path / "gh-args.log"
+    gh = dest / "bin" / "gh"
+    gh.write_text(f"#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> '{log.as_posix()}'; done\nexit {gh_exit}\n", encoding="utf-8")
+    gh.chmod(0o755)
+    lock = {"schema": 1, "tools": {"tool": {"version": "1.0.0", "kind": "binary", "url": f"file://{src / 'tool'}",
+                                            "sha256": _sha(tool), "verify": dict(ATTESTED)}}}
+    manifest = install(lock, install_dir=dest, only=["tool"])
+    return manifest, log.read_text(encoding="utf-8").splitlines()
+
+
+def test_a_github_attestation_is_verified_against_the_locked_signer_workflow_ref_and_a_github_hosted_runner(tmp_path):
+    manifest, args = _attested_install(tmp_path, 0)
+    assert args[:2] == ["attestation", "verify"] and args[2].endswith("tool")
+    flags = args[3:]
+    assert {"--repo", "--signer-workflow", "--source-ref", "--deny-self-hosted-runners"} <= set(flags), flags
+    assert flags[flags.index("--repo") + 1] == "owner/tool"
+    assert flags[flags.index("--signer-workflow") + 1] == "owner/tool/.github/workflows/release.yml"
+    assert flags[flags.index("--source-ref") + 1] == "refs/tags/v1.0.0"
+    entry = manifest["tools"]["tool"]
+    assert entry["signature_verified"] and entry["verified_by"] == (
+        "github-attestation repo=owner/tool signer=owner/tool/.github/workflows/release.yml ref=refs/tags/v1.0.0 github-hosted")
+
+
+def test_a_github_attestation_gh_refuses_stops_the_install(tmp_path):
+    with pytest.raises(InstallError, match="GitHub attestation verification FAILED"):
+        _attested_install(tmp_path, 1)
+    assert not (tmp_path / "mt" / "bin" / "tool").exists()

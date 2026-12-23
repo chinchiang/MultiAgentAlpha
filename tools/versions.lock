@@ -15,7 +15,8 @@
 #   checksums-file    the publisher's checksum file must list the same SHA-256 for the asset.
 #   cosign-keyless    Sigstore bundle verified with cosign (certificate identity + OIDC issuer).
 #   slsa-provenance   SLSA v1 provenance (slsa-github-generator) verified with slsa-verifier.
-#   github-attestation GitHub artifact attestation verified with `gh attestation verify`.
+#   github-attestation GitHub artifact attestation verified with `gh attestation verify`, from the lock's
+#                     `signer_workflow` and `source_ref` on a GitHub-hosted runner.
 #   pip-hashes        pip --require-hashes over a fully hash-pinned requirements file.
 #   npm-integrity     the npm registry's dist.integrity (SHA-512) recomputed over the downloaded tarball.
 #   git-commit-gpg    a pinned commit whose GPG signature verifies against the key named in the lock.
@@ -98,6 +99,10 @@ tools:
     verify:
       method: github-attestation   # release-binaries.yml uses actions/attest-build-provenance
       repo: zizmorcore/zizmor
+      # the attestation's signer and source ref, read from `gh attestation verify --format json` on 2026-12-23:
+      # release-binaries.yml, called by release.yml, on a GitHub-hosted runner
+      signer_workflow: zizmorcore/zizmor/.github/workflows/release-binaries.yml
+      source_ref: refs/tags/v1.30.1
 
   trivy:
     version: 0.74.0
