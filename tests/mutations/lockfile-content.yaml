@@ -65,9 +65,10 @@ mutations:
     caught_by: tests/test_lockfile_content.py::test_a_lockfile_with_a_line_of_code_at_the_margin_is_omitted
     old: '    return _margin_grammar(text, lambda line: _GEMFILE_SECTION.fullmatch(line) is not None)'
     new: '    return _margin_grammar(text, lambda line: True)'
+  # caught by the case of DEEP in tests/test_lockfile_content.py whose comment says why it is nested 300 deep
   - name: a file nested past the parsers' depth is parsed
     file: src/mara/context/lockfiles.py
-    caught_by: tests/test_lockfile_content.py::test_a_file_nested_too_deep_to_parse_is_omitted_and_the_review_goes_on[pnpm-lock.yaml (closed)]
+    caught_by: tests/test_lockfile_content.py::test_a_file_nested_too_deep_to_parse_is_omitted_and_the_review_goes_on[pnpm-lock.yaml (past the depth limit)]
     old: '                if depth > MAX_DEPTH:'
     new: '                if False:'
   - name: the depth limit is below a real lockfile's nesting

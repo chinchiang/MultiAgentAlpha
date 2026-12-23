@@ -183,13 +183,17 @@ DEEP = {
     "pnpm-lock.yaml (closed)": "lockfileVersion: '9.0'\na: " + "[" * (MAX_FILE_BYTES // 2) + "]" * (MAX_FILE_BYTES // 2),
     "pnpm-lock.yaml (a quote in a plain scalar)": "lockfileVersion: '9.0'\na: [a\"b, " + "[" * MAX_FILE_BYTES + '"',
     "pnpm-lock.yaml (an unclosed string)": "lockfileVersion: '9.0'\na: " + "[" * 50 + ' "' + "]" * 1000 + "[" * MAX_FILE_BYTES,
+    # nested past mara.context.lockfiles.MAX_DEPTH (256) and within libyaml's own flow limit (999 parses, 1000 does
+    # not), so only the depth check refuses it; padded past MAX_FILE_BYTES, as only an oversize lockfile is parsed
+    "pnpm-lock.yaml (past the depth limit)": "lockfileVersion: '9.0'\na: " + "[" * 300 + "]" * 300 + "\nb: " + "x" * MAX_FILE_BYTES,
 }
 
 
 @pytest.mark.parametrize("label", list(DEEP))
 def test_a_file_nested_too_deep_to_parse_is_omitted_and_the_review_goes_on(tmp_path, label):
     """Nesting that makes a parser recurse past its limit raised RecursionError, or crashed the process in libyaml: the
-    review runs in a child process here, so that a crash fails this test and not the run."""
+    review runs in a child process here, so that a crash fails this test and not the run. A YAML nesting past MAX_DEPTH
+    that libyaml still parses is refused by the depth check alone (the case "past the depth limit")."""
     name = label.split(" ")[0]
     _write(tmp_path, name, DEEP[label])
     code = ("import sys; from pathlib import Path; from mara.context.repo_map import build_context; "
