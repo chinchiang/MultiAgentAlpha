@@ -73,3 +73,13 @@ mutations:
     caught_by: tests/test_git_subprocess_bounds.py::test_the_settings_are_added_after_those_the_host_already_gives_through_the_environment
     old: '        first = max(0, int((env or {}).get("GIT_CONFIG_COUNT", "0")))'
     new: '        first = 0'
+  - name: the incremental review's status runs the filters the host or the target defines
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_git_subprocess_bounds.py::test_no_git_call_of_a_review_runs_a_filter_textconv_or_external_diff_the_host_or_the_target_defines
+    old: "    overrides = [part for key in dict.fromkeys(filters.stdout.split(\"\\0\")) if key\n                 for part in (\"-c\", f\"{key}={'false' if key.endswith('.required') else ''}\")]"
+    new: "    overrides: list[str] = []"
+  - name: the changed files are read from a diff of their content
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_git_subprocess_bounds.py::test_no_git_call_of_a_review_runs_a_filter_textconv_or_external_diff_the_host_or_the_target_defines
+    old: '    diff = _run_git(Path(top) if top is not None else root, "diff", "--name-only", "-z", "--no-renames",'
+    new: '    diff = _run_git(Path(top) if top is not None else root, "diff", "-z", "--no-renames",'
