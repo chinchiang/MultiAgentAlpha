@@ -351,12 +351,22 @@ _Avoid_: check (a CI check is a different thing), pass/fail
 A finding whose final outcome is accepted and whose evidence tier and gate severity meet the gate's blocking rules, or that a human confirmed as a true positive at a blocking severity, whatever its tier. A tier C finding never blocks for its tier alone (policy S3), the tightened queue's included.
 _Avoid_: blocker, critical finding (severity alone does not block)
 
+**Operational severity**:
+The judges' severity for a finding: each judge family that gave exactly one vote on it in each pass gives its band, the
+higher of its forward and reverse passes, and the operational severity is the upper median of those bands. With three
+families that is the middle band; with two, as on a three-family panel for a finding one of them found, it is the
+higher, so one family can raise it and neither can lower it; with one it is that family's band, and with none there is
+no operational severity. It is recorded as `operational_severity`, apart from the CVSS severity, and the gate severity
+reads it.
+_中文_: 營運嚴重度
+_Avoid_: median severity (with two families it is the higher band), consensus severity, jury severity
+
 **Gate severity**:
 The severity the gate, the tier C rule, the dimension score, the SSVC decision, the PSIRT trigger and a code-scanning
 result's level read for a finding: the higher of the CVSS severity of its finder's vector and the judges' operational
-severity (the middle of the judge families' severity bands). One reviewer writes the vector and no judge sees it, so
-neither alone can lower it. The CVSS score and severity stay in the report as the vector gives them; the Markdown
-report names the gate severity beside them when it is higher, and the workbench lists and sorts findings by it.
+severity. One reviewer writes the vector and no judge sees it, so neither alone can lower it. The CVSS score and
+severity stay in the report as the vector gives them; the Markdown report names the gate severity beside them when it is
+higher, and the workbench lists and sorts findings by it.
 _中文_: 閘門嚴重度
 _Avoid_: severity (say which: CVSS severity, operational severity or gate severity), final severity
 

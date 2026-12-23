@@ -147,6 +147,14 @@ The persisted shape stays `ConsensusResult` in `report.json`, so retained report
       rejection (the owner's call of 2026-11-22 was finder corroboration, which only accepts). "Add a fourth judge
       family, or a judge that is not a reviewer" still stands as the way out, on an issue of its own once one is
       planned.
+- Amended 2026-12-23, the owner's call on #664: the judges' **operational severity** (GLOSSARY.md, which states how
+  it is taken) stays as the amendment of 2026-11-22 left it, and that is now a decision. On a three-family panel a
+  finding one family found has two judge families, so one of them can raise the gate severity and neither can lower
+  it. This is the conservative choice, kept for the same reason the gate severity takes the higher of the vector and
+  the judges: a single model may make the gate stricter, never looser. Taking the lower band with two families, and
+  sending a wide disagreement in bands to a human, were not taken. Nothing in `decide()` or in jury scoring changes;
+  `tests/test_gate_severity.py` pins the choice. No sentence above is made stale: the amendment of 2026-11-22 names the
+  operational severity without saying how it is taken.
 - Amended by ADR 0011 (docs/adr/0011-claim-identity.md): who may judge a finding is decided from its finders and its
   **co-reporting families** (GLOSSARY.md). "Who judges" above says the ballot round "keeps a family from judging a
   finding it found, unless fewer than `gate.min_independent_judges` (2) families remain independent of all its

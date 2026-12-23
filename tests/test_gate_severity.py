@@ -131,6 +131,33 @@ def test_a_tier_c_finding_the_judges_call_critical_goes_to_a_human_although_its_
     assert (called_low.gate_severity, called_low.jury_outcome) == ("Medium", "accepted")
 
 
+def _banded(fid: str, bands: dict[ModelFamily, tuple[str, str]]) -> list[JudgeVote]:
+    """Each family's true-positive votes on `fid`, with its band in the forward and the reverse pass."""
+    votes = scored_rows.votes(fid, dict.fromkeys(bands, "true_positive"))
+    return [v.model_copy(update={"severity_band": bands[v.judge_family][v.pass_id == "reverse"]}) for v in votes]
+
+
+def test_with_two_judge_families_the_operational_severity_is_the_higher_band_and_with_three_the_middle_one():
+    """The operational severity (GLOSSARY.md) of a finding two judge families voted on, as on a three-family panel for a
+    finding one of them found, and of one three families voted on."""
+    f = scored_rows.finding(severity="Medium")
+    two_families = {ModelFamily.DEEPSEEK: ("Low", "Low"), ModelFamily.NEMOTRON: ("Critical", "Critical")}
+    (two,) = scored_rows.score([f], _banded(f.id, two_families)).rows
+    assert (two.operational_severity, two.gate_severity) == ("Critical", "Critical"), "two families: the higher band"
+    three_families = {**two_families, ModelFamily.MISTRAL: ("High", "High")}
+    (three,) = scored_rows.score([f], _banded(f.id, three_families), cfg=scored_rows.FOUR_JUDGE_PANEL).rows
+    assert three.operational_severity == "High", "three families: the middle band"
+
+
+def test_a_judge_familys_band_is_the_higher_of_its_two_passes():
+    """A family that gives a finding one band in the forward pass and another in the reverse pass counts at the higher
+    one, whichever pass gave it (GLOSSARY.md: operational severity). The finding's finders leave one judge family."""
+    (f,) = scored_rows.found_by([scored_rows.finding(severity="Medium")], ModelFamily.ANTHROPIC, ModelFamily.DEEPSEEK)
+    for passes in (("Low", "Critical"), ("Critical", "Low")):
+        (row,) = scored_rows.score([f], _banded(f.id, {ModelFamily.NEMOTRON: passes})).rows
+        assert row.operational_severity == "Critical", f"the family's higher pass, of {passes}"
+
+
 def test_the_dimension_score_counts_a_finding_at_its_gate_severity():
     f = scored_rows.finding(severity="Medium")
     (as_medium,) = scored_rows.score([f], _votes(f.id, "Medium")).rows
