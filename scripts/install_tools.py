@@ -169,6 +169,11 @@ def load_lock(path: Path) -> dict:
                 raise InstallError(f"{path}: tool {name} needs a registry metadata URL as publisher_checksums_url")
         else:
             raise InstallError(f"{path}: tool {name} has unknown kind {t.get('kind')!r}")
+        verify = t.get("verify") or {}
+        if verify.get("method") == "github-attestation":
+            for key in ("repo", "signer_workflow", "source_ref"):
+                if not verify.get(key):
+                    raise InstallError(f"{path}: tool {name}'s github-attestation lacks '{key}'")
     return lock
 
 
@@ -238,10 +243,13 @@ def verify_signature(name: str, spec: dict, artifact: Path, bin_dir: Path, cache
         env = dict(os.environ)
         if "GH_TOKEN" not in env and env.get("GITHUB_TOKEN"):
             env["GH_TOKEN"] = env["GITHUB_TOKEN"]
-        cp = run([str(gh), "attestation", "verify", str(artifact), "--repo", v["repo"]], env=env)
+        # only an attestation the lock's signer workflow made, of the source ref the lock names, on a GitHub-hosted runner:
+        # not one that any workflow of the repository able to attest made
+        cp = run([str(gh), "attestation", "verify", str(artifact), "--repo", v["repo"], "--signer-workflow", v["signer_workflow"],
+                  "--source-ref", v["source_ref"], "--deny-self-hosted-runners"], env=env)
         if cp.returncode != 0:
             raise InstallError(f"{name}: GitHub attestation verification FAILED\n{(cp.stderr or cp.stdout).strip()[-1500:]}")
-        return f"github-attestation repo={v['repo']}"
+        return f"github-attestation repo={v['repo']} signer={v['signer_workflow']} ref={v['source_ref']} github-hosted"
     if method == "checksums-file":
         return "checksums-file (publisher checksum matched; no signature published)"
     raise InstallError(f"{name}: unknown verify method {method!r}")

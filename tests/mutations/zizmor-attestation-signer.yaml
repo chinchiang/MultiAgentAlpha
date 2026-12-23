@@ -1,0 +1,43 @@
+focused: [tests/test_install_tools.py]
+# A github-attestation entry names the workflow and ref that signed the artifact, and the install has gh accept an
+# attestation only from them, built on a GitHub-hosted runner (#660). Each mutation drops one of those, or lets the
+# lock go without one.
+mutations:
+  - name: a github-attestation entry without a signer workflow is taken
+    file: scripts/install_tools.py
+    caught_by: tests/test_install_tools.py::test_lock_validation_rejects_a_github_attestation_entry_without_its_signer_workflow_or_source_ref
+    error: Failed
+    old: 'for key in ("repo", "signer_workflow", "source_ref"):'
+    new: 'for key in ("repo", "source_ref"):'
+  - name: a github-attestation entry without a source ref is taken
+    file: scripts/install_tools.py
+    caught_by: tests/test_install_tools.py::test_lock_validation_rejects_a_github_attestation_entry_without_its_signer_workflow_or_source_ref
+    error: Failed
+    old: 'for key in ("repo", "signer_workflow", "source_ref"):'
+    new: 'for key in ("repo", "signer_workflow"):'
+  - name: gh is not told the signer workflow
+    file: scripts/install_tools.py
+    caught_by: tests/test_install_tools.py::test_a_github_attestation_is_verified_against_the_locked_signer_workflow_ref_and_a_github_hosted_runner
+    old: '"--repo", v["repo"], "--signer-workflow", v["signer_workflow"],'
+    new: '"--repo", v["repo"],'
+  - name: gh is not told the source ref
+    file: scripts/install_tools.py
+    caught_by: tests/test_install_tools.py::test_a_github_attestation_is_verified_against_the_locked_signer_workflow_ref_and_a_github_hosted_runner
+    old: '"--source-ref", v["source_ref"], "--deny-self-hosted-runners"], env=env)'
+    new: '"--deny-self-hosted-runners"], env=env)'
+  - name: gh accepts an attestation from a self-hosted runner
+    file: scripts/install_tools.py
+    caught_by: tests/test_install_tools.py::test_a_github_attestation_is_verified_against_the_locked_signer_workflow_ref_and_a_github_hosted_runner
+    old: '"--source-ref", v["source_ref"], "--deny-self-hosted-runners"], env=env)'
+    new: '"--source-ref", v["source_ref"]], env=env)'
+  - name: gh is told another ref than the lock's
+    file: scripts/install_tools.py
+    caught_by: tests/test_install_tools.py::test_a_github_attestation_is_verified_against_the_locked_signer_workflow_ref_and_a_github_hosted_runner
+    old: '"--source-ref", v["source_ref"], "--deny-self-hosted-runners"], env=env)'
+    new: '"--source-ref", "refs/heads/main", "--deny-self-hosted-runners"], env=env)'
+  - name: a failed attestation check installs the tool
+    file: scripts/install_tools.py
+    caught_by: tests/test_install_tools.py::test_a_github_attestation_gh_refuses_stops_the_install
+    error: Failed
+    old: '            raise InstallError(f"{name}: GitHub attestation verification FAILED\n{(cp.stderr or cp.stdout).strip()[-1500:]}")'
+    new: '            pass'

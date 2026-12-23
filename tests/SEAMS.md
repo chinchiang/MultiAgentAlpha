@@ -1040,6 +1040,18 @@ reading the three lists it returns. It runs `main()` with the argument vector pa
 stand-in writes a complete SARIF where `sarif_path` says and returns a completed process with code 0. It reads the
 `::warning` lines `ignore_expiry.warn` prints and the UNTRIAGED lines, and `main`'s exit code. `test_csp_ci.py`.
 
+## The tool installer (`scripts/install_tools.py`)
+
+`test_install_tools.py` calls `load_lock(path)` on a lock it writes, reading the refusal's message by its words, and
+`install(lock, install_dir=..., only=...)` with every URL `file://`. The fake gh is a shell script in
+`<install_dir>/bin` (`need_tool` takes that before PATH); a fake cosign is the downloaded artifact, verifying its own
+release and then installed. A fake that passes logs its arguments where the test reads them; one that fails exits 1.
+The test reads the manifest `install` returns (`signature_verified`, `verified_by`) and the installer's error a failed
+check raises. It also calls `python_for_pip`, `git_paths_digest` and `move_into_place`, the last with pathlib's replace
+and the module's time.sleep patched. `test_review_leftovers.py` calls `load_lock` on `tools/versions.lock` and
+`default_install_dir(lock)`; `test_tool_integrity.py` patches `download` and `run(cmd, env=None)` and calls
+`verify_commit_gpg`. `test_install_tools.py`, `test_review_leftovers.py`, `test_tool_integrity.py`.
+
 ## The report and HTML scripts (`scripts/build_html.py`, `scripts/count_words.py`)
 
 `test_security_regressions.py` imports `scripts/build_html.py` and calls `safe_body` and `csp_hash`, reading
