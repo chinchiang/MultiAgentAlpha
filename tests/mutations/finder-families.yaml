@@ -28,3 +28,8 @@ mutations:
     caught_by: tests/test_governance_check.py::test_verdicts_on_this_repository
     old: '    finder = next(f for f in ModelFamily if f not in judges and f not in (ModelFamily.MOCK, ModelFamily.TOOL))'
     new: '    finder = sorted(judges, key=lambda x: x.value)[0]'
+  - name: the finder families count among the agreeing families whatever the weighted score
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_finder_families.py::test_a_finder_family_is_an_agreeing_family_of_tier_b_only_once_the_weighted_score_reaches_the_accept_threshold
+    old: '        fams = set(agreeing) | (set(f.finder_families) if weighted >= policy.accept_threshold else set())'
+    new: '        fams = set(agreeing) | set(f.finder_families)'
