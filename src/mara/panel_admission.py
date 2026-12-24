@@ -36,7 +36,7 @@ class Threshold:
     min_sample: int
 
 
-# Provisional (docs/adr/0014-panel-admission.md): the basis is the first live calibration after this change.
+# Provisional (docs/adr/0014-panel-admission.md, amended 2026-12-25): the basis is the live calibration of 2026-12-24.
 THRESHOLD: Final = Threshold(max_rate=MappingProxyType({"reviewer_refusal": 0.10, "skeptic_refusal": 0.10, "redteam_refusal": 0.10,
                                                         "judge_refusal": 0.10, "unverified_quote": 0.20}), min_sample=20)
 # the role each refusal rate is a rate of (mara.audit.ROLES); the other rate is the reviewer's unverified quotes

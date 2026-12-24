@@ -42,6 +42,20 @@ The owner settled the decisions below on 2026-12-14, in #629.
   different models. P3 does not change. G-14 reports MANUAL when two or more of the config's reviewers, or two or
   more of its judges, have their `base_url` on one host. A reviewer and a judge on one host are not flagged.
 
+Amended 2026-12-25: the live calibration of 2026-12-24 (`docs/calibration-2026-12-24.md`, exchange version 8, the
+first after this change) is the threshold's basis, and the owner kept every value on 2026-12-25 (#628): 0.10 for each
+role's refusal rate, 0.20 for the unverified-quote rate, 20 for the minimum sample. On that run three rates breach:
+Gemini's reviewer refusal rate (15/55, 0.27) and judge refusal rate (7/22, 0.32), and GLM's unverified-quote rate
+(44/145, 0.30). No value was moved to fit the run, since a value set from what one run measured passes whatever that
+run held. The minimum sample stays at 20 although the five samples of `calib/samples` give each family's skeptic and
+red team 5 to 13 calls and its judge 16 to 22, so that 8 of the run's 15 rates are an insufficient sample: a
+calibration of those samples judges no skeptic or red-team refusal rate, and judging them waits for more samples. On
+2026-12-25 the owner kept the panel anthropic, gemini and glm with these breaches, as on 2026-12-17 (#628). The rest of
+the decision stands: the values stay provisional, since they rest on one calibration of five synthetic samples; the
+threshold warns and blocks nothing; and a later calibration that changes a value is recorded here the same way. Two of
+its sentences are stale: "no calibration has been run against them" and "The first live calibration after this change
+becomes their basis". The values now rest on the calibration of 2026-12-24.
+
 ## Considered options
 
 - **Information only:** keep the calibration report's numbers as they were and leave each swap to the owner's reading
