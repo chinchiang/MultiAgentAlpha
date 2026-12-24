@@ -133,7 +133,7 @@ def ticket_body(item: dict, target: str) -> str:
             return {k: safe(v) for k, v in value.items()}
         return value
     raw, item = item, safe(item)  # running text goes through literal() and unlinked(); code spans take the raw text through code()
-    L = [marker, f"**MARA human queue** · target {code(target)} · finding {item['finding_id']} · key `{item['key']}`", "",
+    L = [marker, f"**MARA human queue** · target {code(target)} · finding {item['finding_id']} · key {code(raw['key'])}", "",
          f"- Why: {', '.join(item['reasons'])}",
          f"- {item['dimension']} · {item['cwe']} · {code(str(raw['file']) + ':' + str(raw['line']))} · tier {item['tier']} · CVSS {item['cvss4_score']} {item['cvss4_severity']} · SSVC {item['ssvc_decision']}",
          f"- Weighted score {item['weighted_score']} (tp {item['votes_tp']} / fp {item['votes_fp']} / human {item['votes_human']})"
