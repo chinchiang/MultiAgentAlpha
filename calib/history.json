@@ -19,5 +19,16 @@
       "anthropic~glm": 0.9224,
       "gemini~glm": 0.847
     }
+  },
+  {
+    "date": "2026-12-24",
+    "mode": "live",
+    "exchange_version": 8,
+    "global_alpha": 0.287,
+    "judge_agreement": {
+      "anthropic~gemini": 0.8122,
+      "anthropic~glm": 0.7558,
+      "gemini~glm": 0.7976
+    }
   }
 ]
