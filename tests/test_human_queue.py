@@ -539,15 +539,17 @@ def test_report_and_governance_g11(tmp_path):
     assert "_Empty._" in render_human_queue(r)
 
 
-# untrusted text that GitHub would render as mentions and autolinks (#657): repository data quoted by a model, and derived data
-LIVE_TEXT = "ping @alice and @org/security-team, see https://evil.example/login or www.evil.example"
-WORD_JOINER = "\u2060"  # the invisible character that keeps GitHub from reading a mention or an autolink
+# untrusted text that GitHub would render as mentions, autolinks (#657) and issue, pull request and commit references (#695):
+# repository data quoted by a model, and derived data
+LIVE_TEXT = ("ping @alice and @org/security-team, see https://evil.example/login or www.evil.example, fixed by #12,"
+             " octocat/Hello-World#3, GH-4 and d72f1f61b18dfcff9e918152334b72770ece243c")
+WORD_JOINER = "\u2060"  # the invisible character that keeps GitHub from reading a mention, an autolink or a reference
 
 
 def _live_item() -> dict:
     """A queue item whose every model-written field holds LIVE_TEXT."""
     return {"finding_id": "F-0001", "key": "aaaaaaaaaaaa", "reasons": ["tier_c_high"],
-            "title": "@alice @org/team https://evil.example www.evil.example &#64;bob &amp;#64;carol",  # 78: none cut at 80
+            "title": "#1 GH-2 d72f1f6 @alice https://e.example www.e.example &#64;bob &amp;#64;carol",  # 78: none cut at 80
             "dimension": "vulnerabilities", "cwe": "CWE-89", "file": "app.py", "line": 32, "quote": f"// {LIVE_TEXT}", "tier": "C",
             "cvss4_score": 9.3, "cvss4_severity": "Critical", "ssvc_decision": "Act", "weighted_score": 0.6, "krippendorff_alpha": 0.5,
             "votes_tp": 1, "votes_fp": 0, "votes_human": 0, "finder_families": ["anthropic"], "reachability": "reachable",
@@ -559,13 +561,15 @@ def _live_item() -> dict:
             "target_id": "target-x", "revision": "revision-x", "context_hash": "context-x", "quote_verified": True}
 
 
-def _live_outside_code_spans(markdown: str) -> list[str]:
-    """What GitHub would take for a mention or an autolink in `markdown`, its code spans left out."""
+def _live_as_github_renders(markdown: str) -> list[str]:
+    """What GitHub would take for a mention, an autolink or a reference in `markdown` as it renders it: its code spans and
+    HTML comments (the ticket's marker and mara-meta block) left out, and the character references of the rest decoded."""
+    import html
     import re
 
-    from tests.test_escaping import LIVE
+    from tests.test_escaping import live
 
-    return LIVE.findall(re.sub(r"`[^`]*`", "", markdown))
+    return live(html.unescape(re.sub(r"<!--.*?-->", "", re.sub(r"`[^`]*`", "", markdown), flags=re.S)))
 
 
 def test_a_ticket_body_mentions_no_one_and_links_nowhere_from_untrusted_text():
@@ -574,10 +578,20 @@ def test_a_ticket_body_mentions_no_one_and_links_nowhere_from_untrusted_text():
     import human_queue_issues as hq
 
     body = hq.ticket_body(_live_item(), "/t/x")
-    assert _live_outside_code_spans(body) == [], body
+    assert _live_as_github_renders(body) == [], body
     # it reads the same: each field still shows the text, the quote as it is in its code span
     shown = html.unescape(body.replace(WORD_JOINER, ""))
     assert shown.count(LIVE_TEXT) == 7 and f"`// {LIVE_TEXT}`" in body
+
+
+def test_a_ticket_shows_its_queue_key_as_its_marker_holds_it():
+    import human_queue_issues as hq
+
+    item = _live_item()
+    item["key"] = "v3-0123456789abcdef01234567"
+    body = hq.ticket_body(item, "/t/x")
+    assert hq.MARKER_RE.search(body).group(1) == "v3-0123456789abcdef01234567"
+    assert "key `v3-0123456789abcdef01234567`" in body.splitlines()[1], body.splitlines()[1]
 
 
 def test_a_ticket_title_mentions_no_one_and_links_nowhere_from_untrusted_text(tmp_path, monkeypatch):
@@ -595,7 +609,7 @@ def test_a_ticket_title_mentions_no_one_and_links_nowhere_from_untrusted_text(tm
     assert hq.create_tickets(tmp_path / "hq.json", "o/r", "mara-human-queue", dry_run=False) == (1, 0)
     (create,) = [c for c in json.loads((tmp_path / "state.json").read_text())["calls"] if c[:2] == ["issue", "create"]]
     title = create[create.index("--title") + 1]
-    assert _live_outside_code_spans(html.unescape(title)) == [], title  # nor once GitHub decodes its character references
+    assert _live_as_github_renders(html.unescape(title)) == [], title  # nor once GitHub decodes its character references
     assert title.replace(WORD_JOINER, "") == html.unescape(html.unescape(f"[MARA human queue] F-0001 · {item['title'][:80]}"))
 
 

@@ -17,36 +17,81 @@ mutations:
     new: '            title = unlinked(f"[MARA human queue] {it[''finding_id'']} · {it[''title''][:80]}")'
   - name: a reference is decoded once, so a doubly encoded one is left
     file: src/mara/report/escaping.py
-    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
     old: '    while (once := html.unescape(text)) != text:'
     new: '    if (once := html.unescape(text)) != text:'
   - name: a mention is left as it is
     file: src/mara/report/escaping.py
-    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
     old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
     new: '_LIVE = re.compile(r"(@)(?!)|(?=://)|(?<=[Ww]{3})(?=\.)")'
   - name: a scheme's link is left as it is
     file: src/mara/report/escaping.py
-    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
     old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
     new: '_LIVE = re.compile(r"(@)|(?<=[Ww]{3})(?=\.)")'
   - name: a www link is left as it is
     file: src/mara/report/escaping.py
-    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
     old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
     new: '_LIVE = re.compile(r"(@)|(?=://)")'
   - name: the word joiner goes before the at sign, which leaves the mention whole
     file: src/mara/report/escaping.py
-    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
     old: '    return _LIVE.sub(lambda m: (m.group(1) or "") + WORD_JOINER, text)'
     new: '    return _LIVE.sub(lambda m: WORD_JOINER + (m.group(1) or ""), text)'
   - name: the joiner is no character, so nothing is broken up
     file: src/mara/report/escaping.py
-    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
     old: 'WORD_JOINER = "\u2060"  # zero-width and not a space: the text reads the same, and GitHub no longer finds the pattern'
     new: 'WORD_JOINER = ""  # zero-width and not a space: the text reads the same, and GitHub no longer finds the pattern'
   - name: an at sign before a character that is not a letter or a digit is left, an e-mail autolink with it
     file: src/mara/report/escaping.py
-    caught_by: tests/test_escaping.py::test_unlinked_text_keeps_its_characters_and_holds_no_mention_or_autolink
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
     old: '_LIVE = re.compile(r"(@)|(?=://)|(?<=[Ww]{3})(?=\.)")'
     new: '_LIVE = re.compile(r"(@)(?=[A-Za-z0-9])|(?=://)|(?<=[Ww]{3})(?=\.)")'
+  - name: an issue reference is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|&#35;(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+    new: '_REFERENCE = re.compile(r"&#35;(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+  - name: an issue reference that literal() encoded is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|&#35;(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+    new: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+  - name: the number sign of a character reference gets a word joiner, which shows the reference as text
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|&#35;(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+    new: '_REFERENCE = re.compile(r"&#35;(?=[0-9])|#(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+  - name: a GH reference is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|&#35;(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+    new: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|&#35;(?=[0-9])")'
+  - name: a GH reference whose dash literal() encoded is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|&#35;(?=[0-9])|(?<=[Gg])(?=[Hh](?:-|&#45;)[0-9])")'
+    new: '_REFERENCE = re.compile(r"(?<!&)#(?=[0-9])|&#35;(?=[0-9])|(?<=[Gg])(?=[Hh]-[0-9])")'
+  - name: a commit reference is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '    text = _COMMIT.sub(lambda m: WORD_JOINER.join(m.group(0)[i:i + 6] for i in range(0, len(m.group(0)), 6)), text)'
+    new: '    text = _COMMIT.sub(lambda m: m.group(0), text)'
+  - name: a seven-character commit reference is left as it is
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '_COMMIT = re.compile(r"(?<![0-9A-Za-z_])[0-9a-f]{7,40}(?![0-9A-Za-z_])")'
+    new: '_COMMIT = re.compile(r"(?<![0-9A-Za-z_])[0-9a-f]{8,40}(?![0-9A-Za-z_])")'
+  - name: a word joiner every 20 characters leaves runs that may still begin a commit's SHA
+    file: src/mara/report/escaping.py
+    caught_by: tests/test_escaping.py::test_unlinked_text_reads_the_same_and_holds_no_mention_autolink_or_reference
+    old: '    text = _COMMIT.sub(lambda m: WORD_JOINER.join(m.group(0)[i:i + 6] for i in range(0, len(m.group(0)), 6)), text)'
+    new: '    text = _COMMIT.sub(lambda m: WORD_JOINER.join(m.group(0)[i:i + 20] for i in range(0, len(m.group(0)), 20)), text)'
+  - name: a ticket shows its queue key through literal(), its dash as a character reference
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_human_queue.py::test_a_ticket_shows_its_queue_key_as_its_marker_holds_it
+    old: '    L = [marker, f"**MARA human queue** · target {code(target)} · finding {item[''finding_id'']} · key {code(raw[''key''])}", "",'
+    new: '    L = [marker, f"**MARA human queue** · target {code(target)} · finding {item[''finding_id'']} · key `{item[''key'']}`", "",'
