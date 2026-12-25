@@ -30,8 +30,9 @@ Each self-hosted model is a `machine-learning-model` component:
 - `externalReferences`: `distribution` (where the weights were downloaded from), `vcs`, `license`;
 - `modelCard.modelParameters` (`architectureFamily`, `modelArchitecture`);
 - `properties` under the `mara:` prefix: `model-id`, `family`, `format` (always `safetensors`),
-  `serving` (`vllm` or `nim`), `signature` (`cosign-keyless` or `ngc`, plus identity, issuer and
-  bundle path), `status` (`complete` or `pending`), `file-count`, `note`.
+  `serving` (the serving stack as the manifest names it, e.g. `vllm` or `nim`; free text, not
+  checked), `signature` (`cosign-keyless` or `ngc`, plus identity, issuer and bundle path), `status`
+  (`complete` or `pending`), `file-count`, `note`.
 
 `component_problems()` lists what is missing; a component is complete only when the list is empty.
 Pickle-based checkpoints (`.bin`, `.pt`, `.pth`, `.pkl`, `.pickle`, `.ckpt`) are refused both when
@@ -110,9 +111,10 @@ This repository does not host the weights, and the environment the prototype was
 not reach huggingface.co, hf-mirror or NGC to fetch registry hashes (`registry-hashes` exists for
 that reason and was tested against a simulated registry; its first real run has to happen on a host
 with access). The manifest therefore carries
-the source and licence for DeepSeek-V3.2 (GitHub repository, MIT; the formal source of the V4
-weights could not be confirmed, report Appendix B item 20, source A78) and Nemotron 3 Super (NVIDIA Open Model
-License; exact repository and licence text still to be confirmed, Appendix B items 39 and 21) with empty `files:`.
+the source and licence for DeepSeek-V3.2 (the Hugging Face repository `deepseek-ai/DeepSeek-V3.2`, with its GitHub
+repository as `vcs`, MIT; the formal source of the V4 weights could not be confirmed, report Appendix B item 20,
+source A78) and Nemotron 3 Super (NVIDIA Open Model License; exact repository and licence text still to be
+confirmed, Appendix B items 39 and 21) with empty `files:`.
 The BOM is built with `--allow-pending`, its components are marked `mara:status=pending`, policy P7
 reports them, and governance check G-7 fails naming the production model and the procedure above.
 The GLM entry carries no source, revision or licence at all: the platform team that runs

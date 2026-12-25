@@ -111,7 +111,7 @@ Type checking (`mypy`, configured in `pyproject.toml`) is not in the `dev` depen
 
 The first line runs the whole test suite (a few tool-integration tests skip while the L0 tools are not installed; that is normal). The second line reviews the built-in vulnerable sample offline; the three mock model families need no network, and the results are `out/report.md`, `out/report.sarif`, `out/human_queue.md` and `out/context.json` (the architecture view the context agent builds, every fact verified against a verbatim quote). Expect `overall unavailable (review incomplete)` and `gate BLOCKED`, on purpose: the pre-recorded SARIF in `fixtures/vuln-sample-sarif/` covers all six L0 tools, so there is no `required_tool_incomplete`; the report is still marked incomplete and withholds the overall score because a mock family refuses a dimension on purpose (`reviewer_refusals`), findings await a human (`unresolved_human_review`) and the seeded tool alerts have no ruling (`unresolved_tool_findings`; tool triage is off by default, `docs/adr/0010-tool-triage.md`); "incomplete reasons" in `report.md` lists why. The gate also blocks on accepted tier A/B findings at High. This is not a broken install, and installing the tools from section 3 does not change the result: this line reads the pre-recorded SARIF and runs no tool.
 
-### 2.5 本機網頁工作台（可選）/ Local web workbench (optional)
+### 2.5 本機評估工作台（可選）/ Local web workbench (optional)
 
 裝好第 2 節後即可使用，不需要額外套件：
 

@@ -36,10 +36,10 @@ A change that becomes a pull request goes through these steps in order. Each end
    changes)): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
    `scripts/line_width.py` lists (`lines-worktree`) and the control characters of those it adds to any text file
    (`chars-worktree`), over the merge base with `--base` (origin/main by default), committed or not, untracked files
-   included and those git ignores left out; the hits of the locked gitleaks in the lines it adds to any text file (`gitleaks-worktree`,
-   whose `scripts/gitleaks_ci.py --worktree` says what it reads and what a hit asks); `pytest-worktree`, which runs
-   `tests/test_mutation_lists.py` (its docstring says what it checks), `tests/test_seams.py` (every pointer of
-   `tests/SEAMS.md` names something that is there) and
+   included and those git ignores left out; the hits of the locked gitleaks in the lines it adds to any text file
+   (`gitleaks-worktree`, whose `scripts/gitleaks_ci.py --worktree` says what it reads and what a hit asks);
+   `pytest-worktree`, which runs `tests/test_mutation_lists.py` (its docstring says what it checks),
+   `tests/test_seams.py` (every pointer of `tests/SEAMS.md` names something that is there) and
    `tests/test_subprocess_encoding.py` (a call that reads a child process as text reads it as UTF-8);
    `pytest-worktree-311`, the same three files under CPython 3.11, as CI's 3.11 job runs them, or a `skip` line when no
    3.11 is found (the script's docstring says where it looks); and semgrep, which scans the files as they are, untracked
@@ -48,30 +48,31 @@ A change that becomes a pull request goes through these steps in order. Each end
    with the `HOME` `AGENTS.md` gives it) after `--only worktree` and before the review, as many tests read those files
    through the seeded review; a failure is fixed before the review. For every other change, the whole suite waits for
    step 4; mypy, and gitleaks over the commits, always wait for step 4. Then run each mutation list the change adds or
-   edits once, `scripts/mutate.py <list> --focused-only`, one after the other and after `--only worktree` has ended (a mutation
-   edits the files the checks read), and read each `CAUGHT` line as step 4 says: where it failed, and its mark. The run
-   ends on the line of totals `scripts/mutate.py`'s docstring gives, its marks counted there. A `caught_by` that misses
-   its mutant, or a name that is not the fault its `new` makes, is fixed now, before the review, and not by a rebuild
-   after step 4; step 4 says what the end of an `(expected …)` mark asks. The lists the change touches but does not add
-   or edit wait for step 4. A list refused for the Python it needs (`needs Python <specifier>`, exit 2) runs with an
-   interpreter it takes, as step 4 says. Review that tree before the first commit, so a finding costs an edit and not a
-   rebuild: `mattpocock-skills:code-review` with `origin/main` as the fixed point, where the sub-agents read `git
-   -C <main checkout> diff origin/main` (two dots: the skill's three-dot form reads commits only; run `git add -N <new
-   file>` first, or the diff leaves new files out), the two axes reported apart. What the prompts say every time is in
-   `docs/agents/self-review.md`. A review you did not run is said so in the body. Then commit, each commit passing.
-   Product code in its own commit; its mutation list and `tests/SEAMS.md` beside it. The version, its CHANGELOG row and
-   the demo page go in **the version commit** (`GLOSSARY.md`), the branch's last commit, which may hold nothing else and
-   which `scripts/version_commit.py` makes (its docstring gives its arguments and what it refuses):
-   `scripts/renumber.py` renumbers only when the rebase stops with no commit left to apply, so a version commit in the
-   middle sends you to the hand-made fix. Every count of tests or mutations written down in the row and the body is what
-   `scripts/change_counts.py --base origin/main` prints once the change is done (`--worktree` before the commits), its
-   `changed` split by hand into what the change did (its docstring says why). A commit that touches a test file or a
-   mutation list gives that script's two totals for the commit alone, each on a line of its own and its first letter
-   capitalised (`Tests: <n> added, <n> changed, <n> removed`, then `Mutations: …`), as `--base HEAD --worktree` prints
-   them before the commit, the split by hand in the sentences after them; a commit that touches neither gives no such
-   line. Step 4's check `counts` (`scripts/commit_counts.py`) holds each commit of the branch to that. To change a
-   commit you have made without `rebase -i` or `--amend`, start from a clean working tree (`git status --short` prints
-   nothing): a fix you have not committed is committed on the branch first, as a commit of its own (`git commit -am
+   edits once, `scripts/mutate.py <list> --focused-only`, one after the other and after `--only worktree` has ended (a
+   mutation edits the files the checks read), and read each `CAUGHT` line as step 4 says: where it failed, and its mark.
+   The run ends on the line of totals `scripts/mutate.py`'s docstring gives, its marks counted there. A `caught_by` that
+   misses its mutant, or a name that is not the fault its `new` makes, is fixed now, before the review, and not by a
+   rebuild after step 4; step 4 says what the end of an `(expected …)` mark asks. The lists the change touches but does
+   not add or edit wait for step 4. A list refused for the Python it needs (`needs Python <specifier>`, exit 2) runs
+   with an interpreter it takes, as step 4 says. Review that tree before the first commit, so a finding costs an edit
+   and not a rebuild: `mattpocock-skills:code-review` with `origin/main` as the fixed point, where the sub-agents read
+   `git -C <main checkout> diff origin/main` (two dots: the skill's three-dot form reads commits only; run `git add
+   -N <new file>` first, or the diff leaves new files out), the two axes reported apart. What the prompts say every time
+   is in `docs/agents/self-review.md`. A review you did not run is said so in the body. Then commit, each commit
+   passing. Product code in its own commit; its mutation list and `tests/SEAMS.md` beside it. The version, its CHANGELOG
+   row and the demo page go in **the version commit** (`GLOSSARY.md`), the branch's last commit, which may hold nothing
+   else and which `scripts/version_commit.py` makes (its docstring gives its arguments and what it refuses):
+   `scripts/renumber.py` refuses (exit 2) a rebase that stops on a version commit with commits still to apply, so a
+   version commit in the middle is first moved to the end of the branch, by rebuilding it as below. Every count of tests
+   or mutations written down in the row and the body is what `scripts/change_counts.py --base origin/main` prints once
+   the change is done (`--worktree` before the commits), its `changed` split by hand into what the change did (its
+   docstring says why). A commit that touches a test file or a mutation list gives that script's two totals for the
+   commit alone, the numbers `--base HEAD --worktree` prints before the commit, each on a line of its own and its first
+   letter capitalised (`Tests: <n> added, <n> changed, <n> removed` and `Mutations: …`, in either order), the split by
+   hand in the sentences after them; a commit that touches neither gives no such line. Step 4's check `counts`
+   (`scripts/commit_counts.py`) holds each commit of the branch to that. To change a commit you have made without
+   `rebase -i` or `--amend`, start from a clean working tree (`git status --short` prints nothing): a fix you have not
+   committed is committed on the branch first, as a commit of its own (`git commit -am
    <message>`, after `git add`, or the `git add -N` above, for a new file). Otherwise, after the rename, `git switch`
    refuses a fix to a file of the branch and leaves you on `<name>-old`, and carries any other change to the rebuilt
    branch, where the check below does not show it. Then rename the branch (`git branch -m <name> <name>-old`), cut

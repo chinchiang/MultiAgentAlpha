@@ -102,8 +102,8 @@ backlog and decisions, the training register, the ML-BOM and its signature bundl
 handshake resolve against `MARA_HOME` when set, the working directory otherwise - in `src/` and in the
 `scripts/` that write them alike (`tests/test_workspace_anchors.py`); so do the defaults of `mara review --config` (`config/mara.yaml`, `config/mara.mock.yaml`
 with `--provider mock`), `--out` (`out`) and `mara check-config`. `mara review` refuses a target that
-contains the workspace, the tool directory, the trivy database, the config file, the output directory
-or an evidence or progress path (`--sarif-dir`, `--mock-fixtures`, `--psirt-event`, `--progress-file`)
+contains the workspace, the tool directory, the trivy database, the offline OSV database, the config file, the output
+directory or an evidence or progress path (`--sarif-dir`, `--mock-fixtures`, `--psirt-event`, `--progress-file`)
 (`cd target && mara review .` would let the reviewed repository supply the binaries the runner
 executes, the evidence the policies trust and the config itself, and the reports of one run would be
 bundled into the next); run it from the workspace (`mara review path/to/target`) or set `MARA_HOME`
@@ -477,8 +477,8 @@ gitleaks findings whose file and line match a CWE-798 label in the sample's MARA
 other secret still blocks live egress, a target elsewhere or a sample without an answer key is refused as a usage
 error (`bad_calibration_sample`), and the exemption is written to the audit trail.
 
-A failed provider call is recorded as a provider error (`reviewer_errors`, per family), not as a
-refusal, so a rate limit or an outage is never charged to the model in the bias audit or the
+A failed call (`GLOSSARY.md`) is counted per role and family (`reviewer_errors` for the reviewers, `<role>_errors` for
+the other roles), not as a refusal, so a rate limit or an outage is never charged to the model in the bias audit or the
 calibration refusal rate; like refusals and truncations it makes the review incomplete and the gate
 fails. The OpenAI-compatible and Gemini providers retry timeouts, transport errors and 408/429/500/502/503/504/529 up to
 `max_attempts` calls in total (3 by default, up to 10 on `openai_compatible`), with exponential backoff and jitter or
@@ -677,9 +677,10 @@ review incomplete; re-run `scripts/install_tools.py` after a relock. For a tool 
 or `binary` kind) the installer also records the SHA-256 of the file it installed, and for the four the runner runs
 (gitleaks, osv-scanner, trivy, zizmor) the runner compares it each time before it runs the tool: a binary that changed since, or one installed before this was recorded, is not
 run. It is one more thing to get past, not a boundary, since whoever can write `.mara-tools` can write its manifest;
-semgrep's virtual environment and csp-evaluator's package directory are checked only when installed. No tool's binary is
-taken from PATH; the programs the installer and a review do take from the host are listed in `docs/tools-provenance.md`
-§3 with why they are trusted. `docs/tools-provenance.md` records source, licence, what each verification
+semgrep's virtual environment and csp-evaluator's package directory are checked only when installed. Neither a review
+nor the CI scans take a tool's binary from PATH (only `scripts/actions_inventory.py` runs a zizmor it finds there,
+offline); the programs the installer and a review do take from the host are listed in `docs/tools-provenance.md` §3 with
+why they are trusted. `docs/tools-provenance.md` records source, licence, what each verification
 proves and the remaining gaps (gitleaks, semgrep and csp-evaluator publish no signature). CI's L0 job installs and verifies
 the whole set on every run; the `tests + mock review` job installs gitleaks, semgrep, semgrep-rules and csp-evaluator,
 and with `MARA_REQUIRE_LOCKED_TOOLS` set a test that needs a locked tool fails there when it is missing, instead of
@@ -787,10 +788,10 @@ printed it, sent separately from the bundle; `--trust-bundle` skips that). Both 
 `scripts/trivy_ci.py` then run trivy with `--skip-db-update --skip-java-db-update
 --skip-check-update --offline-scan` and never download anything; without a database the runner
 reports "no offline database" instead of reaching out. In CI the L0 job downloads and checks the
-database, requires the fixture's `requests==2.19.0` to be flagged, and scans the hash-locked
-closures under `tools/` (`--file-patterns pip:.*-requirements\.txt`), failing on any finding not
-ignored with a statement and expiry in `tools/trivyignore.yaml`. Upstream publishes no signature
-for the database; `docs/tools-provenance.md` section 3c records what is and is not verified.
+database, requires the fixture's `requests==2.19.0` to be flagged, and scans the repository outside the seeded material
+and the tool directory, the hash-locked closures under `tools/` included (`--file-patterns pip:.*-requirements\.txt`),
+failing on any finding not ignored with a statement and expiry in `tools/trivyignore.yaml`. Upstream publishes no
+signature for the database; `docs/tools-provenance.md` section 3c records what is and is not verified.
 
 ## Code Scanning and Scorecard
 
@@ -1099,7 +1100,7 @@ python scripts/count_words.py            # 字數統計（正體中文計字，�
 
 ```
 config/            mara.yaml (live topology), mara.test.yaml (live test panel), mara.mock.yaml (offline), examples/ (standby, PRC site, policy cases)
-src/mara/          the prototype (layers: see table above; web/ the local workbench, progress.py the stage record)
+src/mara/          the prototype (layers: see table above; web/ the local workbench, progress.py the progress record)
 fixtures/          vuln-sample app, mock-responses, pre-recorded SARIF, synthetic model-eval outputs
 calib/             labelled calibration samples, human decisions (calib/decisions/)
 tests/             unit + end-to-end tests (no network)

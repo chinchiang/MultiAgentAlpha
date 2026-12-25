@@ -51,7 +51,7 @@
 | Covered Models | Anthropic 對需 30 天保留、不得 ZDR 的模型的稱呼 | 第 7.1 節 |
 | NIM | NVIDIA Inference Microservices | 第 7.1 節 |
 | vLLM | 開源推論伺服器，提供 OpenAI 相容端點 | 第 7.2 節 |
-| On-prem | 組織內部署，資料不離境 | 設定檔 `data_residency: on_prem`（須為私有位址或宣告的私有 DNS 區上的 OpenAI 相容端點）；另一個允許值 `vendor_api_zdr` 表示在零資料保留協議或雲端平台的不保留承諾下送往廠商 API |
+| On-prem | 組織內部署，資料不離境 | 設定檔 `data_residency: on_prem`（須為私有主機上的 OpenAI 相容端點：RFC 1918、loopback 或 IPv6 unique-local 位址，`localhost` 或 `.internal`／`.local`／`.lan` 名稱，或設定宣告的私有 DNS 區）；P5 另放行 `vendor_api_zdr`（在零資料保留協議或雲端平台的不保留承諾下送往廠商 API）與 `vendor_api_retained`（見下一列）；兩者若走 OpenAI 相容端點，主機須列於 `vendor_api_hosts` |
 | vendor_api_retained | 廠商會保留資料一段期間、但不用於訓練的 API（正式面板的 Gemini） | 第 7.1 節；policy P5 只在該模型附 `retention_approval_ref` 時放行 |
 | Cross-region inference profile | Amazon Bedrock 的跨區推論設定檔；`global.` 前綴可路由到任一 AWS 商用區域 | 第 7.1 節、第 21.1 節 |
 | Entity List | 美國商務部 BIS 的出口管制實體清單（智譜列於其上） | 第 7.1 節、第 7.3 節 |

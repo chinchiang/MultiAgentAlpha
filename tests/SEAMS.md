@@ -31,7 +31,7 @@ before `Pipeline(cfg)` reaches that review, and one made after it, or of `mara.t
 
 Each seam: how tests use it; what the code keeps for them to still reach it; the tests.
 
-- `Pipeline(cfg, ..., run_tools=...)`: tests pass a runner with `run_all`'s signature,
+- `Pipeline(cfg, ..., run_tools=...)`: tests pass a runner with the signature `run_all` has once its workspace is bound,
   `(target, out_dir, enabled=None) -> list[ToolRun]`, most often `lambda *_a, **_k: [ToolRun(...)]`. `Pipeline._tools`
   calls it for the main tool run, into `<out_dir>/tools`, unless `sarif_dir` is a directory (its `*.sarif` are read
   instead); and in live mode with a `sarif_dir`, again for the secret preflight, into `<out_dir>/live-secret-preflight`
@@ -779,6 +779,10 @@ raises KeyboardInterrupt (`test_an_interrupted_wait_exits_130_as_gh_pr_checks_do
 - The MARA workspace: MARA_HOME, a clone of another bare repository below `tmp_path`, so the commit and the push are
   real and the tests read what was pushed with `git ls-tree` and `git show` on that bare repository.
 
+The test of a queue republished between its verification and its filing replaces `pilot_poller.read_publication`, which
+the poller imports by name from `mara.report.publication`, with one that republishes the report after reading it: an
+import of the module in its place would leave the patch unreached, and the test would pass with nothing republished.
+
 The host's git config: the test of a head's checkout points GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM at files below
 `tmp_path` after its own git calls, so that only the poller's calls read them; it reads the filters and hooks that ran
 from the log those files' scripts append to, and the checked-out file below `clones/<n>`. It relies on
@@ -939,53 +943,52 @@ and `change_counts.main`'s, which prints both.
 
 `test_mutate.py` drives `scripts/mutate.py` through `main`, with the hidden `--root` pointing at a throwaway repository
 of one module and its test (`_repo`) and `--runs` at a directory of `tmp_path`, and the list written as JSON (`_list`).
-Nothing is patched: each mutation runs real pytest, as a child process, in the throwaway repository. So what the tests
-of where a catch failed read is pytest's own output, its failure section (the banner, the head of the failure, the `>`
-line, each frame's `path:line: ` line, the traceback's last line path:line: ExceptionName, and the Captured lines after
-it), and the regular expressions of `_failure` follow that shape. They rely too on how pytest prints a frame's path:
-relative to the directory it ran in, from `..` beside it, absolute outside it or once a test changed directory. A pytest
-that prints them otherwise reaches these tests first. The test of `first_diff` relies on the E line pytest writes, at
-the `-q` the runs pass, for two sequences that differ at an index: `At index <n> diff: <left> != <right>`, indented
-after the E. The tests of left paths build the repository as a git repository with its files committed (`_git_repo`) and
-run real git status in it; those give no `--runs`, so the run's own directory is inside the root, as it is in this
-checkout.
-The tests of `--lists-for` build on `_git_repo` a repository with a list per way a change touches one, committed and tagged
-`base` (`_touching_repo`), change it the way each list's name says, and run real git (merge-base, diff, ls-files)
-through `main`; they read what it prints, one list per line. The tests of `--base` build their own repository whose
-lists load (`_base_repo`: a catch whose `caught_by` names another test, one with no traceback, a miss, a test that
-leaves a file), commit their changes before running `--base` (which refuses uncommitted or untracked non-ignored work
-and runs in a detached git worktree under `<root>/scratch/`, linking `.mara-tools` when present and putting
-`<worktree>/src` first on PYTHONPATH), run real pytest and git through `main`, and read the lines after `summary`, by
-position, the line of totals last, compared word for word. The three tests of a run of one list's totals (`test_a_run_of_one_list_` and the
-rest of their names) read the last lines of its stdout, the line of totals last, word for word, and that a run refused
-before its baseline prints nothing there; the other tests of a run of one list read its first lines, or look for a line
-in it.
-A mutation with a `caught_by` runs it alone first, against the mutant (the alone run). The test of the alone run
+Each mutation runs real pytest, as a child process, in the throwaway repository, so what the tests of where a catch
+failed read is pytest's own output, its failure section (the banner, the head of the failure, the `>` line, each frame's
+`path:line: ` line, the traceback's last line path:line: ExceptionName, and the Captured lines after it), and the
+regular expressions of `_failure` follow that shape. They rely too on how pytest prints a frame's path: relative to the
+directory it ran in, from `..` beside it, absolute outside it or once a test changed directory. A pytest that prints
+them otherwise reaches these tests first. The one patch is `mutate.run_mutation_list`, which the test of a `--base` run
+that raises or is interrupted (`test_base_removes_worktree_on_baseline_failure_exception_and_keyboard_interrupt`)
+replaces with one that raises, so `run_base` keeps calling it through its module. The test of `first_diff` relies on the
+E line pytest writes, at the `-q` the runs pass, for two sequences that differ at an index: `At index <n> diff: <left>
+!= <right>`, indented after the E. The tests of left paths build the repository as a git repository with its files
+committed (`_git_repo`) and run real git status in it; those give no `--runs`, so the run's own directory is inside the
+root, as it is in this checkout. The tests of `--lists-for` build on `_git_repo` a repository with a list per way a
+change touches one, committed and tagged `base` (`_touching_repo`), change it the way each list's name says, and run
+real git (merge-base, diff, ls-files) through `main`; they read what it prints, one list per line. The tests of `--base`
+build their own repository whose lists load (`_base_repo`: a catch whose `caught_by` names another test, one with no
+traceback, a miss, a test that leaves a file), commit their changes before running `--base` (which refuses uncommitted
+or untracked non-ignored work and runs in a detached git worktree under `<root>/scratch/`, linking `.mara-tools` when
+present and putting `<worktree>/src` first on PYTHONPATH), run real pytest and git through `main`, and read the lines
+after `summary`, by position, the line of totals last, compared word for word. The three tests of a run of one list's
+totals (`test_a_run_of_one_list_` and the rest of their names) read the last lines of its stdout, the line of totals
+last, word for word, and that a run refused before its baseline prints nothing there; the other tests of a run of one
+list read its first lines, or look for a line in it. A mutation with a `caught_by` runs it alone first, against the
+mutant (the alone run). The test of the alone run
 (`test_a_mutation_s_caught_by_runs_first_alone_so_an_earlier_test_of_its_file_does_not_catch_it_first`) gives a file
-whose first test fails on every mutant, so a catch by that test shows the alone run caught nothing and the focused
-tests ran after it; it relies on the alone run being a pytest run of its own whose output is kept in a log listed under
+whose first test fails on every mutant, so a catch by that test shows the alone run caught nothing and the focused tests
+ran after it; it relies on the alone run being a pytest run of its own whose output is kept in a log listed under
 `logs`, and reads the at: of a failure with no traceback as none, as for any catch. The test of what a `caught_by` names
 reads the end pytest's exit for a parameter that does not exist gives (4), and that a catch by its own `caught_by` is
 the alone run's, `where` `alone`, with no focused log. The test of a `caught_by` that fails alone without a mutation
 gives one that passes only after another test's setup, and reads the run's last line on stderr, word for word. The
 `caught_by` of `_base_repo`'s marked catch is a test that writes no file, so its alone run leaves no path and the
-`--base` summary's left path stays the baseline's.
-The tests of `requires-python` run under whatever interpreter runs the suite, so they give the specifiers `<3`, which
-none takes, and `>=3`, which every one does, and read the version the refusal names from the start of sys.version.
-The tests of `--python` that run a list give a stand-in interpreter (`_stand_in_python`, a shell script, so they skip
-on Windows): it says the version it is made with when its arguments hold `python_version`, as `mutate.VERSION_QUERY`
-does, and hands every other run to the interpreter running the suite, logging its arguments, a line a run. They give
-`>=99`, which only the stand-in's `99.0.0` takes, `>=3`, which the interpreter running the suite takes, and `<3`, which
-neither does, and read the log's `-m pytest` lines, counted: a focused run with a `caught_by` makes three. The test of
-an interpreter that does not run gives a path that is not there; the one of no version, a stand-in made with
-`not-a-version`.
-The tests of `--realign` build on `_git_repo` a repository with a list under `tests/mutations/` written by hand
-(`_realign_repo`; most give it MOVED_LIST, in single quotes, double quotes and a block, with comments, or a variant of
-it), committed; they move or delete the code with real git or by writing files left untracked, run `main`, and compare
-the list's text, byte for byte, with the list they gave, changed in the `file:` lines they expect moved alone, and what
-it prints, line by line. The test of a stale mutation calls `stale(root, m)` with a mapping of `file` and `old` alone,
-and compares the text it returns, the words `load` gives after `<name>: `, word for word; it relies on `stale` returning
-an empty string for a mutation that is not stale.
+`--base` summary's left path stays the baseline's. The tests of `requires-python` run under whatever interpreter runs
+the suite, so they give the specifiers `<3`, which none takes, and `>=3`, which every one does, and read the version the
+refusal names from the start of sys.version. The tests of `--python` that run a list give a stand-in interpreter
+(`_stand_in_python`, a shell script, so they skip on Windows): it says the version it is made with when its arguments
+hold `python_version`, as `mutate.VERSION_QUERY` does, and hands every other run to the interpreter running the suite,
+logging its arguments, a line a run. They give `>=99`, which only the stand-in's `99.0.0` takes, `>=3`, which the
+interpreter running the suite takes, and `<3`, which neither does, and read the log's `-m pytest` lines, counted: a
+focused run with a `caught_by` makes three. The test of an interpreter that does not run gives a path that is not there;
+the one of no version, a stand-in made with `not-a-version`. The tests of `--realign` build on `_git_repo` a repository
+with a list under `tests/mutations/` written by hand (`_realign_repo`; most give it MOVED_LIST, in single quotes, double
+quotes and a block, with comments, or a variant of it), committed; they move or delete the code with real git or by
+writing files left untracked, run `main`, and compare the list's text, byte for byte, with the list they gave, changed
+in the `file:` lines they expect moved alone, and what it prints, line by line. The test of a stale mutation calls
+`stale(root, m)` with a mapping of `file` and `old` alone, and compares the text it returns, the words `load` gives
+after `<name>: `, word for word; it relies on `stale` returning an empty string for a mutation that is not stale.
 
 `test_mutation_lists.py` calls the `load` of `scripts/mutate.py` on lists it writes into `tmp_path`, and compares the
 problems `list_problems` returns, the text `load` gives included (`` `old` occurs 0 times in <file> ``), word for word:
