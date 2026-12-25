@@ -177,6 +177,11 @@ What a family on the panel is held to, measured on a live calibration: a refusal
 _中文_: 面板准入門檻
 _Avoid_: admission gate, quality gate (it blocks nothing), 准入閘門
 
+**Pooled alpha**:
+A calibration's Krippendorff's alpha, taken once over the units of every review it reads, each review's units as `mara.scoring.jury.alpha_units` makes them, and undefined where `mara.scoring.consensus.krippendorff_alpha_nominal` says alpha is. It differs from a review's alpha, taken over one review's units, and from the mean of the reviews' alpha, in which a review with few pairable units weighs as much as one with many. `scripts/calibrate.py` gives it as the calibration's alpha in the report's sections 3 and 8, and records it as `pooled_alpha` beside that mean, `global_alpha`, in `calib/history.json` and `calib/latest.json`.
+_中文_: 合併 α
+_Avoid_: global alpha for it (a review's bias audit calls its own alpha the jury's global alpha, and a calibration record's `global_alpha` is the mean), corpus alpha (a review's alpha is over its own corpus)
+
 **Jury signals**:
 What the pipeline measures about one finding before it concludes anything: its evidence tier, weighted score and gate severity, whether its provenance is verified, whether the skeptic refuted it or left it unchallenged, whether enough independent judges voted, whether every judge family gave both passes, and their agreement and position consistency. They come from the finding's ballots, its finders, the tool evidence and the jury; the jury outcome is decided from them alone.
 _中文_: 評審團訊號

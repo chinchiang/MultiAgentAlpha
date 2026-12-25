@@ -251,8 +251,9 @@ def test_the_latest_json_of_a_calibration_puts_the_header_first():
     import calibrate
 
     record = calibrate.latest_record("2026-09-05", "live", ["glm", "anthropic"], {"passed": True}, 0.61)
-    assert list(record) == ["date", "mode", "families", "aat", "global_alpha"]
-    assert record == {"date": "2026-09-05", "mode": "live", "families": ["anthropic", "glm"], "aat": {"passed": True}, "global_alpha": 0.61}
+    assert list(record) == ["date", "mode", "families", "aat", "global_alpha", "pooled_alpha"]
+    assert record == {"date": "2026-09-05", "mode": "live", "families": ["anthropic", "glm"], "aat": {"passed": True}, "global_alpha": 0.61,
+                      "pooled_alpha": None}
 
 
 def test_a_latest_json_the_calibration_writes_is_one_policy_p8_accepts(tmp_path):

@@ -150,18 +150,18 @@ mutations:
   - name: the latest json calls the test something else
     file: scripts/calibrate.py
     caught_by: tests/test_evidence_record.py::test_the_latest_json_of_a_calibration_puts_the_header_first
-    old: '"aat": aat, "global_alpha": alpha}'
-    new: '"aat_result": aat, "global_alpha": alpha}'
+    old: '"aat": aat, "global_alpha": alpha, "pooled_alpha": pooled_alpha}'
+    new: '"aat_result": aat, "global_alpha": alpha, "pooled_alpha": pooled_alpha}'
   - name: the latest json carries no header
     file: scripts/calibrate.py
     caught_by: tests/test_evidence_record.py::test_the_latest_json_of_a_calibration_puts_the_header_first
-    old: 'return {**header_fields(date, mode, families), "aat": aat, "global_alpha": alpha}'
-    new: 'return {"aat": aat, "global_alpha": alpha}'
+    old: 'return {**header_fields(date, mode, families), "aat": aat, "global_alpha": alpha, "pooled_alpha": pooled_alpha}'
+    new: 'return {"aat": aat, "global_alpha": alpha, "pooled_alpha": pooled_alpha}'
   - name: a calibration writes its latest json by hand
     file: scripts/calibrate.py
     caught_by: tests/test_evidence_record.py::test_a_live_calibration_leaves_a_latest_json_and_a_report_that_say_what_it_covered
-    old: json.dumps(latest_record(date, args.mode, families, aat, alpha), ensure_ascii=False, indent=2)
-    new: 'json.dumps({"date": date, "mode": args.mode, "aat": aat, "global_alpha": alpha}, ensure_ascii=False, indent=2)'
+    old: json.dumps(latest_record(date, args.mode, families, aat, alpha, pooled_alpha=pool.pooled), ensure_ascii=False, indent=2)
+    new: 'json.dumps({"date": date, "mode": args.mode, "aat": aat, "global_alpha": alpha, "pooled_alpha": pool.pooled}, ensure_ascii=False, indent=2)'
   - name: a calibration report writes its header by hand
     file: scripts/calibrate.py
     caught_by: tests/test_evidence_record.py::test_a_calibration_report_puts_the_header_first_in_its_front_matter

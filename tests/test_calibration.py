@@ -214,7 +214,7 @@ def test_the_report_gives_the_admission_verdicts_and_its_front_matter_the_measur
                 "gemini": {"reviewer_refusal": Measurement(0, 30), "skeptic_refusal": Measurement(0, 25),
                            "redteam_refusal": Measurement(0, 21), "judge_refusal": Measurement(3, 19),
                            "unverified_quote": Measurement(1, None)}}
-    text = calibrate.render(runs=[], stats={}, families=[], rates={}, pair={}, alpha=None, rel={}, n_items=0, weights={},
+    text = calibrate.render(runs=[], stats={}, families=[], rates={}, pair={}, pool=calibrate.alpha_pool([]), rel={}, n_items=0, weights={},
                             mode="live", date="2026-12-14", admission=measured)
     (tmp_path / "r.md").write_text(text, encoding="utf-8")
     meta, _ = read_front_matter(tmp_path / "r.md")
@@ -545,7 +545,7 @@ def _aat_method_and_result_with_no_decision():
     result line: (the method, the result)."""
     import calibrate
 
-    text = calibrate.render(runs=[], stats={}, families=[], rates={}, pair={}, alpha=None, rel={}, n_items=0, weights={},
+    text = calibrate.render(runs=[], stats={}, families=[], rates={}, pair={}, pool=calibrate.alpha_pool([]), rel={}, n_items=0, weights={},
                             mode="mock", date="2026-11-29", aat=None)
     method, result = text.split("## 7.", 1)[1].split("## 8.", 1)[0].split("本次結果", 1)
     return method, "本次結果" + result
@@ -739,7 +739,7 @@ def test_the_report_gives_the_f1_intervals_and_says_why_the_computed_weights_are
 
     fams = sorted(APART)
     weights = calibrate.suggest_weights(_stats(APART), {}, fams, panel=_panel(*FOUR_JUDGES))
-    text = calibrate.render(runs=[], stats=_stats(APART), families=fams, rates={}, pair={}, alpha=None, rel={}, n_items=0,
+    text = calibrate.render(runs=[], stats=_stats(APART), families=fams, rates={}, pair={}, pool=calibrate.alpha_pool([]), rel={}, n_items=0,
                             weights=weights, mode="mock", date="2026-12-22")
     section = text.split("## 5.")[1].split("## 6.")[0]
     assert "Wilson" in section and "Jaccard" in section  # the interval's method
@@ -784,7 +784,7 @@ def test_the_report_says_overlapping_f1_intervals_leave_the_computed_weights_uns
 
     stats = _stats({"anthropic": (30, 20, 21), "gemini": (25, 20, 26)})
     weights = calibrate.suggest_weights(stats, {"anthropic": 0.6, "gemini": 0.6}, ["anthropic", "gemini"])
-    text = calibrate.render(runs=[], stats=stats, families=["anthropic", "gemini"], rates={}, pair={}, alpha=None, rel={},
+    text = calibrate.render(runs=[], stats=stats, families=["anthropic", "gemini"], rates={}, pair={}, pool=calibrate.alpha_pool([]), rel={},
                             n_items=0, weights=weights, mode="mock", date="2026-12-22")
     section = text.split("## 5.")[1].split("## 6.")[0]
     assert f"{weights['anthropic']['weight']}（不建議）" in section and "| **1.0** |" in section

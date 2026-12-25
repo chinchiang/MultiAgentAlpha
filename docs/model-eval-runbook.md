@@ -205,13 +205,15 @@ python3 scripts/calibration_run.py --mode mock --date <date> --report /tmp/calib
   - 2026-10-08 (`docs/calibration-2026-10-08.md`, exchange version 1, ~4 hours): precision / recall / F1 were
     anthropic 0.45 / 0.82 / 0.58, gemini 0.58 / 0.55 / 0.57, and glm 0.41 / 0.80 / 0.54.
   - 2026-12-08 (`docs/calibration-2026-12-08.md`, exchange version 6, ~2 hours 40 minutes): precision / recall / F1
-    were anthropic 0.43 / 0.80 / 0.56, gemini 0.61 / 0.55 / 0.58, and glm 0.35 / 0.76 / 0.48 (suggested weights
-    1.17 / 1.41 / 0.98, not written into `config/mara.yaml`; global α 0.435; `anthropic~glm` pairwise agreement 0.922).
+    were anthropic 0.43 / 0.80 / 0.56, gemini 0.61 / 0.55 / 0.58, and glm 0.35 / 0.76 / 0.48 (suggested weights 1.17 /
+    1.41 / 0.98, not written into `config/mara.yaml`; mean of the samples' α (`global_alpha`) 0.435; `anthropic~glm`
+    pairwise agreement 0.922).
   - 2026-12-24 (`docs/calibration-2026-12-24.md`, `calib/history.json`, `calib/latest.json`, exchange version 8,
     ~2 hours 45 minutes, setting the current baseline): precision / recall / F1 were anthropic 0.45 / 0.84 / 0.59,
     gemini 0.49 / 0.43 / 0.46, and glm 0.39 / 0.80 / 0.52 (equal weights suggested, the F1 intervals of anthropic and
-    gemini overlapping; global α 0.287; `anthropic~glm` pairwise agreement 0.756). It is the first to measure the
-    panel admission threshold, which three rates breach (`docs/adr/0014-panel-admission.md`, amended 2026-12-25).
+    gemini overlapping; mean of the samples' α (`global_alpha`) 0.287; `anthropic~glm` pairwise agreement 0.756). It
+    is the first to measure the panel admission threshold, which three rates breach
+    (`docs/adr/0014-panel-admission.md`, amended 2026-12-25).
   Its Alternative Annotator Test did not pass (n = 0 human decisions), and on the shipped panel it cannot, human
   decisions or none, so P8 stays locked (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29). Run section 3 again
   within 90 days and after any model upgrade, for calibration's other outputs.
