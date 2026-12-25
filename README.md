@@ -403,10 +403,10 @@ the approval recorded in `retention_approval_ref`; any other retained model stil
 PRC-affiliated: policy P2 holds it to on-prem endpoints and refuses its vendor APIs (bigmodel.cn,
 z.ai) exactly like DeepSeek's. No model id in the file is provisional any more: the Gemini and GLM ids were
 checked against their endpoints' model lists on 2026-10-07 (the comments next to them record it), and all three
-models answered in the live calibrations of 2026-10-08, 2026-12-08 and 2026-12-24. Check a new id the same way before
-its first live run. G-8 runs garak and CyberSecEval against all three families (Claude through garak's `bedrock`
-generator and MARA's boto3 Converse shim for CyberSecEval, Gemini and GLM through OpenAI-compatible endpoints; see G-8
-below). See the report, Part VIII, for the site-by-site deployment pattern and the separate handling of 上海／重慶.
+models answered in the live calibrations of 2026-10-08, 2026-12-08, 2026-12-24 and 2026-12-25. Check a new id the same
+way before its first live run. G-8 runs garak and CyberSecEval against all three families (Claude through garak's
+`bedrock` generator and MARA's boto3 Converse shim for CyberSecEval, Gemini and GLM through OpenAI-compatible endpoints;
+see G-8 below). See the report, Part VIII, for the site-by-site deployment pattern and the separate handling of 上海／重慶.
 
 The organisation's private DNS zones go in `private_dns_suffixes` (`.corp.example`), which P2 and P5
 then treat like `.internal`; a zone needs two labels and lower case, so `.com` or a single label is
@@ -851,24 +851,25 @@ G-7 once the platform team has hashed and signed the weights (`docs/ml-bom.md`);
 person per role holds a valid training record (`docs/ai-literacy-training.md`); G-1, G-4 and G-10
 once the policy is approved, live swap drills are recorded and the rollout has started
 (`docs/governance-templates.md`); G-8 once the quarterly red-team evaluation has run on a host with the endpoints
-(`docs/model-eval-runbook.md`). G-9 passes on the live calibrations of 2026-10-08, 2026-12-08 and 2026-12-24
-(`docs/calibration-2026-10-08.md`, `docs/calibration-2026-12-08.md`, `docs/calibration-2026-12-24.md`: Claude Opus 5.5
-on Bedrock, Gemini 3.8 Flash and GLM on the five labelled samples, 51 labels each; G-9 cites each that stands within
-90 days, and G-14 reads the newest; its Alternative Annotator Test cannot pass on the shipped panel, so P8 stays
-locked: `docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-14 reports MANUAL on that newest report, which
-measures the panel admission threshold first: Gemini's reviewer and judge refusal rates and GLM's unverified-quote
-rate breach it, and most skeptic, red-team and judge rates have too small a sample
-(`docs/adr/0014-panel-admission.md`, amended 2026-12-25). G-10, G-11 and G-13 read their evidence (the baseline
-report, the backlog and decision records, the Sync record, the training register) from the MARA workspace: on the
-shadow phase's host the Weekly governance check (`scripts/governance_weekly.py`, `docs/pilot-runbook.md` section 6)
-judges them, and this repository's tracking issue keeps showing them failing. Nothing is
-marked passed before the fact. `docs/governance-check-2026-09-12.md` was regenerated in place as those
-mechanisms landed (last on 2026-09-17), so it shows the later state rather than the first run;
-`docs/governance-check-2026-09-26.md` was likewise regenerated in place on 2026-10-03 and still shows the
-former Claude/DeepSeek/Nemotron panel. `docs/governance-check-2026-10-12.md` records the table posted that day:
-six pass and seven fail. The later [2026-10-19 tracking issue comment](https://github.com/chinchiang/MultiAgentAlpha/issues/22#issuecomment-6257686304)
-applies the strengthened G-11 check and records five pass and eight fail: a configured ticket sync alone is no longer
-enough. These are dated snapshots, not a claim about the current environment; run the governance check for a fresh result.
+(`docs/model-eval-runbook.md`). G-9 passes on the live calibrations of 2026-10-08, 2026-12-08, 2026-12-24 and 2026-12-25
+(`docs/calibration-2026-10-08.md`, `docs/calibration-2026-12-08.md`, `docs/calibration-2026-12-24.md`,
+`docs/calibration-2026-12-25.md`: Claude Opus 5.5 on Bedrock, Gemini 3.8 Flash and GLM on the five labelled samples, 51
+labels each; G-9 cites each that stands within 90 days, and G-14 reads the newest; its Alternative Annotator Test cannot
+pass on the shipped panel, so P8 stays locked: `docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-14 reports MANUAL
+on that newest report: as in the calibration of 2026-12-24, the first to measure the panel admission threshold, Gemini's
+reviewer and judge refusal rates and GLM's unverified-quote rate breach it, and most skeptic, red-team and judge rates
+have too small a sample (`docs/adr/0014-panel-admission.md`, amended 2026-12-25). G-10, G-11 and G-13 read their
+evidence (the baseline report, the backlog and decision records, the Sync record, the training register) from the MARA
+workspace: on the shadow phase's host the Weekly governance check (`scripts/governance_weekly.py`,
+`docs/pilot-runbook.md` section 6) judges them, and this repository's tracking issue keeps showing them failing. Nothing
+is marked passed before the fact. `docs/governance-check-2026-09-12.md` was regenerated in place as those mechanisms
+landed (last on 2026-09-17), so it shows the later state rather than the first run;
+`docs/governance-check-2026-09-26.md` was likewise regenerated in place on 2026-10-03 and still shows the former
+Claude/DeepSeek/Nemotron panel. `docs/governance-check-2026-10-12.md` records the table posted that day: six pass and
+seven fail. The later [2026-10-19 tracking issue
+comment](https://github.com/chinchiang/MultiAgentAlpha/issues/22#issuecomment-6257686304) applies the strengthened G-11
+check and records five pass and eight fail: a configured ticket sync alone is no longer enough. These are dated
+snapshots, not a claim about the current environment; run the governance check for a fresh result.
 
 ## PSIRT hand-off (governance item G-12)
 
@@ -1118,11 +1119,14 @@ Prototype. The CVSS 4.0 calculator is verified against FIRST's reference impleme
 weighted score, tiering and blinding logic are unit-tested. The live providers have been exercised against the
 production panel (Claude on Bedrock, Gemini, self-hosted GLM): live calibrations ran on 2026-10-08
 (`docs/calibration-2026-10-08.md`, exchange version 1), 2026-12-08 (`docs/calibration-2026-12-08.md`, G-9, exchange
-version 6) and 2026-12-24 (`docs/calibration-2026-12-24.md`, G-9, exchange version 8). The last starts a new
-comparable series and is the first to measure the panel admission threshold (G-14, `docs/adr/0014-panel-admission.md`,
-amended 2026-12-25). The vote weights in `config/mara.yaml` are still 1.0: the calibrations ran on 51 synthetic labels
-without human adjudications, the newest suggests equal weights since the F1 intervals of anthropic and gemini overlap,
-and adopting suggested weights waits for human decisions and review of the 2026-12-08 reliability signals
-(`docs/assessment-2026-10-12.md`, question 59). Since v0.9.0 reviews can also be started and read from the local
-workbench (`mara serve`); its end-to-end tests and browser walkthrough use the mock providers. A live review started
-from the page runs the same `mara review` command, but none has yet been run against the production panel.
+version 6), 2026-12-24 (`docs/calibration-2026-12-24.md`, G-9, exchange version 8) and 2026-12-25
+(`docs/calibration-2026-12-25.md`, G-9, exchange version 8). The one of 2026-12-24 starts a new comparable series and is
+the first to measure the panel admission threshold (G-14, `docs/adr/0014-panel-admission.md`, amended 2026-12-25); the
+one of 2026-12-25 is the second of its exchange version, the first whose section 8 compares the judge families' pairwise
+agreement with an earlier calibration of its exchange version. The vote weights in `config/mara.yaml` are still 1.0: the
+calibrations ran on 51 synthetic labels without human adjudications, the newest suggests equal weights since the F1
+intervals of anthropic and gemini overlap, and adopting suggested weights waits for human decisions and review of the
+2026-12-08 reliability signals (`docs/assessment-2026-10-12.md`, question 59). Since v0.9.0 reviews can also be started
+and read from the local workbench (`mara serve`); its end-to-end tests and browser walkthrough use the mock providers. A
+live review started from the page runs the same `mara review` command, but none has yet been run against the production
+panel.
