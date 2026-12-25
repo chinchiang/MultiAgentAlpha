@@ -533,5 +533,5 @@ The comment posted on an issue labelled `ready-for-agent`, by triage when it lab
 _Avoid_: ticket (the issue is the ticket; the brief is one comment on it); a `carried:` statement is one taken from elsewhere unchecked, not a finding a **Jury** carries
 
 **Handoff**:
-The living file in `scratch/` (never in git) for one piece of work, `scratch/handoff-<issue>.md` for an issue's, that a session reads at its start and folds its own work into at its end: the state of the repository, the decisions, the open work, the way of working. A new session starts from it, not from the chat.
+The living file in `scratch/` (never in git) for one piece of work, `scratch/handoff-<issue>.md` for an issue's, that a session reads at its start and folds its own work into at its end: the state of the repository, the decisions, the open work, the way of working. A new session starts from it, not from the chat. How it marks how each fact of the state it passes on was established, and what else it is held to, is in `docs/agents/issue-tracker.md`, "A rule a document already states".
 _Avoid_: notes, summary, status file (the progress record is a review's, not a session's)
