@@ -205,8 +205,10 @@ def test_expired_bedrock_session_stops_before_the_next_sample(tmp_path, monkeypa
         (samples / name).mkdir(parents=True)
     out = tmp_path / "out"
     calls = []
+    order: list[str] = []
 
     def freeze():
+        order.append("credentials")
         if calls:
             if expired_after_refresh:
                 raise RuntimeError("PRIVATE DETAIL")
@@ -224,9 +226,108 @@ def test_expired_bedrock_session_stops_before_the_next_sample(tmp_path, monkeypa
 
     monkeypatch.setattr(boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: SimpleNamespace(get_frozen_credentials=freeze)))
     monkeypatch.setattr(calibration_run, "process_group", SimpleNamespace(run_child=run))
+    _endpoint_check(monkeypatch, order, fails=lambda spec, _: False)
     monkeypatch.setattr(sys, "argv", ["calibration_run.py", "--mode", "live", "--samples-dir", str(samples), "--out-dir", str(out)])
     code = calibration_run.main()
     assert calls == ["s1"]
+    assert order == ["credentials", *(f"check {m}" for m in _models()), "credentials"], "the credentials first, then the endpoints"
     captured = capsys.readouterr()
     assert code == 1 and "s2" in captured.err and "aws sso login" in captured.err
     assert "PRIVATE DETAIL" not in captured.err + captured.out
+
+
+def test_a_sample_s_line_gives_its_review_s_duration_and_per_role_its_failed_calls_and_refusals_and_abstentions():
+    """Each role's own counts, the totals over its families: a family's count (`[glm]`) is not added again."""
+    bias_audit = {"reviewer_refusals": 11, "reviewer_refusals[glm]": 11, "context_refusals": 3, "skeptic_errors": 0,
+                  "redteam_refusals": 7, "judge_refusals": 2, "judge_errors": 0, "judge_truncations": 4}
+    assert calibration_run.sample_line("s1-fastapi-inventory", 1865.4, bias_audit) == (
+        "s1-fastapi-inventory: review 31m 05s; failed calls / refusals and abstentions: reviewer 0/11, context 0/3, skeptic 0/0, redteam 0/7, "
+        "judge 0/2")
+
+
+def _endpoint_check(monkeypatch, started: list[str], fails) -> list[float | None]:
+    """The runner's `live_smoke`, standing in for the Endpoint check: its smoke records `check <model>` in `started`,
+    beside the children, and fails the model `fails(spec, started)` names, with a provider code. Returns the seconds
+    each call was given, None for a call given none."""
+    waits: list[float | None] = []
+
+    def smoke(spec, seconds=None):
+        waits.append(seconds)
+        started.append(f"check {spec.name}")
+        return (False, "provider_connection_failed (30.0 s)") if fails(spec, started) else (True, "ok (1.0 s)")
+    monkeypatch.setattr(calibration_run, "live_smoke", SimpleNamespace(smoke=smoke))
+    return waits
+
+
+def _live(tmp_path: Path, monkeypatch, *samples: str) -> int:
+    """The runner in --mode live on config/mara.yaml, the AWS credential chain resolving."""
+    import boto3
+
+    root = tmp_path / "samples"
+    for s in samples:
+        (root / s).mkdir(parents=True)
+    monkeypatch.setattr(boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: SimpleNamespace(get_frozen_credentials=lambda: None)))
+    monkeypatch.setattr(sys, "argv", ["calibration_run.py", "--mode", "live", "--samples-dir", str(root), "--out-dir", str(tmp_path / "out"),
+                                      "--report", str(tmp_path / "report.md")])
+    return calibration_run.main()
+
+
+def _models() -> list[str]:
+    from mara.config import load_config
+    from mara.workspace import Workspace
+
+    return [m.name for m in load_config(ROOT / "config" / "mara.yaml", Workspace.from_env()).models]
+
+
+def test_a_model_that_fails_its_endpoint_check_stops_the_run_before_the_sample_s_review(tmp_path, monkeypatch, capsys):
+    """2026-12-24: the VPN to GLM's endpoint dropped during s2, and its calls waited out their timeouts. The run checks
+    every model before each sample's review and stops at the first that fails its check, naming the sample, the model
+    and why."""
+    started = _reviews_write(monkeypatch, {}, {})
+    models = _models()
+    _endpoint_check(monkeypatch, started, fails=lambda spec, _: spec.name == models[-1])
+    assert _live(tmp_path, monkeypatch, "s1", "s2") == 1
+    assert started == ["check-config", *(f"check {m}" for m in models)], "no review starts"
+    err = capsys.readouterr().err
+    assert all(w in err for w in ("s1", models[-1], "provider_connection_failed")), err
+
+
+def test_a_model_that_fails_its_endpoint_check_before_the_second_sample_starts_no_review_after_the_first(tmp_path, monkeypatch, capsys):
+    started = _reviews_write(monkeypatch, {}, {})
+    models = _models()
+    _endpoint_check(monkeypatch, started, fails=lambda spec, seen: "review s1" in seen and spec.name == models[0])
+    assert _live(tmp_path, monkeypatch, "s1", "s2") == 1
+    assert started == ["check-config", *(f"check {m}" for m in models), "review s1", f"check {models[0]}"]
+    assert "s2" in capsys.readouterr().err
+
+
+def test_every_model_answering_its_endpoint_check_each_sample_is_reviewed_and_each_check_waits_30_s(tmp_path, monkeypatch):
+    started = _reviews_write(monkeypatch, {}, {})
+    models = _models()
+    seconds = _endpoint_check(monkeypatch, started, fails=lambda spec, _: False)
+    assert _live(tmp_path, monkeypatch, "s1", "s2") == 0
+    checks = [f"check {m}" for m in models]
+    assert started == ["check-config", *checks, "review s1", *checks, "review s2", "tools", "tools", "calibrate.py"]
+    assert seconds == [30.0] * len(checks) * 2
+
+
+def test_a_mock_run_makes_no_endpoint_check(tmp_path, monkeypatch):
+    started = _reviews_write(monkeypatch, {}, {})
+    _endpoint_check(monkeypatch, started, fails=lambda spec, _: True)
+    assert _calibrate(tmp_path, monkeypatch, "s1") == 0
+    assert started == ["check-config", "review s1", "tools", "calibrate.py"]
+
+
+def test_each_sample_whose_review_holds_no_failed_call_prints_its_line_and_one_that_holds_one_does_not(tmp_path, monkeypatch, capsys):
+    import re
+
+    bias_audit = {"reviewer_refusals": 11, "reviewer_refusals[glm]": 11, "judge_refusals": 2}
+    _reviews_write(monkeypatch, bias_audit, {})
+    assert _calibrate(tmp_path, monkeypatch, "s1", "s2") == 0
+    lines = [re.sub(r"review \d+m \d\ds;", "review <t>;", line) for line in capsys.readouterr().out.splitlines()
+             if line.startswith(("s1:", "s2:"))]
+    expected = calibration_run.sample_line("<s>", 0, bias_audit).replace("review 0m 00s;", "review <t>;")
+    assert lines == [expected.replace("<s>", "s1"), expected.replace("<s>", "s2")]
+    _reviews_write(monkeypatch, {"skeptic_errors": 1, "skeptic_errors[glm]": 1}, {"provider_connection_failed": 1})
+    assert _calibrate(tmp_path / "again", monkeypatch, "s1") == 1
+    assert not [line for line in capsys.readouterr().out.splitlines() if line.startswith("s1:")]

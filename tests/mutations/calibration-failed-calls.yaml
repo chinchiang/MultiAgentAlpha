@@ -78,8 +78,8 @@ mutations:
   - name: the run stops on any counter of a review above zero
     file: scripts/calibration_run.py
     caught_by: tests/test_calibration_run.py::test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_does_not_stop_the_run
-    old: '        failed = failed_calls(json.loads((out / "report.json").read_text(encoding="utf-8")))'
-    new: '        failed = [k for k, v in json.loads((out / "report.json").read_text(encoding="utf-8"))["bias_audit"].items() if v]'
+    old: '        failed = failed_calls(report)'
+    new: '        failed = [k for k, v in report["bias_audit"].items() if v]'
   - name: a live calibration refuses a review with any counter above zero
     file: scripts/calibrate.py
     caught_by: tests/test_calibration.py::test_live_calibration_takes_runs_whose_replies_were_refused_or_truncated_and_none_failed

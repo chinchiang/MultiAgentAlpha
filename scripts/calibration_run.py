@@ -7,8 +7,14 @@
       on every sample with the live config, then scripts/calibrate.py --mode live. Refused when the
       config contains a mock provider, so a mock run can never be labelled live.
 
-Before each live sample with Bedrock, resolve the AWS credential chain. Stop before starting the review if
-credentials cannot be obtained. This check cannot guarantee that the session will last through the review.
+Before each live sample's review: with Bedrock, resolve the AWS credential chain, and stop, exit 1, when credentials
+cannot be obtained (this check cannot guarantee that the session will last through the review); then make the Endpoint
+check (GLOSSARY.md) of every model of the config, scripts/live_smoke.py's smoke given ENDPOINT_CHECK_SECONDS, and stop,
+exit 1, at the first model that fails it, naming the sample, the model and the outcome smoke gives. A mock run makes
+neither check.
+
+After each sample's review that holds no failed call, in either mode, it prints one line (sample_line): the sample, how
+long its review took, and per role its failed calls and its refusals and abstentions.
 
 In either mode it stops, exit 1, at the first sample whose review holds a failed call (GLOSSARY.md, **Failed call**:
 any `<role>_errors`, mara.audit.failed_calls), naming each role, family and provider code, before the next sample's
@@ -35,14 +41,21 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from mara import process_group  # noqa: E402
-from mara.audit import failed_calls  # noqa: E402
+from mara.audit import ROLES, failed_calls, read  # noqa: E402
 from mara.config import load_config  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "scripts"))
+import live_smoke  # noqa: E402
+
+# how long, at most, an Endpoint check's call waits in each phase, tried once (scripts/live_smoke.py, quick_provider)
+ENDPOINT_CHECK_SECONDS = 30.0
 
 
 def said(r: subprocess.CompletedProcess) -> str:
@@ -67,6 +80,15 @@ def bedrock_credentials_ready() -> bool:
         # An SDK error may contain details of a profile or token cache.
         return False
     return True
+
+
+def sample_line(name: str, seconds: float, bias_audit: dict) -> str:
+    """The line a sample's review gives: its name, how long the review took, and per role of mara.audit.ROLES, in that
+    order, its failed calls (`<role>_errors`) and its `<role>_refusals` as the report's bias_audit holds them: the
+    refusals, and for an extraction role the empty replies it reads as abstentions too (mara.audit.RoleCounters)."""
+    minutes, secs = divmod(int(seconds), 60)
+    roles = ", ".join(f"{role} {read(bias_audit, c.errors):g}/{read(bias_audit, c.refusals):g}" for role, c in ROLES.items())
+    return f"{name}: review {minutes}m {secs:02d}s; failed calls / refusals and abstentions: {roles}"
 
 
 def main() -> int:
@@ -117,6 +139,14 @@ def main() -> int:
             print(f"ERROR: AWS credentials unavailable before {s.name}. Check the AWS credential chain "
                   "or run aws sso login for the selected SSO profile, then restart calibration.", file=sys.stderr)
             return 1
+        # the Endpoint check (GLOSSARY.md): a model that does not answer would fail its calls only after their timeouts
+        if a.mode == "live":
+            for m in cfg.models:
+                ok, outcome = live_smoke.smoke(m, seconds=ENDPOINT_CHECK_SECONDS)
+                if not ok:
+                    print(f"ERROR: endpoint check before {s.name}: {m.name} ({m.provider} {m.model}) failed its check: {outcome}. "
+                          "Make its endpoint reachable, then run the calibration again from the first sample.", file=sys.stderr)
+                    return 1
         out = a.out_dir / s.name
         # a previous run's report must never stand in for this one
         (out / "report.json").unlink(missing_ok=True)
@@ -125,7 +155,9 @@ def main() -> int:
         seeded = resolve("calib/samples", ws.root).resolve() in s.resolve().parents
         cmd = [*base, "review", str(s), "--config", str(config), "--provider", a.mode, "--out", str(out)] + (["--calibration-sample"] if seeded else [])
         print(f"+ {' '.join(cmd)}")
+        began = time.monotonic()
         r = process_group.run_child(cmd, **io)
+        took = time.monotonic() - began
         # exit 2 is a blocked gate in the blocking phase, still a completed review - but a usage error
         # (typer/click) is exit 2 too, and writes no report: only a fresh report.json makes it a review
         if r.returncode not in (0, 2) or not (out / "report.json").is_file():
@@ -135,7 +167,8 @@ def main() -> int:
             return 1
         # a failed call is no model's answer: its role's findings, context view, skeptic verdicts, red-team probes or
         # votes are missing, and calibration would take the outage for the panel. Stop before the next sample's calls.
-        failed = failed_calls(json.loads((out / "report.json").read_text(encoding="utf-8")))
+        report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        failed = failed_calls(report)
         if failed:
             print(f"ERROR: the review of {s.name} holds failed calls:", file=sys.stderr)
             for f in failed:
@@ -143,6 +176,7 @@ def main() -> int:
             print("make every family's endpoint reachable, then run the calibration again from the first sample; "
                   "no report, calib/history.json or calib/latest.json is written", file=sys.stderr)
             return 1
+        print(sample_line(s.name, took, report.get("bias_audit") or {}))
 
     # assessment #10: the calibration reference set must not rely on human labels alone. Run the
     # locked deterministic tools on every sample; calibrate.py uses their SARIF as a second

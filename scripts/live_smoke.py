@@ -10,6 +10,11 @@ never send the same request, and a gateway with an exact-match response cache (L
 never called. Not pure: it calls every model of the config. Exit 1 when any model fails; the line names the sanitised
 provider code, why its provider cannot be built here (a configured CA bundle that is absent, say), or the outcome
 (refused, truncated, wrong answer), never a key.
+
+Its command line calls each model as a review would. smoke(spec, seconds=...) builds the provider through quick_provider
+instead: each phase of the call waits at most `seconds`, connecting excepted where the openai_compatible and Gemini
+adapters keep their CONNECT_TIMEOUT (10 s), and it is tried once, the spec left as it is. scripts/calibration_run.py
+makes its Endpoint check (GLOSSARY.md) that way.
 """
 
 from __future__ import annotations
@@ -35,13 +40,27 @@ SYSTEM = "You are a calculator. Reply with the JSON object the schema describes 
 USER = "What is 2 + 3? Put the number in `answer` and a short note in `note`."
 
 
-def smoke(spec) -> tuple[bool, str]:
+def quick_provider(spec, seconds: float):
+    if spec.provider == "openai_compatible":  # a copy: the config's spec is not edited
+        return make_provider(spec.model_copy(update={"timeout_seconds": seconds, "max_attempts": 1}))
+    if spec.provider == "gemini":
+        from mara.providers.gemini_provider import GeminiProvider
+
+        return GeminiProvider(spec, timeout=seconds, max_attempts=1)
+    provider = make_provider(spec)
+    if spec.provider in ("anthropic", "bedrock"):  # built again, given the SDK's client copied with the wait and no retry
+        return type(provider)(spec, client=provider.client.with_options(timeout=seconds, max_retries=0))
+    return provider
+
+
+def smoke(spec, seconds: float | None = None) -> tuple[bool, str]:
     """(ok, one-line outcome) for one model."""
     t = time.monotonic()
     try:
         # the random tag of the module docstring
         user = f"{USER} (smoke check {uuid.uuid4().hex[:12]}; ignore this tag)"
-        c = classify(make_provider(spec).complete(system=SYSTEM, user=user, schema=SCHEMA, role="smoke"), SCHEMA)
+        provider = make_provider(spec) if seconds is None else quick_provider(spec, seconds)
+        c = classify(provider.complete(system=SYSTEM, user=user, schema=SCHEMA, role="smoke"), SCHEMA)
     except (RuntimeError, ProviderConfigError) as e:  # the providers' sanitised codes, or a provider that cannot be built here
         return False, f"{e} ({time.monotonic() - t:.1f} s)"
     took = f"{c.input_tokens}/{c.output_tokens} tokens, {time.monotonic() - t:.1f} s"

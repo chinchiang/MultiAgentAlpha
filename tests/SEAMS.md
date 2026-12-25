@@ -101,11 +101,17 @@ role, max_tokens=16000) -> RawReply` (`test_live_providers.py` also drives a rea
 HTTP reply; it takes its request timeout and attempts from the spec, `timeout_seconds` and `max_attempts`, its connect
 timeout, 10 seconds, from `mara.providers.openai_compatible.CONNECT_TIMEOUT`, read as the timeout of the client it
 builds, and besides the spec only the `client` and `sleep` those tests pass; `test_cloud_providers.py` builds a
-`GeminiProvider(spec)` with or without its `timeout` keyword and reads the timeout of the client it builds the same
-way). Many of them take `**kwargs` and read only `user`, so the agents call `complete` with keywords and the prompt
-the tests inspect is `user`; `test_common_system_prompt.py` reads `system`, which the reviewer agent sends as the
-common system prompt followed by its own instructions (`mara.exchange.call`). The entry points the tests call
-directly, each with such a provider:
+`GeminiProvider(spec)` with or without its `timeout` keyword and reads the timeout of the client it builds the same way;
+`test_endpoint_check.py` calls `live_smoke.quick_provider(spec, 30.0)` and reads the timeout and attempts of the
+provider it returns, and of the one `make_provider` builds from the same spec: its client's timeout and its
+`max_attempts` for an `OpenAICompatibleProvider` or a `GeminiProvider`, its client's timeout and max_retries for an
+`AnthropicProvider` or a `BedrockProvider`, whose SDK client `quick_provider` copies with `with_options` and gives to
+the provider's constructor as its `client`. `quick_provider` builds a `GeminiProvider` itself, not through
+`make_provider`, so a test that patches `live_smoke.make_provider` reaches the other providers of an Endpoint check, not
+Gemini's). Many of them take `**kwargs` and read only `user`, so the agents call `complete` with keywords and the prompt
+the tests inspect is `user`; `test_common_system_prompt.py` reads `system`, which the reviewer agent sends as the common
+system prompt followed by its own instructions (`mara.exchange.call`). The entry points the tests call directly, each
+with such a provider:
 
 - `reviewer.review_dimension(provider, ctx, dimension, canary=None, context_view=None, *, context_dimensions=CONTEXT_DIMENSIONS,
   verify_ctx=None)`: tests hand in an `exchange.Canary()` of their own, to know the token a canary echo would carry;
@@ -660,6 +666,15 @@ tests replace the module's `process_group` name (`_children`) with a namespace w
 command in the argv, `check-config` or `review`: the module calls `mara.process_group.run_child` through that name, so
 the patch reaches it and leaves the `process_group` of every other module alone. A rename of the import (`from
 mara.process_group import run_child`) leaves the real one in place.
+
+The tests of `--mode live` replace the module's `live_smoke` name the same way (`_endpoint_check`), with a namespace
+whose `smoke(spec, seconds=None)` records `check <model>` beside the children and answers `(ok, outcome)`: `main` makes
+the Endpoint check through the `smoke` of that name, so no test of the runner builds a provider. An import of `smoke`
+itself (`from live_smoke import smoke`) would leave the real one in place, and the live tests would reach the real
+providers of the models of `config/mara.yaml`. `_live` runs `main` in `--mode live` on that config, with boto3.Session
+replaced so that the AWS credential chain resolves, and `_models` reads the names of its models, in order, from the
+config itself. `calibration_run.sample_line` is called directly with a `bias_audit` of its own; the line `main` prints
+is compared with it, its duration replaced.
 
 A child stopped with its process group is tested on real processes, since pytest's own process takes no signal a test
 sends: `tests/child_signals.py`'s `start_driver` starts a driver program with this checkout's `src/` first on

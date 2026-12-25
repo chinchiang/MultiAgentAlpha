@@ -169,7 +169,9 @@ when alpha is available. A separate sample directory alone leaves the production
 
 For Bedrock, refresh the selected SSO profile with `aws sso login` before a long run if needed.
 The credential check before each sample in `scripts/calibration_run.py` resolves deferred AWS credentials.
-It cannot predict a session expiring mid-review or verify permission to invoke the model.
+It cannot predict a session expiring mid-review or verify permission to invoke the model. The Endpoint
+check (`GLOSSARY.md`) after it calls every model once before the sample's review, and the runner prints
+one line after each review, as `scripts/calibration_run.py`'s docstring says.
 
 The runner refuses a config with mock providers, runs `mara check-config`, reviews every
 `calib/samples/*` target with the live config into `calib-out/`, then runs
