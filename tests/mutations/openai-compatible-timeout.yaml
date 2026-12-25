@@ -3,8 +3,8 @@ mutations:
   - name: the client waits a fixed 600 s whatever the spec sets
     file: src/mara/providers/openai_compatible.py
     caught_by: tests/test_live_providers.py::test_the_client_the_adapter_builds_waits_the_timeout_the_spec_sets
-    old: 'headers=headers, timeout=spec.timeout_seconds,'
-    new: 'headers=headers, timeout=600.0,'
+    old: 'timeout=httpx.Timeout(spec.timeout_seconds, connect=CONNECT_TIMEOUT),'
+    new: 'timeout=httpx.Timeout(600.0, connect=CONNECT_TIMEOUT),'
   - name: the adapter makes the default attempts whatever the spec sets
     file: src/mara/providers/openai_compatible.py
     caught_by: tests/test_live_providers.py::test_the_adapter_makes_as_many_attempts_as_the_spec_sets_with_the_same_backoff

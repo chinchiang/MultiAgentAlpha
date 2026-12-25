@@ -46,9 +46,10 @@ class ModelSpec(BaseModel):
     strict_schema: bool = Field(default=True, description="openai_compatible: ask for grammar-constrained decoding (json_schema "
                                 "strict); false sends the schema as guidance only. Every answer is re-validated either way")
     timeout_seconds: float = Field(default=OPENAI_COMPATIBLE_TIMEOUT_SECONDS, ge=1, le=7200,
-                                   description="openai_compatible: seconds each phase of one HTTP request (connect, write, read, "
-                                   "pool) may wait before it is a transient failure; for a reply that is not streamed, how long "
-                                   "the model may take to answer (a slow self-hosted model may need more than the default)")
+                                   description="openai_compatible: seconds each other phase of one HTTP request (write, read, pool) "
+                                   "may wait before it is a transient failure, connecting waiting at most 10 s "
+                                   "(mara.providers.openai_compatible.CONNECT_TIMEOUT); for a reply that is not streamed, how "
+                                   "long the model may take to answer (a slow self-hosted model may need more than the default)")
     max_attempts: int = Field(default=OPENAI_COMPATIBLE_MAX_ATTEMPTS, ge=1, le=10,
                               description="openai_compatible: HTTP requests one exchange may make for a transient failure, "
                               "the first included; the backoff between them is unchanged")

@@ -17,6 +17,7 @@ from mara.config import ModelSpec
 from mara.providers import make_provider
 from mara.providers.bedrock_provider import BedrockProvider
 from mara.providers.gemini_provider import GeminiProvider
+from mara.providers.openai_compatible import MAX_ATTEMPTS
 from mara.workspace import Workspace  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -246,14 +247,19 @@ def test_gemini_empty_answer_is_an_empty_reply_not_a_refusal():
     assert c.empty and not c.refused and c.data is None
 
 
-def test_gemini_failures_are_sanitised_codes_and_transient_ones_are_retried():
+@pytest.mark.parametrize("first", [httpx.Response(503), httpx.ConnectTimeout("10s")], ids=["503", "connect-timeout"])
+def test_gemini_failures_are_sanitised_codes_and_transient_ones_are_retried(first):
     with pytest.raises(RuntimeError, match=r"^provider_http_error:400$"):
         _call(_gemini(lambda req: httpx.Response(400, json={"error": {"message": "API key not valid"}})))
     calls, sleeps = [], []
 
     def flaky(req):
         calls.append(req)
-        return httpx.Response(503) if len(calls) == 1 else _answer(json.dumps(GOOD))
+        if len(calls) > 1:
+            return _answer(json.dumps(GOOD))
+        if isinstance(first, Exception):
+            raise first
+        return first
 
     assert _call(_gemini(flaky, sleeps)).data == GOOD and len(calls) == 2 and len(sleeps) == 1
 
@@ -262,6 +268,27 @@ def test_gemini_failures_are_sanitised_codes_and_transient_ones_are_retried():
 
     with pytest.raises(RuntimeError, match=r"^provider_connection_failed$"):
         _call(_gemini(down))
+
+
+@pytest.mark.parametrize("kw, seconds", [({}, 600.0), ({"timeout": 120.0}, 120.0)], ids=["default", "set"])
+def test_the_client_the_gemini_adapter_builds_waits_10_seconds_to_connect_and_its_timeout_for_the_rest(monkeypatch, kw, seconds):
+    """An endpoint that does not accept the connection fails each attempt within 10 s; a reply keeps the time it may take."""
+    monkeypatch.setenv("GEMINI_TEST_KEY", "AIza-test-key")
+    t = GeminiProvider(_gemini_spec(), **kw).client.timeout
+    assert (t.connect, t.read, t.write, t.pool) == (10.0, seconds, seconds, seconds)
+
+
+def test_gemini_retries_a_connect_timeout_up_to_its_attempts_then_fails_with_the_connection_code():
+    calls, sleeps = [], []
+
+    def silent(req):
+        calls.append(req)
+        raise httpx.ConnectTimeout("10s")
+
+    with pytest.raises(RuntimeError, match=r"^provider_connection_failed$"):
+        _call(_gemini(silent, sleeps))
+    assert len(calls) == MAX_ATTEMPTS and len(sleeps) == MAX_ATTEMPTS - 1
+    assert all(2.0 * 2 ** i <= s < 2.0 * 2 ** i + 1.0 for i, s in enumerate(sleeps)), "the OpenAI-compatible backoff"
 
 
 def test_gemini_records_the_model_version_that_answered():
