@@ -161,7 +161,7 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
                 finder_corroborated=by_finders,
             )
         )
-    return JuryScoring(rows=rows, position_flips=flips, global_alpha=krippendorff_alpha_nominal(_alpha_units(findings, ballots.votes)),
+    return JuryScoring(rows=rows, position_flips=flips, global_alpha=krippendorff_alpha_nominal(alpha_units([f.id for f in findings], ballots.votes)),
                        family_agreement=pairwise_family_agreement(ballots.votes))
 
 
@@ -252,22 +252,22 @@ def _agreement_proxy(votes: list[JudgeVote]) -> float | None:
     return round((modal / len(per_family) - 1 / 3) / (1 - 1 / 3), 3)  # chance-corrected for 3 categories
 
 
-def _alpha_units(findings: list[Finding], votes: list[JudgeVote]) -> dict[str, list[str]]:
-    """Krippendorff units for the corpus alpha: one label per judge family per finding, the verdict
-    both of its passes gave. The forward and reverse passes are the same rater seen twice (they exist
-    to measure position bias, counted as position_flips); counted as two raters, a family's
-    agreement with itself passed for agreement between families (two self-consistent families that
-    always disagree scored -0.17 instead of -0.5). A family whose passes differ has no single label
-    for that finding and is missing there, which alpha allows."""
+def alpha_units(finding_ids: Iterable[str], votes: Iterable[JudgeVote]) -> dict[str, list[str]]:
+    """Krippendorff units, keyed by finding id, which a review's alpha and a calibration's pooled alpha (GLOSSARY.md:
+    Pooled alpha) are both taken over: one label per judge family per finding, the verdict both of its passes gave.
+    The forward and reverse passes are the same rater seen twice (they exist to measure position bias, counted as
+    position_flips); counted as two raters, a family's agreement with itself passed for agreement between families
+    (two self-consistent families that always disagree scored -0.17 instead of -0.5). A family whose passes differ has
+    no single label for that finding and is missing there, which alpha allows."""
     by_finding: dict[str, dict[ModelFamily, list[JudgeVote]]] = defaultdict(lambda: defaultdict(list))
     for v in votes:
         by_finding[v.finding_id][v.judge_family].append(v)
     units: dict[str, list[str]] = {}
-    for f in findings:
+    for fid in finding_ids:
         labels: list[str] = []
-        for vs in by_finding[f.id].values():
+        for vs in by_finding[fid].values():
             passes = {v.pass_id: v.verdict for v in vs}
             if len(vs) == 2 and set(passes) == {"forward", "reverse"} and passes["forward"] == passes["reverse"]:
                 labels.append(passes["forward"])
-        units[f.id] = labels
+        units[fid] = labels
     return units

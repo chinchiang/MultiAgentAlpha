@@ -476,6 +476,19 @@ the reason as `suggest_weights` wrote it. `suggest_weights` of `scripts/calibrat
 `not_suggested_because`, whose P4 reason is `mara.policy.p4_gate_bounds`'s (`judge family <f> alone`), and through
 `suggestion_reason(weights)`, which returns that reason; `audit_rates` is read
 by its `invalid_rate` and `<role>_invalid_rate` keys; `main` reads the panel through `load_panel` from `--config`.
+`test_pooled_alpha.py` reads the pooled alpha (#700) through `alpha_pool(runs)` of `scripts/calibrate.py`, given runs
+of `(sample, report, labels)` whose report holds `bias_audit`, `findings` (each an `id`) and `votes` (each a
+`JudgeVote` as a dict), from `tests/fixtures/pooled-alpha-2026-12-24.json` or built by hand; it reads `pooled`,
+`mean`, `pairable`, `agreeing` and each of `samples` by `sample`, `alpha`, `pairable` and `agreeing`. `render` takes
+the pool as `pool`, in place of an alpha, and every test of `render` passes one by keyword (`alpha_pool([])` where the
+test is not about it). `test_pooled_alpha.py` reads its section 3, cut at `## 3.` and `## 4.`, where it finds `合併 α`
+and reads the table of the samples by rows whose first cell is a sample's name or `合計`; and its section 8, cut at `##
+8.` and `## 9.`, for the difference with the last row of the exchange version holding `pooled_alpha`, the warning's
+`下降超過 0.1`, the sentences that say no row of the version, or none holding `pooled_alpha`, stands, and the row of the
+pairwise agreement's table, `| <pair> | <now> | <before> | <difference> |`, against the last row of the version.
+`append_history` and `latest_record` are called with `pooled_alpha` by keyword, and the rows `load_history` reads back
+are compared whole. `mara.scoring.jury.alpha_units(finding_ids, votes)`, the one rule a review's alpha and the pooled
+alpha share, is called with finding ids and `JudgeVote`s.
 The evaluation invocations of a config are read in `test_model_eval.py` through `mara.model_eval.invocations(targets, settings, out_dir,
 datasets)`, with targets built by keyword or from a shipped config and a `ModelEvalConfig` built by keyword (`_plan_of`, `_invocation`):
 each invocation's argv, key variables and files (`_generator_options`), and the plan's skips. `mara.model_eval.prepare(invocation, environ)` is

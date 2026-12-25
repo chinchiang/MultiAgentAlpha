@@ -1,0 +1,38 @@
+focused:
+  - tests/test_pooled_alpha.py
+mutations:
+  - name: the mean of the reviews' alpha is given as the pooled alpha
+    file: scripts/calibrate.py
+    caught_by: tests/test_pooled_alpha.py::test_the_pooled_alpha_of_2026_12_24_is_taken_over_every_review_s_units_not_their_mean
+    old: 'return AlphaPool(krippendorff_alpha_nominal(pooled), mean, tuple(samples))'
+    new: 'return AlphaPool(mean, mean, tuple(samples))'
+  - name: a history row is written without the pooled alpha
+    file: scripts/calibrate.py
+    caught_by: tests/test_pooled_alpha.py::test_a_history_row_holds_the_pooled_alpha_beside_the_mean_and_the_rows_before_it_stay
+    old: '"pooled_alpha": None if pooled_alpha is None else round(pooled_alpha, 4),'
+    new: '"pooled_alpha": None,'
+  - name: a row without the pooled alpha is compared by its mean
+    file: scripts/calibrate.py
+    caught_by: tests/test_pooled_alpha.py::test_section_8_compares_the_pooled_alpha_with_the_last_row_of_the_version_that_holds_it
+    old: 'held = [h for h in same if h.get("pooled_alpha") is not None]'
+    new: 'held = [{**h, "pooled_alpha": h.get("pooled_alpha", h.get("global_alpha"))} for h in same]'
+  - name: the table's total of pairable units is one sample's
+    file: scripts/calibrate.py
+    caught_by: tests/test_pooled_alpha.py::test_section_3_gives_the_pooled_alpha_and_what_each_sample_gives_it
+    old: 'return sum(s.pairable for s in self.samples)'
+    new: 'return self.samples[-1].pairable'
+  - name: a family whose two passes differ gives a finding a label
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_pooled_alpha.py::test_a_finding_s_alpha_units_are_one_label_per_family_whose_two_passes_agree
+    old: 'if len(vs) == 2 and set(passes) == {"forward", "reverse"} and passes["forward"] == passes["reverse"]:'
+    new: 'if len(vs) == 2 and set(passes) == {"forward", "reverse"}:'
+  - name: the pairwise agreement is compared only with a row that holds the pooled alpha
+    file: scripts/calibrate.py
+    caught_by: tests/test_pooled_alpha.py::test_section_8_compares_the_pairwise_agreement_with_the_last_row_of_the_version_whether_it_holds_the_pooled_alpha_or_not
+    old: 'prev_pair = same[-1].get("judge_agreement") or {}'
+    new: 'prev_pair = held[-1].get("judge_agreement") or {} if held else {}'
+  - name: findings of two reviews with one id are one unit of the pool
+    file: scripts/calibrate.py
+    caught_by: tests/test_pooled_alpha.py::test_findings_with_one_id_in_generated_reviews_stay_apart_in_the_pool
+    old: 'pooled.update({f"{i}:{fid}": labels for fid, labels in units.items()})'
+    new: 'pooled.update({fid: labels for fid, labels in units.items()})'

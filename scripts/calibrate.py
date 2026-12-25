@@ -11,8 +11,10 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
     (mara.panel_admission, docs/adr/0014-panel-admission.md): each role's refusal rate and the
     reviewer's unverified-quote rate, in the report and, as counts over samples, in its front
     matter for governance check G-14; they warn, and never change the exit status
-  - judge family pairwise agreement and global alpha from the bias audit, with a comparison in the report
-    when a comparable prior period exists (assessment #49)
+  - judge family pairwise agreement from the bias audit, and the pooled alpha (GLOSSARY.md: Pooled alpha) over the
+    units of every review, beside the mean of the reviews' own alpha and what each review gives the pool, with a
+    comparison of the pooled alpha in the report when a prior period of the exchange version holds one (assessment #49,
+    #700)
   - Dawid-Skene EM estimate of each judge family's reliability from the votes alone
   - the Alternative Annotator Test of the unsupervised label against human adjudications
     (assessment #60); every live result is written to calib/latest.json, and policy P8 allows
@@ -27,7 +29,7 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
     and otherwise every family is suggested 1.0, as when that config cannot be read (suggest_weights)
 
 It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs write calib/latest.json and update
-calib/history.json when alpha is available. Commit the evidence files that changed together with the report,
+calib/history.json when an alpha is available. Commit the evidence files that changed together with the report,
 since policy P8 verifies calib/latest.json from the repository.
 --mode live requires the same config_hash across samples so standby and production reviews stay separate.
 It refuses any review holding a failed call (GLOSSARY.md, **Failed call**; mara.audit.failed_calls): its
@@ -44,6 +46,7 @@ import json
 import math
 import sys
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +62,9 @@ from mara.identity import NEAR_LINES, norm_path, same_place  # noqa: E402
 from mara.panel_admission import Measurement  # noqa: E402
 from mara.policy import MIN_JUDGE_WEIGHT, PolicyResult, p4_gate_bounds  # noqa: E402
 from mara.reviewed_content import ReviewedContent  # noqa: E402
-from mara.schemas import ConsensusResult  # noqa: E402
+from mara.schemas import ConsensusResult, JudgeVote  # noqa: E402
+from mara.scoring.consensus import krippendorff_alpha_nominal  # noqa: E402
+from mara.scoring.jury import alpha_units  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
 
 
@@ -314,6 +319,67 @@ def judge_agreement(runs):
     return {k: sum(v) / len(v) for k, v in pair.items()}, (sum(alphas) / len(alphas) if alphas else None)
 
 
+@dataclass(frozen=True)
+class SampleAlpha:
+    """What one review gives a calibration's pooled alpha (GLOSSARY.md: Pooled alpha): its own alpha, None where it is
+    undefined; its pairable units, those two judge families or more labelled; and how many of them every family
+    labelling them agreed on."""
+
+    sample: str
+    alpha: float | None
+    pairable: int
+    agreeing: int
+
+
+@dataclass(frozen=True)
+class AlphaPool:
+    """A calibration's pooled alpha (GLOSSARY.md: Pooled alpha), None where it is undefined; the mean of the reviews'
+    own alpha as their bias audits hold them, which calib/history.json and calib/latest.json keep as `global_alpha`;
+    and what each review gives the pool."""
+
+    pooled: float | None
+    mean: float | None
+    samples: tuple[SampleAlpha, ...]
+
+    @property
+    def pairable(self) -> int:
+        return sum(s.pairable for s in self.samples)
+
+    @property
+    def agreeing(self) -> int:
+        return sum(s.agreeing for s in self.samples)
+
+
+def _alpha_cell(value: float | None) -> str:
+    """An alpha as section 3 prints it: three decimals, or n/a where it is undefined."""
+    return "n/a" if value is None else f"{value:.3f}"
+
+
+def _alpha_pool_lines(pool: AlphaPool) -> list[str]:
+    """Section 3's pooled alpha, the mean of the reviews' alpha, and what each review gives the pool."""
+    L = [f"合併 α（GLOSSARY.md：Pooled alpha）：{_alpha_cell(pool.pooled)}；各樣本 α 的平均（`global_alpha`）："
+         f"{_alpha_cell(pool.mean)}", "", "| 樣本 | α | 可配對單位 | 各家一致 |", "|---|---:|---:|---:|"]
+    L += [f"| {s.sample} | {_alpha_cell(s.alpha)} | {s.pairable} | {s.agreeing} |" for s in pool.samples]
+    L.append(f"| 合計 | {_alpha_cell(pool.pooled)} | {pool.pairable} | {pool.agreeing} |")
+    return L
+
+
+def alpha_pool(runs) -> AlphaPool:
+    """Assessment #49 (#700): Krippendorff's alpha once over the units of every review pooled, a unit being one finding
+    of one review as mara.scoring.jury.alpha_units labels it, keyed by the review's position among the runs and the
+    finding's id, so that findings of two reviews with one id are two units.
+    A review with few pairable units weighs in it by its units, not as much as any other review, as it does in the mean."""
+    samples, pooled = [], {}
+    for i, (sample, rep, _) in enumerate(runs):
+        units = alpha_units([f["id"] for f in rep.get("findings", [])], [JudgeVote.model_validate(v) for v in rep.get("votes", [])])
+        pairable = [labels for labels in units.values() if len(labels) >= 2]
+        samples.append(SampleAlpha(sample, krippendorff_alpha_nominal(units), len(pairable),
+                                   sum(1 for labels in pairable if len(set(labels)) == 1)))
+        pooled.update({f"{i}:{fid}": labels for fid, labels in units.items()})
+    _, mean = judge_agreement(runs)
+    return AlphaPool(krippendorff_alpha_nominal(pooled), mean, tuple(samples))
+
+
 def dawid_skene(runs, iters: int = 30):
     """Unsupervised reliability of each judge family from votes only (3 classes).
 
@@ -501,15 +567,21 @@ def comparable_history(history: list[dict], version: int) -> list[dict]:
     return [h for h in history if int(h.get("exchange_version", 1)) == version]
 
 
-def append_history(path: Path, date: str, mode: str, alpha, pair: dict, version: int = 1) -> None:
+def append_history(path: Path, date: str, mode: str, alpha, pair: dict, version: int = 1,
+                   pooled_alpha: float | None = None) -> None:
     """Assessment #49: keep alpha and judge agreement comparable across quarters. Live runs only —
     mock numbers verify the method, they are not a quality time series. Each row records its exchange
-    version; the trend compares only rows of one version."""
-    if mode != "live" or alpha is None:
+    version; the trend compares only rows of one version. A row holds the mean of the reviews' alpha as
+    `global_alpha` and the pooled alpha (GLOSSARY.md: Pooled alpha) as `pooled_alpha`, which section 8 compares; rows of
+    other dates or modes are kept as they are (a row of the same date and mode is replaced), and none of them is given
+    `pooled_alpha`."""
+    if mode != "live" or (alpha is None and pooled_alpha is None):
         return
     hist = load_history(path)
     hist = [h for h in hist if not (h.get("date") == date and h.get("mode") == mode)]
-    hist.append({"date": date, "mode": mode, "exchange_version": version, "global_alpha": round(alpha, 4),
+    hist.append({"date": date, "mode": mode, "exchange_version": version,
+                 "global_alpha": None if alpha is None else round(alpha, 4),
+                 "pooled_alpha": None if pooled_alpha is None else round(pooled_alpha, 4),
                  "judge_agreement": {k: round(v, 4) for k, v in sorted(pair.items())}})
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(hist, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -720,7 +792,7 @@ def _rate(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.2f}"
 
 
-def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mode: str, date: str | None = None,
+def render(runs, stats, families, rates, pair, pool: AlphaPool, rel, n_items, weights, mode: str, date: str | None = None,
            model_eval: dict | None = None, aat: dict | None = None, history: list[dict] | None = None,
            tool_recall_rows: dict | None = None, tool_labels: int = 0, version: int = 1,
            admission: dict[str, dict[str, Measurement]] | None = None) -> str:
@@ -776,11 +848,11 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
             f"{r.get('judge_refusal_rate', 0):.2f} | {_rate(r.get('judge_invalid_rate'))} |"
         )
     L += admission_section(admission or {})
-    L += ["", "## 3. judge 家族兩兩一致率與全域 α", "", "| 家族對 | 一致率（樣本平均） | 相關錯誤風險 |", "|---|---:|---|"]
+    L += ["", "## 3. judge 家族兩兩一致率與 Krippendorff's α", "", "| 家族對 | 一致率（樣本平均） | 相關錯誤風險 |", "|---|---:|---|"]
     for k, v in sorted(pair.items()):
         L.append(f"| {k} | {v:.3f} | {'**高（>0.9）**' if v > 0.9 else '可接受'} |")
-    L += ["", f"全域 Krippendorff's α（樣本平均）：{alpha:.3f}" if alpha is not None else "全域 α：n/a", "",
-          "## 4. Dawid-Skene 無監督可靠度（僅用投票，不看標籤）", "", f"項目數 {n_items}", "", "| 家族 | 可靠度 |", "|---|---:|"]
+    L += [""] + _alpha_pool_lines(pool)
+    L += ["", "## 4. Dawid-Skene 無監督可靠度（僅用投票，不看標籤）", "", f"項目數 {n_items}", "", "| 家族 | 可靠度 |", "|---|---:|"]
     for fam, v in sorted(rel.items()):
         L.append(f"| {fam} | {v:.3f} |")
     L += ["", "## 5. 建議家族權重", "",
@@ -853,41 +925,49 @@ def render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, mod
     L += ["## 8. α 跨期追蹤（assessment #49）", ""]
     if mode != "live":
         L += ["僅 live 校準寫入 `calib/history.json`；本次為 mock，數字只驗證方法，不追加、不比較。", ""]
-    elif not comparable_history(history or [], version) or alpha is None:
-        other = len(history or []) - len(comparable_history(history or [], version))
-        L += ["尚無跨期紀錄：這是第一次 live 校準（或本次缺 α），`calib/history.json` 從下次起可比較。"
-              if not other else
-              f"沒有同一 exchange 版本（v{version}）的前期紀錄：`calib/history.json` 的 {other} 筆前期紀錄以另一版的回覆計數方式產生"
-              "（docs/adr/0001-reply-outcome-accounting.md），拒答、無效與截斷的數字不可比較，本次為此版本的第一期。", ""]
     else:
-        history = comparable_history(history or [], version)
-        prev = history[-1]
-        delta = round(alpha - prev["global_alpha"], 4)
-        L += ["| 日期 | 全域 α |", "|---|---:|"]
-        for h in history[-5:]:
-            L.append(f"| {h['date']} | {h['global_alpha']:.4f} |")
-        L += [f"| {today}（本次） | {alpha:.4f} |", "",
-              f"與前期（{prev['date']}）差值：**{delta:+.4f}**。"]
-        if delta <= -0.1:
-            L += ["", "**α 較上次 live 校準下降超過 0.1 — 採用本次建議權重前，先調查 panel 組成、模型版本或提示詞的變更。**"]
-        prev_pair = prev.get("judge_agreement") or {}
-        if prev_pair:
-            L += ["", "| 家族對 | 本次一致率 | 前期 | 差值 |", "|---|---:|---:|---:|"]
-            for k in sorted(pair):
-                pv = prev_pair.get(k)
-                L.append(f"| {k} | {pair[k]:.3f} | {pv:.3f} | {pair[k] - pv:+.3f} |" if pv is not None
-                         else f"| {k} | {pair[k]:.3f} | n/a | n/a |")
-        L.append("")
+        same = comparable_history(history or [], version)
+        held = [h for h in same if h.get("pooled_alpha") is not None]
+        if not history:
+            L += ["尚無跨期紀錄：這是第一次 live 校準，`calib/history.json` 從下次起可比較。", ""]
+        elif not same:
+            L += [f"沒有同一 exchange 版本（v{version}）的前期紀錄：`calib/history.json` 的 {len(history)} 筆前期紀錄以另一版的回覆計數方式產生"
+                  "（docs/adr/0001-reply-outcome-accounting.md），拒答、無效與截斷的數字不可比較，本次為此版本的第一期。", ""]
+        else:
+            if pool.pooled is None:
+                L += ["本次的合併 α 無法定義（GLOSSARY.md：Pooled alpha），不比較。"]
+            elif not held:
+                L += [f"沒有同一 exchange 版本（v{version}）且記有合併 α 的前期紀錄：`calib/history.json` 的 {len(same)} 筆同版前期紀錄只記"
+                      "逐樣本平均（`global_alpha`），不與合併 α 比較；合併 α 自本次起記錄，下次起可比較。"]
+            else:
+                prev = held[-1]
+                delta = round(pool.pooled - prev["pooled_alpha"], 4)
+                L += ["| 日期 | 合併 α |", "|---|---:|"]
+                for h in held[-5:]:
+                    L.append(f"| {h['date']} | {h['pooled_alpha']:.4f} |")
+                L += [f"| {today}（本次） | {pool.pooled:.4f} |", "", f"與前期（{prev['date']}）差值：**{delta:+.4f}**。"]
+                if delta <= -0.1:
+                    L += ["", "**合併 α 較上次 live 校準下降超過 0.1 — 採用本次建議權重前，先調查 panel 組成、模型版本或提示詞的變更。**"]
+            prev_pair = same[-1].get("judge_agreement") or {}
+            if prev_pair:
+                L += ["", f"與同版前期（{same[-1]['date']}）的 judge 家族兩兩一致率：", "",
+                      "| 家族對 | 本次一致率 | 前期 | 差值 |", "|---|---:|---:|---:|"]
+                for k in sorted(pair):
+                    pv = prev_pair.get(k)
+                    L.append(f"| {k} | {pair[k]:.3f} | {pv:.3f} | {pair[k] - pv:+.3f} |" if pv is not None
+                             else f"| {k} | {pair[k]:.3f} | n/a | n/a |")
+            L.append("")
     L += ["## 9. 如何重跑（真實模型）", "", "```bash",
           "python3 scripts/calibration_run.py --mode live --config config/mara.yaml   # check-config → mara review 每個樣本 → calibrate --mode live",
           "```", ""]
     return "\n".join(L)
 
 
-def latest_record(date: str, mode: str, families, aat: dict, alpha) -> dict:
+def latest_record(date: str, mode: str, families, aat: dict, alpha, pooled_alpha: float | None = None) -> dict:
     """What calib/latest.json holds: the Evidence record policy P8 reads (mara.evidence.header_fields first), the
-    Alternative Annotator Test and the jury's global alpha."""
-    return {**header_fields(date, mode, families), "aat": aat, "global_alpha": alpha}
+    Alternative Annotator Test, the mean of the reviews' alpha (`global_alpha`) and the pooled alpha (GLOSSARY.md:
+    Pooled alpha)."""
+    return {**header_fields(date, mode, families), "aat": aat, "global_alpha": alpha, "pooled_alpha": pooled_alpha}
 
 
 def main() -> int:
@@ -945,6 +1025,7 @@ def main() -> int:
     rates = audit_rates(runs, families)
     measured = admission_measurements(runs, families)
     refuted = refutation_rates(runs, families)
+    pool = alpha_pool(runs)
     pair, alpha = judge_agreement(runs)
     rel, n_items, post = dawid_skene(runs)
     model_eval = load_model_eval(ws)
@@ -957,16 +1038,16 @@ def main() -> int:
     history = load_history(history_path)
     version = exchange_version(runs)
     n_tool_labels = sum(len(rs) for per in tool_labels.values() for rs in per.values())
-    text = render(runs, stats, families, rates, pair, alpha, rel, n_items, weights, args.mode, date, model_eval,
+    text = render(runs, stats, families, rates, pair, pool, rel, n_items, weights, args.mode, date, model_eval,
                   aat=aat, history=history, tool_recall_rows=recall_rows, tool_labels=n_tool_labels,
                   version=version, admission=measured)
     out = Path(args.report) if args.report else ROOT / "docs" / f"calibration-{date}.md"
     out.write_text(text, encoding="utf-8")
-    append_history(history_path, date, args.mode, alpha, pair, version)
+    append_history(history_path, date, args.mode, alpha, pair, version, pooled_alpha=pool.pooled)
     if args.mode == "live":
         latest = anchors["latest"]
         latest.write_text(
-            json.dumps(latest_record(date, args.mode, families, aat, alpha), ensure_ascii=False, indent=2) + "\n",
+            json.dumps(latest_record(date, args.mode, families, aat, alpha, pooled_alpha=pool.pooled), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
     print(f"wrote {out}")
