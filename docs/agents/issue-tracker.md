@@ -110,6 +110,11 @@ answers.
 - A handoff is held to `CODING_STANDARDS.md`, "One concept, one wording", as any document is: it names the document
   that states a rule it relies on, and quotes none, for the session that reads it takes a restatement, dated by no
   commit, for the rule itself.
+- A handoff's statements of the state it passes on (a file there or gone, what a run printed, what an output holds)
+  end with how each was established, in the forms of "How each statement was established" (above), and a `carried:`
+  one asks of the session that takes the handoff up what it asks of the agent that picks an issue up: the owner's
+  local config of 2026-12-08, stated in a handoff as gone and rebuilt, was there all along, and #628 took a
+  correction (issuecomment-8031250058).
 - A handoff gives the state of a review by pointing at its directory, as `docs/agents/self-review.md`, "Starting them",
   has it, and restates none of its files. It names each of the review's sub-agents still running, and the report written
   on its return (`standards-report.md`, `spec-report.md`, or a later review's): without it, the session that takes the
