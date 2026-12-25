@@ -2,10 +2,10 @@
 
 Two governance items need a host that can reach the three model families' endpoints and hold their
 keys. This repository ships the scripts, parsers, thresholds and report templates, and commits the
-reports of the runs once they have happened: G-9 has live calibrations from 2026-10-08, 2026-12-08 and 2026-12-24, G-8
-has no full live run yet (section 4). Nothing below is a substitute for the run itself: a report built from fixtures,
-or a calibration run on mock providers, cannot be labelled `live` (the scripts refuse), so the governance checks
-cannot be satisfied by accident.
+reports of the runs once they have happened: G-9 has live calibrations from 2026-10-08, 2026-12-08, 2026-12-24 and
+2026-12-25, G-8 has no full live run yet (section 4). Nothing below is a substitute for the run itself: a report built
+from fixtures, or a calibration run on mock providers, cannot be labelled `live` (the scripts refuse), so the governance
+checks cannot be satisfied by accident.
 
 ## 1. Prerequisites (both items)
 
@@ -200,9 +200,9 @@ The mock loop remains reproducible locally without endpoints:
 python3 scripts/calibration_run.py --mode mock --date <date> --report /tmp/calibration-mock.md
 ```
 
-## 4. Where things stand (G-9: 2026-12-24; G-8: 2026-12-09)
+## 4. Where things stand (G-9: 2026-12-25; G-8: 2026-12-09)
 
-- **G-9 is green.** Three live calibrations have run against the production panel (Claude Opus 5.5 on Bedrock,
+- **G-9 is green.** Four live calibrations have run against the production panel (Claude Opus 5.5 on Bedrock,
   Gemini 3.8 Flash, GLM on the internal gateway), five samples and 51 labels:
   - 2026-10-08 (`docs/calibration-2026-10-08.md`, exchange version 1, ~4 hours): precision / recall / F1 were
     anthropic 0.45 / 0.82 / 0.58, gemini 0.58 / 0.55 / 0.57, and glm 0.41 / 0.80 / 0.54.
@@ -210,12 +210,18 @@ python3 scripts/calibration_run.py --mode mock --date <date> --report /tmp/calib
     were anthropic 0.43 / 0.80 / 0.56, gemini 0.61 / 0.55 / 0.58, and glm 0.35 / 0.76 / 0.48 (suggested weights 1.17 /
     1.41 / 0.98, not written into `config/mara.yaml`; mean of the samples' α (`global_alpha`) 0.435; `anthropic~glm`
     pairwise agreement 0.922).
-  - 2026-12-24 (`docs/calibration-2026-12-24.md`, `calib/history.json`, `calib/latest.json`, exchange version 8,
-    ~2 hours 45 minutes, setting the current baseline): precision / recall / F1 were anthropic 0.45 / 0.84 / 0.59,
-    gemini 0.49 / 0.43 / 0.46, and glm 0.39 / 0.80 / 0.52 (equal weights suggested, the F1 intervals of anthropic and
-    gemini overlapping; mean of the samples' α (`global_alpha`) 0.287; `anthropic~glm` pairwise agreement 0.756). It
-    is the first to measure the panel admission threshold, which three rates breach
-    (`docs/adr/0014-panel-admission.md`, amended 2026-12-25).
+  - 2026-12-24 (`docs/calibration-2026-12-24.md`, exchange version 8, ~2 hours 45 minutes, the first of that version):
+    precision / recall / F1 were anthropic 0.45 / 0.84 / 0.59, gemini 0.49 / 0.43 / 0.46, and glm 0.39 / 0.80 / 0.52
+    (equal weights suggested, the F1 intervals of anthropic and gemini overlapping; mean of the samples' α
+    (`global_alpha`) 0.287; `anthropic~glm` pairwise agreement 0.756). It is the first to measure the panel admission
+    threshold, which three rates breach (`docs/adr/0014-panel-admission.md`, amended 2026-12-25).
+  - 2026-12-25 (`docs/calibration-2026-12-25.md`, `calib/history.json`, `calib/latest.json`, exchange version 8, the
+    second of that exchange version and the newest, which G-14 reads; its five `mara review` runs took 2 hours 31
+    minutes in all (the endpoint checks, the tool scans after the reviews and `scripts/calibrate.py` not counted)):
+    precision / recall / F1 were anthropic 0.45 / 0.84 / 0.59, gemini 0.54 / 0.51 / 0.53, and glm 0.34 / 0.80 / 0.48
+    (equal weights suggested, the F1 intervals of anthropic and gemini overlapping; mean of the samples' α
+    (`global_alpha`) 0.739, pooled alpha 0.720, the first calibration to record it; `anthropic~glm` pairwise agreement
+    0.787, up 0.032 from 2026-12-24 in its section 8). The same three rates breach the panel admission threshold.
   Its Alternative Annotator Test did not pass (n = 0 human decisions), and on the shipped panel it cannot, human
   decisions or none, so P8 stays locked (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29). Run section 3 again
   within 90 days and after any model upgrade, for calibration's other outputs.
