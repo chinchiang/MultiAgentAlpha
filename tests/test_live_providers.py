@@ -272,7 +272,7 @@ def _sequence(*steps):
 
 
 @pytest.mark.parametrize("first", [httpx.Response(429, text="slow down"), httpx.Response(503, text="loading"), httpx.Response(529),
-                                   httpx.ReadTimeout("600s"), httpx.ConnectError("refused")])
+                                   httpx.ReadTimeout("600s"), httpx.ConnectError("refused"), httpx.ConnectTimeout("10s")])
 def test_openai_compatible_retries_a_transient_failure_then_succeeds(first):
     handler, calls = _sequence(first, _chat(json.dumps(GOOD)))
     sleeps = []
@@ -295,9 +295,11 @@ def test_the_request_timeout_and_attempts_default_to_600_seconds_and_3_and_are_b
 
 @pytest.mark.parametrize("kw, seconds", [({}, 600.0), ({"timeout_seconds": 1800}, 1800.0)], ids=["default", "set"])
 def test_the_client_the_adapter_builds_waits_the_timeout_the_spec_sets(kw, seconds):
-    """A slow self-hosted model (Nemotron Super on LM Studio, 2026-11-23) needed more than 600 s per reviewer prompt (#413)."""
+    """A slow self-hosted model (Nemotron Super on LM Studio, 2026-11-23) needed more than 600 s per reviewer prompt (#413);
+    connecting waits 10 s whatever the spec sets, so that an endpoint that does not accept the connection fails each
+    attempt within 10 s."""
     timeout = OpenAICompatibleProvider(_spec(**kw)).client.timeout
-    assert (timeout.connect, timeout.read, timeout.write, timeout.pool) == (seconds,) * 4
+    assert (timeout.connect, timeout.read, timeout.write, timeout.pool) == (10.0, seconds, seconds, seconds)
 
 
 @pytest.mark.parametrize("failure", [httpx.Response(503, text="still loading"), httpx.ReadTimeout("timed out")], ids=["503", "timeout"])
@@ -325,6 +327,14 @@ def test_openai_compatible_gives_up_after_three_attempts_with_growing_backoff():
     with pytest.raises(RuntimeError, match=r"^provider_connection_failed$"):
         _call(_oai(handler))
     assert len(calls) == 3
+
+
+def test_openai_compatible_retries_a_connect_timeout_up_to_its_attempts_then_fails_with_the_connection_code():
+    handler, calls = _sequence(httpx.ConnectTimeout("10s"))
+    sleeps = []
+    with pytest.raises(RuntimeError, match=r"^provider_connection_failed$"):
+        _call(_oai(handler, sleeps))
+    assert len(calls) == 3 and len(sleeps) == 2 and 2.0 <= sleeps[0] < 3.0 and 4.0 <= sleeps[1] < 5.0
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 422, 501])

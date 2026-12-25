@@ -98,11 +98,14 @@ Each seam: how tests use it; what the code keeps for them to still reach it; the
 
 Agent tests drive an agent through a `Provider` subclass of their own that overrides `complete(*, system, user, schema,
 role, max_tokens=16000) -> RawReply` (`test_live_providers.py` also drives a real `OpenAICompatibleProvider` over a fake
-HTTP reply; it takes its request timeout and attempts from the spec, `timeout_seconds` and `max_attempts`, and besides
-the spec only the `client` and `sleep` those tests pass). Many of them take `**kwargs` and read only `user`, so the
-agents call `complete` with keywords and the prompt the tests inspect is `user`; `test_common_system_prompt.py` reads
-`system`, which the reviewer agent sends as the common system prompt followed by its own instructions
-(`mara.exchange.call`). The entry points the tests call directly, each with such a provider:
+HTTP reply; it takes its request timeout and attempts from the spec, `timeout_seconds` and `max_attempts`, its connect
+timeout, 10 seconds, from `mara.providers.openai_compatible.CONNECT_TIMEOUT`, read as the timeout of the client it
+builds, and besides the spec only the `client` and `sleep` those tests pass; `test_cloud_providers.py` builds a
+`GeminiProvider(spec)` with or without its `timeout` keyword and reads the timeout of the client it builds the same
+way). Many of them take `**kwargs` and read only `user`, so the agents call `complete` with keywords and the prompt
+the tests inspect is `user`; `test_common_system_prompt.py` reads `system`, which the reviewer agent sends as the
+common system prompt followed by its own instructions (`mara.exchange.call`). The entry points the tests call
+directly, each with such a provider:
 
 - `reviewer.review_dimension(provider, ctx, dimension, canary=None, context_view=None, *, context_dimensions=CONTEXT_DIMENSIONS,
   verify_ctx=None)`: tests hand in an `exchange.Canary()` of their own, to know the token a canary echo would carry;

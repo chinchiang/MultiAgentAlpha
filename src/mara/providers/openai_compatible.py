@@ -13,12 +13,14 @@ worse under it (GLM-5.3: an empty skeptic list after ~15k reasoning tokens, thre
 three; with the schema as guidance only, every finding answered); a single ```json fence is tolerated
 for every family (mara.exchange).
 
-Each HTTP request waits the model's `timeout_seconds` (ModelSpec) in each phase. Transient failures
-(timeouts and other transport errors, 408, 429, 500, 502, 503, 504, 529) are retried up to the model's
-`max_attempts` requests in all, with exponential backoff plus jitter, or the server's Retry-After in
-seconds, capped at RETRY_AFTER_CAP. Any other status is a configuration or request error and fails at
-once. After the last attempt the sanitised code is raised as before, and the agent layer records it as
-a provider error, not a refusal. (The Anthropic SDK retries on its own, so that provider adds nothing.)
+Each request of complete() waits at most CONNECT_TIMEOUT to connect, and the model's `timeout_seconds` (ModelSpec) in
+each other phase (write, read, pool): an endpoint that does not accept the connection fails each attempt within
+CONNECT_TIMEOUT, a slow reply keeps its time. Transient failures (timeouts, a connect timeout among them, and other
+transport errors, 408, 429, 500, 502, 503, 504, 529) are retried up to the model's `max_attempts` requests in all,
+with exponential backoff plus jitter, or the server's Retry-After in seconds, capped at RETRY_AFTER_CAP. Any other
+status is a configuration or request error and fails at once. After the last attempt the sanitised code is raised as
+before, and the agent layer records it as a provider error, not a refusal. (The Anthropic SDK retries on its own, so
+that provider adds nothing.)
 
 The key is read from the model's key variable (GLOSSARY.md, mara.credentials.key_env), its `api_key_env`; with none the
 request carries no key. A key variable that holds no key (unset or empty) is a ProviderConfigError when the provider is
@@ -64,6 +66,9 @@ CONTEXT_EXCEEDED_TYPES = frozenset({"exceed_context_size_error", "context_length
 # key of a model's entry that holds its window
 WINDOW_ROUTES = (("models", "max_model_len"), ("/api/v0/models", "loaded_context_length"))
 CONTEXT_WINDOW_TIMEOUT = 10.0
+# The connect phase of each complete() request of this adapter and of the Gemini adapter, whatever their timeout for
+# each other phase (write, read, pool); context_window()'s GETs wait CONTEXT_WINDOW_TIMEOUT in every phase
+CONNECT_TIMEOUT = 10.0
 
 
 def served_window(r: httpx.Response, model: str, key: str) -> int | None:
@@ -142,7 +147,8 @@ class OpenAICompatibleProvider(Provider):
         # transport still honours SSL_CERT_FILE / SSL_CERT_DIR for an internal CA): these endpoints are
         # on-prem, and a proxy in between would receive the source code - in cleartext for the
         # loopback-only http:// case that ModelSpec approved as never leaving the host.
-        self.client = client or httpx.Client(base_url=spec.base_url, headers=headers, timeout=spec.timeout_seconds,
+        self.client = client or httpx.Client(base_url=spec.base_url, headers=headers,
+                                             timeout=httpx.Timeout(spec.timeout_seconds, connect=CONNECT_TIMEOUT),
                                              transport=httpx.HTTPTransport(verify=_trust(spec.ca_bundle)))
 
     def context_window(self) -> int | None:

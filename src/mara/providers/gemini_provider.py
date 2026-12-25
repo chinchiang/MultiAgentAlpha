@@ -10,9 +10,11 @@ reads the environment, and complete() calls the API.
 Stop mapping (RawReply): `finishReason` MAX_TOKENS is the output limit even with empty text; a
 blocked prompt (`promptFeedback.blockReason`) or a SAFETY / RECITATION / PROHIBITED_CONTENT /
 BLOCKLIST / SPII finish is a refusal; mara.exchange classifies the rest (an empty answer is an empty reply).
-Thought parts (thinking models) are skipped. Transient failures (timeouts and other transport
-errors, 408, 429, 500, 502, 503, 504) are retried with the OpenAI-compatible provider's backoff, up to
-its default number of attempts (MAX_ATTEMPTS): a Gemini model sets no max_attempts of its own.
+Thought parts (thinking models) are skipped. A request waits at most the OpenAI-compatible
+provider's CONNECT_TIMEOUT to connect, and the constructor's `timeout` in each other phase (write,
+read, pool). Transient failures (timeouts, a connect timeout among them, and other transport
+errors, 408, 429, 500, 502, 503, 504) are retried with the OpenAI-compatible provider's backoff, up
+to its default number of attempts (MAX_ATTEMPTS): a Gemini model sets no max_attempts of its own.
 
 Data handling: the paid Gemini API tier does not train on prompts but keeps them for a limited time
 for abuse monitoring, so such a model is `vendor_api_retained` and policy P5 admits it only with a
@@ -32,7 +34,7 @@ import httpx
 from ..config import ModelSpec
 from ..credentials import key_env
 from .base import STOP_END, STOP_MAX_TOKENS, STOP_REFUSAL, Provider, ProviderConfigError, RawReply
-from .openai_compatible import MAX_ATTEMPTS, RETRY_STATUSES, retry_delay
+from .openai_compatible import CONNECT_TIMEOUT, MAX_ATTEMPTS, RETRY_STATUSES, retry_delay
 
 API_BASE = "https://generativelanguage.googleapis.com/v1beta"
 # Thinking counts against maxOutputTokens (thoughtsTokenCount): 16000 left a reviewer over a 400k-character
@@ -57,7 +59,8 @@ class GeminiProvider(Provider):
             raise ProviderConfigError(f"model {spec.name}: {named}{name} holds no key (unset or empty): export it, "
                                       "or name the variable that holds it in api_key_env")
         self._owns_client = True
-        self.client = httpx.Client(base_url=API_BASE, headers={"x-goog-api-key": key}, timeout=timeout)
+        self.client = httpx.Client(base_url=API_BASE, headers={"x-goog-api-key": key},
+                                   timeout=httpx.Timeout(timeout, connect=CONNECT_TIMEOUT))
 
     def close(self) -> None:
         if self._owns_client:
