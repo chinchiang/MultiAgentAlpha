@@ -1,0 +1,77 @@
+focused: [tests/test_calibration_run.py, tests/test_endpoint_check.py]
+mutations:
+  - name: the check is skipped in live mode
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_model_that_fails_its_endpoint_check_stops_the_run_before_the_sample_s_review
+    old: '        if a.mode == "live":'
+    new: '        if False:'
+  - name: the check is made in mock mode
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_mock_run_makes_no_endpoint_check
+    old: '        if a.mode == "live":'
+    new: '        if True:'
+  - name: a model that fails its check is let through
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_model_that_fails_its_endpoint_check_stops_the_run_before_the_sample_s_review
+    old: '                if not ok:'
+    new: '                if False:'
+  - name: the check is given no wait of its own
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_every_model_answering_its_endpoint_check_each_sample_is_reviewed_and_each_check_waits_30_s
+    old: 'live_smoke.smoke(m, seconds=ENDPOINT_CHECK_SECONDS)'
+    new: 'live_smoke.smoke(m)'
+  - name: smoke given seconds builds the review's provider
+    file: scripts/live_smoke.py
+    caught_by: tests/test_endpoint_check.py::test_smoke_given_seconds_calls_the_provider_quick_provider_builds_and_without_them_the_review_s
+    old: 'make_provider(spec) if seconds is None else quick_provider(spec, seconds)'
+    new: 'make_provider(spec)'
+  - name: the openai_compatible check waits the spec's timeout
+    file: scripts/live_smoke.py
+    caught_by: tests/test_endpoint_check.py::test_the_endpoint_check_of_an_openai_compatible_model_waits_30_s_once_and_its_review_keeps_the_spec_s
+    old: 'update={"timeout_seconds": seconds, "max_attempts": 1}'
+    new: 'update={"max_attempts": 1}'
+  - name: the openai_compatible check makes the spec's attempts
+    file: scripts/live_smoke.py
+    caught_by: tests/test_endpoint_check.py::test_the_endpoint_check_of_an_openai_compatible_model_waits_30_s_once_and_its_review_keeps_the_spec_s
+    old: 'update={"timeout_seconds": seconds, "max_attempts": 1}'
+    new: 'update={"timeout_seconds": seconds}'
+  - name: the Gemini check waits the adapter's timeout
+    file: scripts/live_smoke.py
+    caught_by: tests/test_endpoint_check.py::test_the_endpoint_check_of_a_gemini_model_waits_30_s_once_and_its_review_keeps_the_adapter_s
+    old: 'GeminiProvider(spec, timeout=seconds, max_attempts=1)'
+    new: 'GeminiProvider(spec, max_attempts=1)'
+  - name: the Gemini check makes the adapter's attempts
+    file: scripts/live_smoke.py
+    caught_by: tests/test_endpoint_check.py::test_the_endpoint_check_of_a_gemini_model_waits_30_s_once_and_its_review_keeps_the_adapter_s
+    old: 'GeminiProvider(spec, timeout=seconds, max_attempts=1)'
+    new: 'GeminiProvider(spec, timeout=seconds)'
+  - name: the check of a model on the Anthropic SDK waits the SDK's timeout
+    file: scripts/live_smoke.py
+    caught_by: tests/test_endpoint_check.py::test_the_endpoint_check_of_a_model_on_the_anthropic_sdk_waits_30_s_once_and_its_review_keeps_the_sdk_s
+    old: 'with_options(timeout=seconds, max_retries=0)'
+    new: 'with_options(max_retries=0)'
+  - name: the check of a model on the Anthropic SDK retries as the SDK does
+    file: scripts/live_smoke.py
+    caught_by: tests/test_endpoint_check.py::test_the_endpoint_check_of_a_model_on_the_anthropic_sdk_waits_30_s_once_and_its_review_keeps_the_sdk_s
+    old: 'with_options(timeout=seconds, max_retries=0)'
+    new: 'with_options(timeout=seconds)'
+  - name: the line's refusals are taken from another role
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_sample_s_line_gives_its_review_s_duration_and_per_role_its_failed_calls_and_refusals_and_abstentions
+    old: 'read(bias_audit, c.refusals)'
+    new: 'read(bias_audit, ROLES[''reviewer''].refusals)'
+  - name: the line's duration counts 100 seconds to the minute
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_sample_s_line_gives_its_review_s_duration_and_per_role_its_failed_calls_and_refusals_and_abstentions
+    old: 'divmod(int(seconds), 60)'
+    new: 'divmod(int(seconds), 100)'
+  - name: no line is printed after a review
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_each_sample_whose_review_holds_no_failed_call_prints_its_line_and_one_that_holds_one_does_not
+    old: '        print(sample_line(s.name, took, report.get("bias_audit") or {}))'
+    new: '        pass'
+  - name: a review that holds a failed call prints its line too
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_each_sample_whose_review_holds_no_failed_call_prints_its_line_and_one_that_holds_one_does_not
+    old: '        failed = failed_calls(report)'
+    new: '        failed = failed_calls(report); print(sample_line(s.name, took, report.get("bias_audit") or {})) if failed else None'

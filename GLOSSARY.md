@@ -397,6 +397,11 @@ The dated file a live calibration or evaluation leaves for a policy or governanc
 _中文_: 證據紀錄
 _Avoid_: evidence (see Tool evidence, evidence tier), report (a review's report), attestation
 
+**Endpoint check**:
+The one structured call `scripts/calibration_run.py --mode live` makes to each model of its config before each sample's review, through `scripts/live_smoke.py`'s `smoke` and `quick_provider`: each phase of the call waits at most 30 seconds and it is tried once, whatever the model's provider, while the review keeps the model's own timeouts and attempts. A model that fails it stops the run before that review; a mock run makes none.
+_中文_: 端點檢查
+_Avoid_: smoke test (`scripts/live_smoke.py` run on its own, on a config of its own), health check, ping
+
 **Key variable**:
 The environment variable a model's API key is read from, named by `mara.credentials.key_env`: the model's `api_key_env`, else its provider's own default (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`), else none. An openai_compatible model with no `api_key_env` has none, never another vendor's. It names the variable and never reads it; `mara.credentials.credential` says whether an environment holds it (for bedrock, either variable of the AWS chain), and the workbench and `mara check-config` show the name and whether it is set, never the value.
 _Avoid_: credential (the workbench's and `mara check-config`'s word for the key variable or the AWS chain), secret, token
