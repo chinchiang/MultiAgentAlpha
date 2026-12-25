@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "mode": "live",
   "families": [
     "anthropic",
@@ -29,5 +29,6 @@
     "passed": false,
     "why": "沒有可對照的人工裁決（calib/decisions/ 為空，或沒有裁決綁定到本次樣本）"
   },
-  "global_alpha": 0.287025
+  "global_alpha": 0.73918,
+  "pooled_alpha": 0.7202
 }
