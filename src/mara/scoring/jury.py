@@ -32,8 +32,8 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class Jury:
     """The judges of a review as their votes are counted: each judge family's weight (P3: one judge per family), the
-    discount on a vote from a family among a finding's finders, and how many families independent of its finders a
-    finding needs for a quorum."""
+    discount on a vote from a family not independent of a finding (a finder or co-reporting family of it), and how many
+    families independent of it a finding needs for a quorum."""
 
     weights: dict[ModelFamily, float]
     min_independent_judges: int

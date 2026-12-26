@@ -124,7 +124,7 @@
  "drawer.unverified": "未驗證（檔案中找不到）",
  "drawer.verified": "已驗證存在於檔案",
  "drawer.votes": "評審團表決",
- "drawer.votes_note": "* 表示該 judge 家族也是發現者家族（僅在獨立 judge 家族不足時採用，票數打折）。",
+ "drawer.votes_note": "* 表示該 judge 家族是此 finding 的發現者家族或同處回報家族（僅在獨立 judge 家族不足時採用，票數打折）。",
  "drawer.votes_split": "票數",
  "drawer.votes_v": "成立 {tp} · 誤報 {fp} · 需人工 {human}",
  "drawer.weighted": "加權分數",

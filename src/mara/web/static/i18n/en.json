@@ -124,7 +124,7 @@
  "drawer.unverified": "unverified (not found in the file)",
  "drawer.verified": "verified in the file",
  "drawer.votes": "Jury votes",
- "drawer.votes_note": "* the judge's family co-produced the finding (used only when there are too few independent judges; the vote is discounted).",
+ "drawer.votes_note": "* the judge's family is a finder or co-reporting family of the finding (used only when there are too few independent judges; the vote is discounted).",
  "drawer.votes_split": "Votes",
  "drawer.votes_v": "TP {tp} · FP {fp} · human {human}",
  "drawer.weighted": "Weighted score",

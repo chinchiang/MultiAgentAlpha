@@ -176,7 +176,9 @@ class JudgeVote(BaseModel):
     judge_model: str
     presentation_order: int = Field(ge=0, description="Position in which the judge saw this finding (bias audit)")
     pass_id: PassId
-    self_family: bool = Field(default=False, description="Judge family co-produced this finding (fallback only; vote discounted)")
+    self_family: bool = Field(default=False,
+                              description="Judge family is a finder or co-reporting family (GLOSSARY.md) of this finding (fallback only; "
+                                          "vote discounted)")
 
 
 JuryOutcomeValue = Literal["accepted", "rejected", "dropped", "needs_human"]
