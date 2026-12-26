@@ -797,7 +797,7 @@ def check_g13(root: Path, today: dt.date, config_path: Path | None = None, works
     waiting = [d for d in load_decisions(ws / "calib" / "decisions").decisions
                if not is_trained(reg, d.decided_by, "adjudicator", d.day)]
     if waiting:
-        ev.append(f"{len(waiting)} 筆裁決因裁決者在裁決當天沒有有效的 adjudicator 紀錄而不進校準，需由受訓者重新裁決："
+        ev.append(f"{len(waiting)} 筆裁決因人工裁決者在裁決當天沒有有效的 adjudicator 紀錄而不進校準，需由受訓的人工裁決者重新裁決："
                   + ", ".join(f"#{d.issue} by {d.decided_by}" for d in waiting))
     if missing:
         return CheckResult("G-13", FAIL, f"以下角色沒有有效的訓練紀錄：{', '.join(missing)}。已有：{'；'.join(ev)}。{need}")
