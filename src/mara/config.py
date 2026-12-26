@@ -125,7 +125,9 @@ class GateConfig(BaseModel):
     min_independent_judges: int = Field(default=2, ge=1, description="Minimum actual non-finder judge families, each with both passes "
                                         "(policy P4: >= 2)")
     self_judge_discount: float = Field(
-        default=0.5, ge=0.0, le=1.0, description="Weight multiplier for a judge voting on its own family's finding (policy P4: <= 0.5)"
+        default=0.5, ge=0.0, le=1.0,
+        description="Weight multiplier for the vote of a judge whose family is a finder or co-reporting family (GLOSSARY.md) of the finding "
+                    "(policy P4: <= 0.5)"
     )
     unsupervised_reject_allowed: bool = Field(
         default=False,
