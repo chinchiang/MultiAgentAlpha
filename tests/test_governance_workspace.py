@@ -233,7 +233,7 @@ BEFORE_BARE = [
         'baseline report pilot/baseline.md not found。已有：`rollout.phase: advisory`；自 2026-11-01 起 25'
         ' 天（預定 2027-01-30 前進入下一階段）；基線報告 `pilot/baseline.md`；gate results are advisory; blocking fin'
         'dings are marked, not enforced。需要：`rollout.phase`（shadow→advisory→blocking）、`started_on`、影'
-        '子期結束時的基線報告（`scripts/rollout_phase.py baseline`）'),
+        '子階段結束時的基線報告（`scripts/rollout_phase.py baseline`）'),
     ("G-11", gc.FAIL,
         '已有：設定以 GitHub issue 開單（`human_queue.ticketing: github_issues`）；工單同步步驟：`.github/workflows/s'
         'ync.yml`。需要：同步要實際執行過（不是 dry-run）：`calib/decisions/backlog.json` 或 `calib/decisions/` 的裁決紀錄'

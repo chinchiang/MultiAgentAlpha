@@ -421,9 +421,9 @@ The environment variable a model's API key is read from, named by `mara.credenti
 _Avoid_: credential (the workbench's and `mara check-config`'s word for the key variable or the AWS chain), secret, token
 
 **Rollout phase**:
-The stage of MARA's introduction the config names (`rollout.phase`): not_started, shadow, advisory or blocking, with the day it started. In the shadow phase a review runs on every pull request and its results go to the security team alone; in the advisory phase blocking findings are marked, not enforced. What each phase does to a blocked gate is the Gate's. Governance check G-10 reads it.
+The stage of MARA's introduction the config names (`rollout.phase`): not_started (尚未開始), shadow (影子階段), advisory (建議階段) or blocking (門檻阻擋階段), with the day it started. In the shadow phase a review runs on every pull request and its results go to the security team alone; in the advisory phase blocking findings are marked, not enforced. What each phase does to a blocked gate is the Gate's. Governance check G-10 reads it.
 _中文_: 導入階段
-_Avoid_: mode (see Provider mode), stage of the pilot, rollout step, 推行階段
+_Avoid_: mode (see Provider mode), stage of the pilot, rollout step, 推行階段, 影子模式, 建議模式, 影子期
 
 **Pilot repository**:
 The one repository whose pull requests the shadow phase reviews live, on a host that reaches the model endpoints. It is the target of those reviews, never a MARA workspace, and no ticket is filed in it: its developers do not see the shadow phase.

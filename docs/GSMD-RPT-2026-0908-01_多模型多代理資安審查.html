@@ -100,7 +100,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,.tablewrap:focus-visibl
 <h3 id="s9">1.6 這份報告不能告訴你的事</h3>
 <p>附帶的雛型在模擬的模型上展示了架構的主要機制（模擬審查，以及在五個植入漏洞的樣本上跑完的模擬校準迴圈），其後的程式審查仍陸續找出並修正了數個會使防線靜默失效的缺陷；四次 live 校準均使用相同的五個合成樣本，尚不足以推論實際專案的精確率與召回率（第 24 章、附錄B 第 71 項）。語意擾動的偏誤敏感度測試則尚未實作。在模擬審查中，三家族設定下 30 個發現有 22 個因獨立 judge 家族不足而轉人工複核。增加獨立 judge 家族可改善這個問題，但不能保證每個發現都達到門檻（第 13 章第 7 項）。初版研究的環境封鎖了大量一手資料來源，其後的複核已補讀多數；附錄B 列出七十餘項查證缺口，對部署決策最重要的幾項都與正式面板有關：真實模型的校準尚缺人工裁決、自架家族實際部署的模型名稱與權重來源仍待確認、雲端平台的不保留承諾是否等同零資料保留仍待法務確認。</p>
 <h3 id="s10">1.7 建議的批准事項</h3>
-<p>批准以下四件事，即可啟動第一階段：（1）以正式面板的三個家族（兩個雲端、一個自架）建立影子模式管線；（2）由法務確認雲端平台的不保留承諾涵蓋原始碼，並確認另一個雲端家族的有限期保留已正式核准（公開範本的核准單號只是佔位值）；（3）指派產品安全長為負責人，安全團隊每週保留人工佇列時段；（4）上海與重慶的境內管線由中國區 IT 與法務另案規劃，不併入全球時程。</p>
+<p>批准以下四件事，即可啟動第一階段：（1）以正式面板的三個家族（兩個雲端、一個自架）建立影子階段的管線；（2）由法務確認雲端平台的不保留承諾涵蓋原始碼，並確認另一個雲端家族的有限期保留已正式核准（公開範本的核准單號只是佔位值）；（3）指派產品安全長為負責人，安全團隊每週保留人工佇列時段；（4）上海與重慶的境內管線由中國區 IT 與法務另案規劃，不併入全球時程。</p>
 <h1 id="s11">第二部　背景與問題定義</h1>
 <h2 id="s12">第 2 章　Vibe Coding 帶來的安全債：實證現況</h2>
 <h3 id="s13">2.1 什麼是 Vibe Coding，以及它為什麼改變了審查的前提</h3>
@@ -227,7 +227,7 @@ L5  評分與輸出層   程式計算 CVSS 4.0 / SSVC / 加權分數 / 家族一
                               ▼
                        L5 評分 → SARIF → code scanning / 人工佇列
 </code></pre>
-<p>現行 CI 將 job A 的工具結果交給獨立的 code scanning job 上傳。測試 job 以 mock 家族和預錄 SARIF 審查內建範例，會 checkout 並執行本 repo 自己的測試，但沒有 secret、不呼叫任何模型。推上 main 後，人工佇列 job 另跑一次 mock 範例，預設 dry-run。影子模式的真實審查可由能連到端點的主機執行 <code>scripts/pilot_poller.py</code>，輪詢 Pilot repository 的 PR，工單另送安全團隊的 Ticket repository（見 <code>docs/pilot-runbook.md</code>）。</p>
+<p>現行 CI 將 job A 的工具結果交給獨立的 code scanning job 上傳。測試 job 以 mock 家族和預錄 SARIF 審查內建範例，會 checkout 並執行本 repo 自己的測試，但沒有 secret、不呼叫任何模型。推上 main 後，人工佇列 job 另跑一次 mock 範例，預設 dry-run。影子階段的真實審查可由能連到端點的主機執行 <code>scripts/pilot_poller.py</code>，輪詢 Pilot repository 的 PR，工單另送安全團隊的 Ticket repository（見 <code>docs/pilot-runbook.md</code>）。</p>
 <p>信任邊界有五條。第一條在 PR 與 L0 之間：workflow 只能以 <code>pull_request</code> 觸發，禁止 <code>pull_request_target</code> 加 checkout PR head 的組合，這是 GitHub Security Lab 定義的 pwn request<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">｜C7.4</span></span>；2025 年 3 月的 tj-actions/changed-files 事件（CVE-2025-30066）中，攻擊者把多個版本標籤回溯重指向惡意 commit，影響逾 23,000 個倉庫，是 SHA pinning 最強的理由<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">（GitHub Advisory 直接讀取）｜C7.14</span></span>。第二條在 L0 與模型之間：L0 工具直接讀取被審目標的目錄，模型只讀原始碼文字（已遮蔽機密值、排除機密檔），不讀工具結果，不執行任何東西；live 模式在送出原始碼前另以 gitleaks 預檢，發現機密即阻擋外送並標記審查不完整。第三條在組織與模型供應商之間：正式面板中 Claude 與 Gemini 跨越這條邊界，Claude 經 Bedrock、在預設不儲存的條件下，Gemini 在廠商有限期保留、逐模型核准的條件下；GLM 與冷備援的 DeepSeek 不跨越。初版面板只有 Claude 跨越這條邊界，新面板把跨界的家族增為兩個，而 Gemini 的跨界不是零保留，這是換面板時刻意接受、以核准單號記錄的代價。第四條在模型輸出與評分之間：所有輸出都是不可信的，經 schema、來源證據與標準 ID 三重驗證後才進入 L5。第五條在審查與模型以外的外部服務之間：<code>site</code> 為 <code>global</code> 時，osv-scanner 把目標 manifest 與 lockfile 所列套件的名稱與版本送到 api.osv.dev 查詢，並經 api.deps.dev 解析沒有 lockfile 的 manifest 的依賴（審查不加 <code>--no-resolve</code>）；設定 <code>MARA_ZIZMOR_ONLINE=1</code> 且環境中有 GitHub token 時，zizmor 帶著這個 token 呼叫 GitHub API 做線上稽核；<code>--notify-psirt</code> 把 PSIRT 交付內容以 HTTPS POST 到設定的 webhook（政策 P6），bearer token 取自環境變數。境內廠區（<code>site: prc</code>，政策 P9）的 osv-scanner 只查 <code>scripts/osv_db.py</code> 事先下載的離線 OSV 資料庫，zizmor 一律離線執行，PSIRT webhook 必須指向私有主機。工具的子行程只拿到白名單內的環境變數，模型金鑰與其他 token 都不在其中，只有 zizmor 的線上稽核另外拿到 GitHub token。</p>
 <h2 id="s44">第 9 章　Prompt Injection 防線</h2>
 <p>本架構對 prompt injection 的防線有五道；前四道在每次審查中執行，第五道的執行與判讀工具（<code>scripts/model_eval.py</code>）已實作，但只對三個家族跑過小樣本，完整評測尚未執行（治理檢查 G-8 因此不通過）。</p>
@@ -530,13 +530,13 @@ L5  評分與輸出層   程式計算 CVSS 4.0 / SSVC / 加權分數 / 家族一
 <p>目標流程每季或在任何家族的模型升版後執行校準。規劃的輸入是三類帶標籤的樣本：公開的漏洞語料（OWASP Juice Shop、WebGoat、DVWA，以及 RealVuln 這類專為掃描器評測設計的資料集<span class="ev ev-t" title="證據級別：第三方評論">第三方評論<span class="ev-src">（preprint）｜A128</span></span>）、依第 2.2 節特徵自製的 vibe-coded 樣本（佔位式邏輯、未過濾輸入、機密外洩）、以及上一季人工佇列的裁決結果。輸出是四樣東西：每個家族在每個 CWE 類別的精確度與召回率；每對家族在錯誤上的重疊率（CAPA 或 pairwise agreement【B17】）；每個家族的 canary 回應率與拒答率；每個家族的建議權重，由人核定後才寫入設定檔（第 11.5 節）。</p>
 <p>校準的驗收門檻採用《The Alternative Annotator Test》提出的統計檢定：在允許管線無監督地做出「不採納」決策之前，必須證明其判斷在統計上可替代人類標註者<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">（ACL 2025）｜B70</span></span>。政策 P8 只在校準的證據紀錄證明檢定通過、且證據未過期時，才允許管線無監督地不採納；在那之前，每一個不採納與剔除的 finding 都進不採納覆核（第 15.1 節），而不是抽查。在 <code>config/mara.yaml</code> 這種三個 judge 家族同時擔任 reviewer 的面板上，P8 維持關閉，也不為解鎖它做任何改變，理由見 <code>docs/adr/0005-jury-outcome.md</code> 於 2026-11-29 的修訂；2026 年 10 月 8 日的 live 校準執行了 AAT，因沒有可對照的人工裁決而未通過。</p>
 <h3 id="s82">15.4 導入的三個階段</h3>
-<p><strong>影子模式（第 1 到 2 個月）。</strong> 管線對每個 PR 執行但不評論、不阻擋，結果只給安全團隊看。目的是建立基線：誤報率、每 PR 的 finding 數、人工佇列的長度、token 成本。這個階段結束時應該有第一份校準報告。</p>
-<p><strong>建議模式（第 3 到 5 個月）。</strong> 管線在 PR 上留評論，A 級與 B 級的 High 以上 finding 標示為「建議阻擋」但不真的阻擋。開發者的反應（修、忽略、反駁）成為校準資料。雛型以設定檔的 <code>rollout.phase</code>（not_started、shadow、advisory、blocking）區分階段：貼 PR 評論需另行整合。</p>
+<p><strong>影子階段（第 1 到 2 個月）。</strong> 管線對每個 PR 執行但不評論、不阻擋，結果只給安全團隊看。目的是建立基線：誤報率、每 PR 的 finding 數、人工佇列的長度、token 成本。這個階段結束時應該有第一份校準報告。</p>
+<p><strong>建議階段（第 3 到 5 個月）。</strong> 管線在 PR 上留評論，A 級與 B 級的 High 以上 finding 標示為「建議阻擋」但不真的阻擋。開發者的反應（修、忽略、反駁）成為校準資料。雛型以設定檔的 <code>rollout.phase</code>（not_started、shadow、advisory、blocking）區分階段：貼 PR 評論需另行整合。</p>
 <p>審查報告寫出後，請以 <code>report.json</code> 的 <code>review_status</code>、<code>incomplete_reasons</code>、<code>gate_passed</code> 與 <code>gate_enforced</code> 判讀結果。
-阻擋階段或指定 <code>--fail-on-gate</code> 時，閘門未通過使 <code>mara review</code> 回傳 2。若 PSIRT 交接失敗，優先回傳 3。
+門檻阻擋階段或指定 <code>--fail-on-gate</code> 時，閘門未通過使 <code>mara review</code> 回傳 2。若 PSIRT 交接失敗，優先回傳 3。
 其餘情況回傳 0，即使未強制執行的閘門沒有通過。</p>
-<p>Datadog 在介紹其 LLM 誤報過濾的文章中坦承，調得太積極的過濾 prompt 會漏掉真問題，最終是在漏報與噪音之間取平衡<span class="ev ev-v" title="證據級別：廠商主張">廠商主張<span class="ev-src">｜A62</span></span>；建議模式就是找這個平衡點的階段。</p>
-<p><strong>門檻阻擋（第 6 個月起）。</strong> 被採納的 A 級與 B 級 High 以上 finding 阻擋合併；C 級 finding 不因其等級而阻擋，佇列收緊時也一樣；只有經人工確認為真陽性且達 High 以上者（任何等級皆然）才阻擋。此外，任一面向分數低於 60、審查不完整（工具未執行、拒答、截斷、canary 回應等）、仍有待人工裁決的 finding，或有未處理的工具警示時，閘門同樣不通過：綠燈只代表「這次審查完整跑完且沒有阻擋項」。阻擋的 finding 必須附可重算的證據鏈（工具結果、逐字引用、家族裁決），開發者可以申訴進入人工佇列。第十部的治理建議把這三個階段對應到負責角色與時程。</p>
+<p>Datadog 在介紹其 LLM 誤報過濾的文章中坦承，調得太積極的過濾 prompt 會漏掉真問題，最終是在漏報與噪音之間取平衡<span class="ev ev-v" title="證據級別：廠商主張">廠商主張<span class="ev-src">｜A62</span></span>；建議階段的目的就是找到這個平衡點。</p>
+<p><strong>門檻阻擋階段（第 6 個月起）。</strong> 被採納的 A 級與 B 級 High 以上 finding 阻擋合併；C 級 finding 不因其等級而阻擋，佇列收緊時也一樣；只有經人工確認為真陽性且達 High 以上者（任何等級皆然）才阻擋。此外，任一面向分數低於 60、審查不完整（工具未執行、拒答、截斷、canary 回應等）、仍有待人工裁決的 finding，或有未處理的工具警示時，閘門同樣不通過：綠燈只代表「這次審查完整跑完且沒有阻擋項」。阻擋的 finding 必須附可重算的證據鏈（工具結果、逐字引用、家族裁決），開發者可以申訴進入人工佇列。第十部的治理建議把這三個階段對應到負責角色與時程。</p>
 <h1 id="s83">第六部　資安風險</h1>
 <p>審查系統本身是一個處理組織最敏感資產（原始碼、憑證、架構）的系統。本部依 OWASP 的 Agentic AI 威脅分類與 LLM Top 10 檢視它自己的風險。</p>
 <h2 id="s84">第 16 章　審查系統的六類風險</h2>
@@ -904,11 +904,11 @@ L5  評分與輸出層   程式計算 CVSS 4.0 / SSVC / 加權分數 / 家族一
 <p>成本由三個變數決定：bundle 的 token 數（雛型每次請求最多送約 40 萬字元，約 10 到 13 萬 token，視語言與 tokenizer 而定；更大的 repo 會切成多批，呼叫數隨批數倍增）、每次審查的呼叫數（單批的全庫審查約 45 次：情境建構 1 次、11 個面向 × 3 個 reviewer、否證與紅隊各數次、3 個 judge 各正反序 2 次；PR 審查若再只跑與變更相關的面向、裁減家族，可降到約 15 到 25 次，但雛型的增量審查目前只縮小 bundle、不裁減面向）、以及各家族的單價。Claude Opus 5.5 的 API 價格為每百萬輸入 token 4 美元、輸出 20 美元（舊版 Opus 5 為 5 與 25 美元）；Sonnet 5.5 為 2 與 10 美元；Fable 5.1 為 10 與 50 美元；改用區域或多區域端點另加 10%<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">（直接讀取官方文件）｜B79、B128</span></span>；正式面板經 Bedrock 呼叫，實際單價以 AWS 帳單為準，本報告未查證。Gemini API 付費層的 <code>gemini-3.8-flash</code>（正式設定）為每百萬輸入 token 0.75 美元、輸出 3.75 美元（含思考 token），這是到 2026 年 12 月 31 日的價格，2027 年 1 月 1 日起加倍為 1.5 與 7.5 美元；Pro 級的 <code>gemini-3.1-pro-preview</code> 為 2 與 12 美元（提示超過 20 萬 token 時為 4 與 18 美元）；Batch 與 Flex 半價<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">｜B148</span></span>；Batch 是否改變資料保留條件本報告未查證，正式設定不使用。自架家族的成本是 GPU 時數，與呼叫數的關係是階梯式的。</p>
 <h3 id="s103">22.2 估算（以區間呈現）</h3>
 <p>以一次全庫審查、bundle 12 萬 token、Claude 承擔三分之一的呼叫（約 15 次，其中約 12 次帶整份 bundle，judge 只看盲化後的 finding）估算：Claude 的輸入約 150 萬到 180 萬 token、輸出約 15 萬 token，以 Opus 5.5 計約 9 到 10 美元（舊版 Opus 5 約 11 到 13 美元），以 Sonnet 5.5 計約 5 美元；prompt caching 對重複的 bundle 前綴可大幅降低輸入成本，快取讀取的價格一般是基礎輸入價的 10%，Opus 5.5 為 5%<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">｜B79</span></span>。Batch API 雖然打五折，但不在 ZDR 範圍內，不能用於送往 Claude 的原始碼<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">｜B81</span></span>。Gemini 承擔另外三分之一，以 3.8 Flash 的單價計約 2 美元（2027 年起約 3 到 4 美元），以 3.1 Pro 計約 5 美元。自架的 GLM 在約 15 次呼叫、每次約 12 萬 token 輸入下，GPU 時間取決於 IEC 端點的硬體與並行度，本報告沒有實測數字；初版估算自架兩個家族 30 次呼叫在單張 H100 或 H200 節點上約需數十分鐘。RepoAudit 的學術數據提供一個量級參考：每專案 0.44 小時、2.54 美元<span class="ev ev-a" title="證據級別：已證實">已證實<span class="ev-src">（ICML 2025）｜A86</span></span>，但它是單模型。</p>
-<p>一個中型組織每日 50 個 PR、每晚 20 個全庫審查的量級下，雲端家族的月成本在數百到低數千美元之間，自架家族的成本取決於既有的 GPU 資產。這些數字的目的是量級而非預算：第五部的影子模式階段會產生真實的數字。</p>
+<p>一個中型組織每日 50 個 PR、每晚 20 個全庫審查的量級下，雲端家族的月成本在數百到低數千美元之間，自架家族的成本取決於既有的 GPU 資產。這些數字的目的是量級而非預算：第五部的影子階段會產生真實的數字。</p>
 <h3 id="s104">22.3 成本與去偏誤的取捨</h3>
 <p>第 16.6 節已指出成本壓力的方向。可接受的裁減是：PR 審查只跑與變更相關的面向、對 Low 嚴重度的面向用較小的模型（Sonnet 5.5、Gemini 的 Flash-Lite 級模型或 GLM 的較小型號）、對 bundle 做前綴快取。不可接受的裁減是：減到兩個家族以下、關掉反序 pass、讓 judge 看到分數以「節省」一次呼叫。治理建議把後三者列為政策。</p>
 <h2 id="s105">第 23 章　從雛型到生產的差距</h2>
-<p>雛型證明的是行為：來源驗證會把捏造的引用判為 D 級並送人工裁決、家族約束會被強制、盲審會抓到位置翻轉、分數可以重算（CVSS 4.0 計算器已對 FIRST 參考實作窮舉比對全部 base×E 向量）。它沒有證明的是效能：沒有任何真實模型的精確率或召回率數據。從雛型到生產需要：（1）以真實的三個家族在 seeded benchmark 上跑第一次校準；（2）實作第 13 章第 16 項的 bias sensitivity 測試；（3）把 L0 的工具從「有就跑」變成受控的版本；（4）把人工佇列接到組織的工單系統；（5）在影子模式下跑至少兩個月。截至 2026 年 10 月 12 日（v0.4.13），（3）已完成，工具以固定版本與雜湊安裝並驗證；（4）已在雛型中接上 GitHub issue 並把裁決寫回校準集，但尚無任何真實裁決；（1）已於 2026-10-08 以正式面板的三個家族（Bedrock 上的 Claude Opus 5.5、Gemini 3.8 Flash、自架 GLM）在五個樣本、51 個標籤上完成第一次 live 校準，F1 分別為 0.58、0.57、0.54，但因沒有人工裁決可對照，統計驗收（Alternative Annotator Test）尚未通過；（2）與（5）尚未開始。附錄E 的 prompt 套件涵蓋其中的（1）與（3），並以治理檢查追蹤（5）的導入階段。</p>
+<p>雛型證明的是行為：來源驗證會把捏造的引用判為 D 級並送人工裁決、家族約束會被強制、盲審會抓到位置翻轉、分數可以重算（CVSS 4.0 計算器已對 FIRST 參考實作窮舉比對全部 base×E 向量）。它沒有證明的是效能：沒有任何真實模型的精確率或召回率數據。從雛型到生產需要：（1）以真實的三個家族在 seeded benchmark 上跑第一次校準；（2）實作第 13 章第 16 項的 bias sensitivity 測試；（3）把 L0 的工具從「有就跑」變成受控的版本；（4）把人工佇列接到組織的工單系統；（5）在影子階段跑至少兩個月。截至 2026 年 10 月 12 日（v0.4.13），（3）已完成，工具以固定版本與雜湊安裝並驗證；（4）已在雛型中接上 GitHub issue 並把裁決寫回校準集，但尚無任何真實裁決；（1）已於 2026-10-08 以正式面板的三個家族（Bedrock 上的 Claude Opus 5.5、Gemini 3.8 Flash、自架 GLM）在五個樣本、51 個標籤上完成第一次 live 校準，F1 分別為 0.58、0.57、0.54，但因沒有人工裁決可對照，統計驗收（Alternative Annotator Test）尚未通過；（2）與（5）尚未開始。附錄E 的 prompt 套件涵蓋其中的（1）與（3），並以治理檢查追蹤（5）的導入階段。</p>
 <h1 id="s106">第九部　限制</h1>
 <h2 id="s107">第 24 章　本報告不涵蓋什麼，以及結論的邊界條件</h2>
 <h3 id="s108">24.1 範圍限制</h3>
@@ -3826,8 +3826,18 @@ L5  評分與輸出層   程式計算 CVSS 4.0 / SSVC / 加權分數 / 家族一
 <td>第 15.1 節</td>
 </tr>
 <tr>
-<td>Shadow mode</td>
-<td>影子模式：只產出報告、不評論也不阻擋的導入階段</td>
+<td>Shadow phase</td>
+<td>影子階段：審查在每個 PR 上執行、結果只給安全團隊看的導入階段</td>
+<td>第 15.4 節、G-10</td>
+</tr>
+<tr>
+<td>Advisory phase</td>
+<td>建議階段：應阻擋的 finding 只標示、不強制的導入階段</td>
+<td>第 15.4 節、G-10</td>
+</tr>
+<tr>
+<td>Blocking phase</td>
+<td>門檻阻擋階段：應阻擋的 finding 阻擋合併的導入階段</td>
 <td>第 15.4 節、G-10</td>
 </tr>
 <tr>
