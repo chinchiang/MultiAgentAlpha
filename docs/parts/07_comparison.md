@@ -38,7 +38,7 @@
 | Datadog AI-Enhanced SAST（2025-10-28） | LLM 過濾 SAST 誤報；現行文件另有 AI-native SAST（LLM 偵測 + 第二個 LLM 以 taint 分析獨立複驗） | 未公開數字，blog 坦承過濾過度會漏真問題 | 兩階段 LLM | 只限 Datadog 託管的掃描 | 原生 | 廠商主張【A62】；文件已證實【A63】 |
 | NVIDIA Vulnerability Analysis Blueprint | RAG + 代理判斷 CVE 可利用性，輸出 VEX | 2024 年的 Llama3 版本宣稱平行處理比序列快 9.3× | 多代理；3.0 版（2026-08-19）以 Nemotron 3 Ultra 為主代理 | 模型推論可地端（NIM），CVE 研究階段會對外查詢 | 掃描器輸出為輸入 | 廠商主張【A70】；Nemotron 驅動已證實【B132】 |
 | 學術：IRIS（ICLR 2025）、RepoAudit（ICML 2025）、VulAgent、GPTScan（ICSE 2024） | LLM + CodeQL／靜態確認／假設驗證 | 同儕審查或預印本的量化結果 | 單模型多代理 | 依部署 | 深度整合 | 已證實或第三方評論【A85、A86、A87、A93】 |
-| 本報告 MARA 雛型 | 六層：工具錨定、異質家族、否證、盲審、程式評分 | 僅 fixture 與五個植入漏洞樣本上的 mock 行為驗證，無真實模型的效能數據 | 三家族多代理（正式面板：Claude、Gemini、GLM；冷備援 DeepSeek） | 一家族地端；其餘兩家族經 Bedrock 或附核准單號的 Gemini API；境內可全地端 | 原生（以固定版本執行六個掃描工具，產出 SARIF） | 雛型；效能尚未證實 |
+| 本報告 MARA 雛型 | 六層：工具錨定、異質家族、否證、盲審、程式評分 | fixture 上的 mock 行為驗證；正式面板只在植入漏洞的合成樣本上做過 live 校準，無實際專案的效能數據（第 24.2 節） | 三家族多代理（正式面板：Claude、Gemini、GLM；冷備援 DeepSeek） | 一家族地端；其餘兩家族經 Bedrock 或附核准單號的 Gemini API；境內可全地端 | 原生（以固定版本執行六個掃描工具，產出 SARIF） | 雛型；效能尚未證實 |
 
 三個觀察。第一，沒有任何商用方案公開可獨立驗證的精確率與召回率；「96% 一致」「FP −95%」全是廠商自述，且各自的基準不同。第二，多模型混編在商用產品中已有先例（Semgrep 的現行文件寫明以 OpenAI 為主、Amazon Bedrock 備援【A40】），但沒有任何產品公開說明它如何處理家族間的偏誤與相關錯誤。第三，最接近本報告架構的商用先例是 Endor Labs 的三代理審查【A57】，最接近的學術先例是 MARS 的獨立審查者【B30】與 Refute-or-Promote 的對抗式階段閘門【B31】（後者也記錄了十個審查者一致背書一個不存在的漏洞，正是相關錯誤的實例）；本報告的差異在於把「異質家族」與「盲審」做成硬約束，並把分數計算完全移出模型。
 
