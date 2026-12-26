@@ -621,23 +621,28 @@ instead of falling back to the weaker default.
 
 ## Gap assessment (Appendix E, prompt 3)
 
-Five runs score this repository's review process against the 60-question questionnaire in
+Six runs score this repository's review process against the 60-question questionnaire in
 `docs/appendix-d-maturity.md`: `docs/assessment-2026-09-12.md` (134/240), `docs/assessment-2026-09-26.md`
 (152/240, L0 up from 13 to 23 now that the scanners run blocking from the lock), `docs/assessment-2026-10-01.md`
 (170/240, twelve questions up after v0.3.10–v0.3.12), `docs/assessment-2026-10-03.md` (171/240,
 incremental review now runs in CI; the v0.3.13–v0.3.15 hardening — gate validation, the semgrep relock that
 removed thirteen expiring exceptions, corroboration dimension limits, content-ordered finding ids — strengthened
 evidence without crossing a scoring line; L5 lowest at 24, L0 next at 27 — the recorded blocker is the first
-real-family run, not code) and the current `docs/assessment-2026-10-12.md` (173/240, drafted by Claude Code and
+real-family run, not code), `docs/assessment-2026-10-12.md` (173/240, drafted by Claude Code and
 reviewed by the owner: the first live calibration and the v0.4.x fixes strengthen the evidence of fourteen questions
 without crossing a scoring line; question 59 stays at 1 because the suggested weights have not been applied; revised
 2026-10-13: questions 5 and 9 rise from 2 to 3 because Scorecard and the code scanning upload run again since the
 repository became public on 2026-10-12, L0 now 29; L5 still lowest at 24 — what is missing now is a second live
-calibration, human decisions and a live swap drill). Each run has a file-level
-evidence cell on every row, per-layer totals, the two lowest questions per layer mapped to governance
-items G-1 to G-13, and a separate CN-1 to CN-4 table for the PRC sites. `scripts/score_assessment.py <file>` checks the
-acceptance criteria (all 60 rows scored with evidence, layer sums consistent, CN rows present) and
-`tests/test_assessment.py` runs the same check in CI.
+calibration, human decisions and a live swap drill) and the current `docs/assessment-2026-12-26.md` (175/240,
+drafted by Claude Code on `6d9fc5f` and finalised by the owner: question 59 rises from 1 to 2 with the first decision on
+the vote weights taken on a calibration, and question 60 from 2 to 3; the fourth live calibration is the second of
+exchange version 8, the first compared with an earlier run of its version, though only for the judge families' pairwise
+agreement; L5 still lowest at 26 — what is missing now is an improvement made on a same-version measurement and
+recorded, a second run that records the pooled alpha, the shadow phase (G-10), a human queue out of dry-run and trained
+adjudicators (G-13)). Each run has a file-level evidence cell on every row, per-layer totals, the two lowest questions
+per layer mapped to governance items G-1 to G-13, and a separate CN-1 to CN-4 table for the PRC sites.
+`scripts/score_assessment.py <file>` checks the acceptance criteria (all 60 rows scored with evidence, layer sums
+consistent, CN rows present) and `tests/test_assessment.py` runs the same check in CI.
 
 ## Actions inventory (Appendix E, prompt 5)
 
@@ -835,42 +840,44 @@ signatures re-verified, see `docs/tools-provenance.md`).
 
 ## Governance checks (Appendix E, prompt 8)
 
-`python scripts/governance_check.py --out docs/governance-check-<date>.md` turns the report's
-governance items G-1 to G-13 into checks against this repository and `config/mara.yaml`: each row
-is PASS, FAIL or MANUAL (undecidable from files, with the evidence a human must produce), carries
-the evidence it looked at and the standard clauses from the report's section 25.4, and any FAIL
-makes the script exit non-zero. A fourteenth row is this repository's own: G-14, the panel
-admission threshold (`docs/adr/0014-panel-admission.md`), only warns, so it is MANUAL for what it
-finds, decidable from files or not, and never FAIL. `.github/workflows/governance.yml` runs it
-every Monday and posts the table to a `governance-check` tracking issue.
-The first run (2026-09-12) had G-2, G-3, G-5, G-6 pass; G-7 (ML-BOM), G-8 (garak/CyberSecEval), G-9 (a live
-calibration), G-11 (human-queue ticketing), G-12 (PSIRT hook) and G-13 (AI-literacy records) failed
-on that first run; G-1, G-4 and G-10 needed human evidence. Since then every item from G-1 to G-13 has a
-mechanism and is machine-decidable: G-11 requires the config to file GitHub issues, a runner of the ticket sync (a workflow step, or the Pilot
-poller's Sync record in the MARA workspace) and evidence that it ran for real (a backlog it wrote or a decision it recorded; it fails while the job stays in dry-run); G-12 requires a successful endpoint handshake and no overdue confirmed stage;
-G-7 once the platform team has hashed and signed the weights (`docs/ml-bom.md`); G-13 once one
-person per role holds a valid training record (`docs/ai-literacy-training.md`); G-1, G-4 and G-10
-once the policy is approved, live swap drills are recorded and the rollout has started
-(`docs/governance-templates.md`); G-8 once the quarterly red-team evaluation has run on a host with the endpoints
-(`docs/model-eval-runbook.md`). G-9 passes on the live calibrations of 2026-10-08, 2026-12-08, 2026-12-24 and 2026-12-25
-(`docs/calibration-2026-10-08.md`, `docs/calibration-2026-12-08.md`, `docs/calibration-2026-12-24.md`,
-`docs/calibration-2026-12-25.md`: Claude Opus 5.5 on Bedrock, Gemini 3.8 Flash and GLM on the five labelled samples, 51
-labels each; G-9 cites each that stands within 90 days, and G-14 reads the newest; its Alternative Annotator Test cannot
-pass on the shipped panel, so P8 stays locked: `docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-14 reports MANUAL
-on that newest report: as in the calibration of 2026-12-24, the first to measure the panel admission threshold, Gemini's
-reviewer and judge refusal rates and GLM's unverified-quote rate breach it, and most skeptic, red-team and judge rates
-have too small a sample (`docs/adr/0014-panel-admission.md`, amended 2026-12-25). G-10, G-11 and G-13 read their
-evidence (the baseline report, the backlog and decision records, the Sync record, the training register) from the MARA
-workspace: on the shadow phase's host the Weekly governance check (`scripts/governance_weekly.py`,
-`docs/pilot-runbook.md` section 6) judges them, and this repository's tracking issue keeps showing them failing. Nothing
-is marked passed before the fact. `docs/governance-check-2026-09-12.md` was regenerated in place as those mechanisms
-landed (last on 2026-09-17), so it shows the later state rather than the first run;
-`docs/governance-check-2026-09-26.md` was likewise regenerated in place on 2026-10-03 and still shows the former
-Claude/DeepSeek/Nemotron panel. `docs/governance-check-2026-10-12.md` records the table posted that day: six pass and
-seven fail. The later [2026-10-19 tracking issue
+`python scripts/governance_check.py --out docs/governance-check-<date>.md` turns the report's governance items G-1 to
+G-13 into checks against this repository and `config/mara.yaml`: each row is PASS, FAIL or MANUAL (undecidable from
+files, with the evidence a human must produce), carries the evidence it looked at and the standard clauses from the
+report's section 25.4, and any FAIL makes the script exit non-zero. A fourteenth row is this repository's own: G-14, the
+panel admission threshold (`docs/adr/0014-panel-admission.md`), only warns, so it is MANUAL for what it finds, decidable
+from files or not, and never FAIL. `.github/workflows/governance.yml` runs it every Monday and posts the table to a
+`governance-check` tracking issue. The first run (2026-09-12) had G-2, G-3, G-5, G-6 pass; G-7 (ML-BOM), G-8
+(garak/CyberSecEval), G-9 (a live calibration), G-11 (human-queue ticketing), G-12 (PSIRT hook) and G-13 (AI-literacy
+records) failed on that first run; G-1, G-4 and G-10 needed human evidence. Since then every item from G-1 to G-13 has a
+mechanism and is machine-decidable: G-11 requires the config to file GitHub issues, a runner of the ticket sync (a
+workflow step, or the Pilot poller's Sync record in the MARA workspace) and evidence that it ran for real (a backlog it
+wrote or a decision it recorded; it fails while the job stays in dry-run); G-12 requires a successful endpoint handshake
+and no overdue confirmed stage; G-7 once the platform team has hashed and signed the weights (`docs/ml-bom.md`); G-13
+once one person per role holds a valid training record (`docs/ai-literacy-training.md`); G-1, G-4 and G-10 once the
+policy is approved, live swap drills are recorded and the rollout has started (`docs/governance-templates.md`); G-8 once
+the quarterly red-team evaluation has run on a host with the endpoints (`docs/model-eval-runbook.md`). G-9 passes on the
+live calibrations of 2026-10-08, 2026-12-08, 2026-12-24 and 2026-12-25 (`docs/calibration-2026-10-08.md`,
+`docs/calibration-2026-12-08.md`, `docs/calibration-2026-12-24.md`, `docs/calibration-2026-12-25.md`: Claude Opus 5.5 on
+Bedrock, Gemini 3.8 Flash and GLM on the five labelled samples, 51 labels each; G-9 cites each that stands within 90
+days, and G-14 reads the newest; its Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked:
+`docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-14 reports MANUAL on that newest report: as in the calibration
+of 2026-12-24, the first to measure the panel admission threshold, Gemini's reviewer and judge refusal rates and GLM's
+unverified-quote rate breach it, and most skeptic, red-team and judge rates have too small a sample
+(`docs/adr/0014-panel-admission.md`, amended 2026-12-25). G-10, G-11 and G-13 read their evidence (the baseline report,
+the backlog and decision records, the Sync record, the training register) from the MARA workspace: on the shadow phase's
+host the Weekly governance check (`scripts/governance_weekly.py`, `docs/pilot-runbook.md` section 6) judges them, and
+this repository's tracking issue keeps showing them failing. Nothing is marked passed before the fact.
+`docs/governance-check-2026-09-12.md` was regenerated in place as those mechanisms landed (last on 2026-09-17), so it
+shows the later state rather than the first run; `docs/governance-check-2026-09-26.md` was likewise regenerated in place
+on 2026-10-03 and still shows the former Claude/DeepSeek/Nemotron panel. `docs/governance-check-2026-10-12.md` records
+the table posted that day: six pass and seven fail. The later [2026-10-19 tracking issue
 comment](https://github.com/chinchiang/MultiAgentAlpha/issues/22#issuecomment-6257686304) applies the strengthened G-11
-check and records five pass and eight fail: a configured ticket sync alone is no longer enough. These are dated
-snapshots, not a claim about the current environment; run the governance check for a fresh result.
+check and records five pass and eight fail: a configured ticket sync alone is no longer enough.
+`docs/governance-check-2026-12-18.md` records five pass, eight fail and one manual, G-14, the panel admission threshold
+added since. `docs/governance-check-2026-12-26.md`, the repository run the 2026-12-26 gap assessment cites, records the
+same: G-9 now lists four live calibrations, and G-14 the 2026-12-25 calibration's measurements, three of them over their
+thresholds. These are dated snapshots, not a claim about the current environment; run the governance check for a fresh
+result.
 
 ## PSIRT hand-off (governance item G-12)
 
@@ -1125,9 +1132,9 @@ version 6), 2026-12-24 (`docs/calibration-2026-12-24.md`, G-9, exchange version 
 the first to measure the panel admission threshold (G-14, `docs/adr/0014-panel-admission.md`, amended 2026-12-25); the
 one of 2026-12-25 is the second of its exchange version, the first whose section 8 compares the judge families' pairwise
 agreement with an earlier calibration of its exchange version. The vote weights in `config/mara.yaml` are still 1.0: the
-calibrations ran on 51 synthetic labels without human adjudications, the newest suggests equal weights since the F1
-intervals of anthropic and gemini overlap, and adopting suggested weights waits for human decisions and review of the
-2026-12-08 reliability signals (`docs/assessment-2026-10-12.md`, question 59). Since v0.9.0 reviews can also be started
-and read from the local workbench (`mara serve`); its end-to-end tests and browser walkthrough use the mock providers. A
-live review started from the page runs the same `mara review` command, but none has yet been run against the production
-panel.
+calibrations ran on 51 synthetic labels without human adjudications, the two of exchange version 8 suggest equal weights
+since the F1 intervals of anthropic and gemini overlap, and the owner kept 1.0 on each of them
+(`docs/assessment-2026-12-26.md`, question 59); adopting computed weights waits for human decisions. Since v0.9.0
+reviews can also be started and read from the local workbench (`mara serve`); its end-to-end tests and browser
+walkthrough use the mock providers. A live review started from the page runs the same `mara review` command, but none
+has yet been run against the production panel.
