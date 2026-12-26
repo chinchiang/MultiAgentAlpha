@@ -352,7 +352,9 @@ with `-p tests.locked_tools` on a test file of its own, so no conftest of this r
   `run_all` its own. `check_g10`, `check_g11` and `check_g13` read their evidence below the workspace's root (the
   baseline report, the backlog, the decision records, the Sync record, the training register), so a test that puts that
   evidence below the root it passes, apart from the environment's workspace, passes `workspace=Workspace(root)`;
-  `test_governance_workspace.py` gives a workspace apart from the root. `check_g5`
+  `test_governance_workspace.py` gives a workspace apart from the root. One test of `test_governance_check.py`, in two
+  cases (MARA_HOME a path naming nothing, and a file), drives `main` with its argument vector patched and reads its
+  empty stdout, its stderr line word for word, the `--out` file it does not write and the exit status 2. `check_g5`
   reads the tool directory of `Workspace.from_env(root=root)`, as `tools_dir(root)` did. `check_g4` hands the workspace it
   judges against to `govdocs.drill_status(..., workspace=...)`, which loads each standby config in it (policies P7 and P8
   read its files), as `scripts/model_swap_drill.py` does with the workspace on its parsed arguments; both are required there
@@ -845,8 +847,11 @@ guard, the test file copied there alone (`docs/agents/self-review.md`): there th
 
 ## The weekly governance check (`scripts/governance_weekly.py`)
 
-`test_governance_weekly.py` drives `main(argv)` with MARA_HOME a directory below `tmp_path`, the root this checkout and
-`config/mara.mock.yaml` as the config, so `run_all` runs as it does on the host, and reads what `main` prints. The
+`test_governance_weekly.py` drives `main(argv)` with MARA_HOME a directory below `tmp_path` (`_weekly` makes it: `main`
+refuses one that names no directory), the root this checkout and `config/mara.mock.yaml` as the config, so `run_all`
+runs as it does on the host, and reads what `main` prints. Its test of the refusal gives MARA_HOME a path that names
+nothing and reads the stderr line word for word, as `workspace_error` of `scripts/governance_check.py` writes it, and
+the exit status 2. The
 week's reports are report.json files it writes below `pilot/reviews/<pull request>/<head>/` with `generated_at` and
 the `input_tokens` and `output_tokens` counts of `bias_audit`, which `mara.govdocs.report_tokens` reads. GitHub is the
 hidden `--gh`: a shell script in `tmp_path` that runs a stand-in gh, a Python script the test writes, which appends each

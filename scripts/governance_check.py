@@ -14,7 +14,9 @@ the Pilot poller's Sync record and the training register (GLOSSARY.md). The curr
 config and the workflow files are the root's. scripts/governance_weekly.py, the Weekly
 governance check, runs these checks over the workspace of the Pilot poller's host.
 
-Exit status is 1 when any check FAILS (MANUAL rows never fail the run).
+Exit status is 1 when any check FAILS (MANUAL rows never fail the run), and 2 when MARA_HOME
+names no existing directory: main refuses it before any check runs, with an ERROR line on stderr
+naming the path, and writes no --out file (argparse's usage errors exit 2 as well).
 
   python scripts/governance_check.py --out docs/governance-check-<date>.md
 
@@ -107,6 +109,14 @@ class CheckResult:
 
 
 # ----------------------------------------------------------------------------- helpers
+
+
+def workspace_error(workspace: Workspace) -> str | None:
+    """The error line for a workspace whose root is not an existing directory, as a MARA_HOME naming none gives;
+    None for one that is."""
+    if workspace.root.is_dir():
+        return None
+    return f"ERROR: the MARA workspace {workspace.root} (MARA_HOME) does not exist as a directory"
 
 
 def _workspace(workspace: Workspace | None) -> Workspace:
@@ -878,7 +888,11 @@ def main() -> int:
     args = ap.parse_args()
     root = args.root.resolve()
     config_path = (args.config or root / "config" / "mara.yaml").resolve()
-    results = run_all(root, config_path, dt.date.fromisoformat(args.date), Workspace.from_env())
+    workspace = Workspace.from_env()
+    if (error := workspace_error(workspace)) is not None:
+        print(error, file=sys.stderr)
+        return 2
+    results = run_all(root, config_path, dt.date.fromisoformat(args.date), workspace)
     if args.json:
         text = json.dumps([{"id": r.id, "title": r.title, "status": r.status, "evidence": r.evidence, "standards": r.standards} for r in results],
                           ensure_ascii=False, indent=1)
