@@ -92,7 +92,7 @@ def test_section_8_compares_the_pooled_alpha_with_the_last_row_of_the_version_th
 
 def test_section_8_says_so_when_no_row_of_the_version_holds_the_pooled_alpha():
     section = _section_8([{"date": "2026-12-10", "mode": "live", "exchange_version": 8, "global_alpha": 0.9, "judge_agreement": {}}])
-    assert "沒有同一 exchange 版本（v8）且記有合併 α 的前期紀錄" in section and "差值" not in section
+    assert "沒有同一交換版本（v8）且記有合併 α 的前期紀錄" in section and "差值" not in section
 
 
 def test_a_history_row_holds_the_pooled_alpha_beside_the_mean_and_the_rows_before_it_stay(tmp_path):
@@ -115,7 +115,7 @@ def test_the_latest_json_holds_the_pooled_alpha_beside_the_mean():
 def test_section_8_compares_no_row_of_another_exchange_version_even_one_holding_the_pooled_alpha():
     section = _section_8([{"date": "2026-12-01", "mode": "live", "exchange_version": 7, "global_alpha": 0.2, "pooled_alpha": 0.9,
                            "judge_agreement": {}}])
-    assert "沒有同一 exchange 版本（v8）的前期紀錄" in section and "差值" not in section and "2026-12-01" not in section
+    assert "沒有同一交換版本（v8）的前期紀錄" in section and "差值" not in section and "2026-12-01" not in section
 
 
 def test_section_8_compares_the_pairwise_agreement_with_the_last_row_of_the_version_whether_it_holds_the_pooled_alpha_or_not():

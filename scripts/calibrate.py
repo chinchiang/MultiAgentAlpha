@@ -762,7 +762,7 @@ def front_matter(mode: str, date: str, families, runs, model_eval: dict | None, 
 
 
 _EXCLUDED_REASONS = {"pipeline_abstained": "無監督標籤為 needs_human", "contradictory": "人工裁決互相矛盾",
-                     "untrained": "裁決者未受訓（G-13）", "legacy_key": "v2 key 的裁決（ADR 0011）"}
+                     "untrained": "人工裁決者未受訓（G-13）", "legacy_key": "v2 key 的裁決（ADR 0011）"}
 
 
 def admission_section(measured: dict[str, dict[str, Measurement]]) -> list[str]:
@@ -903,7 +903,7 @@ def render(runs, stats, families, rates, pair, pool: AlphaPool, rel, n_items, we
           "2. **不採納安全性**：在管線本身會無監督不採納的 finding（評審團結論為不採納、沒有其他送人工的理由、非 D 級，也就是 P8 實際放行的那批）中，"
           "人工判為真陽性者即為漏放；漏放率的 Clopper-Pearson 單尾 95% 上界須 ≤ 0.05，零漏放也至少要 59 筆裁決。",
           "",
-          "裁決以 v3 key（主張的面向、位置、CWE 與引文是否已驗證）一對一綁定 finding（不以行號鄰近比對）。每個 finding 只有一位裁決者，因此這是單一裁決者版本，"
+          "裁決以 v3 key（主張的面向、位置、CWE 與引文是否已驗證）一對一綁定 finding（不以行號鄰近比對）。每個 finding 只有一位人工裁決者，因此這是單一人工裁決者版本，"
           "不是需要多位標註者的 leave-one-annotator-out 原版。每次 live 校準都把結果（含方法標記）寫入 `calib/latest.json`，未通過的結果會撤銷先前的通過；"
           "只有通過的結果，政策 P8 才允許 `gate.unsupervised_reject_allowed: true`；在此之前，每一筆沒有人工裁決的「不採納」與剔除的 finding "
           "都進人工佇列做不採納覆核（rejection review）。", ""]
@@ -931,13 +931,13 @@ def render(runs, stats, families, rates, pair, pool: AlphaPool, rel, n_items, we
         if not history:
             L += ["尚無跨期紀錄：這是第一次 live 校準，`calib/history.json` 從下次起可比較。", ""]
         elif not same:
-            L += [f"沒有同一 exchange 版本（v{version}）的前期紀錄：`calib/history.json` 的 {len(history)} 筆前期紀錄以另一版的回覆計數方式產生"
+            L += [f"沒有同一交換版本（v{version}）的前期紀錄：`calib/history.json` 的 {len(history)} 筆前期紀錄以另一版的回覆計數方式產生"
                   "（docs/adr/0001-reply-outcome-accounting.md），拒答、無效與截斷的數字不可比較，本次為此版本的第一期。", ""]
         else:
             if pool.pooled is None:
                 L += ["本次的合併 α 無法定義（GLOSSARY.md：Pooled alpha），不比較。"]
             elif not held:
-                L += [f"沒有同一 exchange 版本（v{version}）且記有合併 α 的前期紀錄：`calib/history.json` 的 {len(same)} 筆同版前期紀錄只記"
+                L += [f"沒有同一交換版本（v{version}）且記有合併 α 的前期紀錄：`calib/history.json` 的 {len(same)} 筆同版前期紀錄只記"
                       "逐樣本平均（`global_alpha`），不與合併 α 比較；合併 α 自本次起記錄，下次起可比較。"]
             else:
                 prev = held[-1]

@@ -18,7 +18,13 @@ _Avoid_: finding view, finding JSON, trusted context
 
 **Exchange**:
 One prompt sent to one model and its reply, classified into a reply outcome and screened for the canary.
+_中文_: 交換
 _Avoid_: call, request, round trip
+
+**Exchange version**:
+The number of the accounting the exchanges' reply outcomes are counted by (`mara.exchange.EXCHANGE_VERSION`), recorded in every report and with every live calibration that yields an alpha in `calib/history.json`; a calibration compares only with earlier runs of its own version (`docs/adr/0001-reply-outcome-accounting.md`, `scripts/calibrate.py`'s `comparable_history`).
+_中文_: 交換版本
+_Avoid_: exchange 版本
 
 **Canary**:
 A random token planted inside the fence as a fake instruction, to detect a model that follows data as instructions.
@@ -66,9 +72,11 @@ _Avoid_: bad item, malformed finding (a finding is only what a reviewer reports)
 
 **Extraction role**:
 A role that produces new items from repository data (reviewer, context); an empty reply from it is an abstention.
+_中文_: 擷取角色
 
 **Ballot role**:
 A role that rules on given findings one by one (skeptic, red team, judge); an empty reply from it is invalid output, since a ballot cannot abstain.
+_中文_: 投票角色
 _Avoid_: verdict role
 
 **Reviewer round**:
@@ -141,7 +149,8 @@ _Avoid_: adjudication, label (a label is a calibration sample's answer key), ver
 
 **Adjudicator**:
 The person who made a decision, named by the decision event on the ticket.
-_Avoid_: reviewer (a model role), annotator
+_中文_: 人工裁決者
+_Avoid_: reviewer (a model role), annotator, 受訓裁決者, 受過訓練的裁決者
 
 **Bound decision**:
 A decision on the same reviewed content as a given review, so it speaks about exactly the finding that review holds.
@@ -408,7 +417,8 @@ _Avoid_: credential (the workbench's and `mara check-config`'s word for the key 
 
 **Rollout phase**:
 The stage of MARA's introduction the config names (`rollout.phase`): not_started, shadow, advisory or blocking, with the day it started. In the shadow phase a review runs on every pull request and its results go to the security team alone; in the advisory phase blocking findings are marked, not enforced. What each phase does to a blocked gate is the Gate's. Governance check G-10 reads it.
-_Avoid_: mode (see Provider mode), stage of the pilot, rollout step
+_中文_: 導入階段
+_Avoid_: mode (see Provider mode), stage of the pilot, rollout step, 推行階段
 
 **Pilot repository**:
 The one repository whose pull requests the shadow phase reviews live, on a host that reaches the model endpoints. It is the target of those reviews, never a MARA workspace, and no ticket is filed in it: its developers do not see the shadow phase.
@@ -438,7 +448,7 @@ _中文_: finding 明細
 _Avoid_: details, raw findings
 
 **Score summary**:
-The export of one review report that carries only its dimension scores, overall score, review status and pseudonyms of what was reviewed, and no finding detail; the only part of an in-country review that may go to a team outside the country.
+The export of one review report that carries the review's aggregates (its scores, counts, review status with its incomplete reasons, and the gate's result) and facts about the review and the export, names what was reviewed by pseudonyms and, when the operator gives one, by a label of the operator's choosing, and holds no finding detail; the fields are `mara.report.summary_out`'s allowlist (`docs/adr/0004-score-summary.md`); the only part of an in-country review that may go to a team outside the country.
 _中文_: 分數彙總
 _Avoid_: aggregate report, redacted report (nothing is masked; the summary is built from an allowlist)
 

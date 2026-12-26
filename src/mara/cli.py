@@ -216,8 +216,10 @@ def export_summary(
     label: str | None = typer.Option(None, "--label", help="Target name for the receiving team, chosen by the operator (one line, 1-80 chars)"),
     allow_mock: bool = typer.Option(False, "--allow-mock", help="Export a mock-mode report (tests and demonstrations only)"),
 ):
-    """Write the score summary of a review report: dimension scores and overall score, no finding detail (CN-3).
-    The target and revision cross only as pseudonyms keyed by MARA_SUMMARY_KEY, which stays in the country."""
+    """Write the score summary of a review report (CN-3): its aggregates and facts about the review and the
+    export, no finding detail (mara.report.summary_out, GLOSSARY.md: Score summary).
+    MARA's ids of the target and revision cross only as pseudonyms keyed by MARA_SUMMARY_KEY, which stays in the
+    country; a --label, the operator's choice, is the only name of the target that crosses."""
     from .report.summary_out import SummaryRefused, build_summary, check_destination, load_report, write_summary
     from .workspace import Workspace
 

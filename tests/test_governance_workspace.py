@@ -225,8 +225,8 @@ BEFORE = [
         '.yml`；同步確實執行過：backlog 已寫入、1 筆裁決已回寫'),
     ("G-13", gc.PASS,
         '課程 `training/curriculum.md` 版本 2026-09，紀錄有效 365 天，共 1 筆；developer：1 筆有效（dana）；`training.re'
-        'quire_trained_adjudicator: true`（未受訓者的裁決不進校準）；1 筆裁決因裁決者在裁決當天沒有有效的 adjudicator 紀錄而不進校準，需由受訓'
-        '者重新裁決：#20 by mallory'),
+        'quire_trained_adjudicator: true`（未受訓者的裁決不進校準）；1 筆裁決因人工裁決者在裁決當天沒有有效的 adjudicator 紀錄而不進校準，需由受訓的'
+        '人工裁決者重新裁決：#20 by mallory'),
 ]
 BEFORE_BARE = [
     ("G-10", gc.FAIL,
