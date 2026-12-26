@@ -388,23 +388,21 @@ as its Endpoint check (`GLOSSARY.md`). Haiku 4.5 and Sonnet 4.5 accept neither a
 Bedrock, so the provider sends them extended thinking with a fixed budget instead; Opus 5.x keeps adaptive
 thinking at effort high. Production reviews and calibration (G-9) use the local copy of `config/mara.yaml`.
 
-`config/mara.yaml` is the production panel since v0.4.2 (2026-10-07): Claude Opus 5.5 on Amazon Bedrock
-(`provider: bedrock`, the `global.` cross-region inference profile, `region` required, SigV4 through
-boto3; declared `vendor_api_zdr` on Bedrock's terms that prompts and completions are neither stored nor
-used for training: keep the account's model invocation logging off, or that log holds the source code; Bedrock refuses
-structured outputs and a forced tool choice for Opus 5.x, so the answer comes back as the input of one `submit_result`
-tool call), Gemini through the
-Gemini API on the paid tier (`provider: gemini`, the key in the `x-goog-api-key` header, never the
-URL; structured output through `responseJsonSchema`), and a GLM model self-hosted on the organisation's network
-behind an OpenAI-compatible endpoint (`on_prem`; the gateway serves it as `model: glm`, and the same endpoint and
-key serve the standby DeepSeek as `model: deepseek`). The Gemini API keeps prompts for a limited period
-and is not ZDR, so the model is declared `vendor_api_retained` and policy P5 admits it only with
-the approval recorded in `retention_approval_ref`; any other retained model still fails. GLM is
-PRC-affiliated: policy P2 holds it to on-prem endpoints and refuses its vendor APIs (bigmodel.cn,
-z.ai) exactly like DeepSeek's. No model id in the file is provisional any more: the Gemini and GLM ids were
-checked against their endpoints' model lists on 2026-10-07 (the comments next to them record it), and all three
-models answered in the live calibrations of 2026-10-08, 2026-12-08, 2026-12-24 and 2026-12-25. Check a new id the same
-way before its first live run. G-8 runs garak and CyberSecEval against all three families (Claude through garak's
+`config/mara.yaml` is the production panel since v0.4.2 (2026-10-07): Claude Opus 5.5 on Amazon Bedrock (`provider:
+bedrock`, the `global.` cross-region inference profile, `region` required, SigV4 through boto3; declared
+`vendor_api_zdr` on Bedrock's terms that prompts and completions are neither stored nor used for training: keep the
+account's model invocation logging off, or that log holds the source code; Bedrock refuses structured outputs and a
+forced tool choice for Opus 5.x, so the answer comes back as the input of one `submit_result` tool call), Gemini through
+the Gemini API on the paid tier (`provider: gemini`, the key in the `x-goog-api-key` header, never the URL; structured
+output through `responseJsonSchema`), and a GLM model self-hosted on the organisation's network behind an
+OpenAI-compatible endpoint (`on_prem`; the gateway serves it as `model: glm`, and the same endpoint and key serve the
+standby DeepSeek as `model: deepseek`). The Gemini API keeps prompts for a limited period and is not ZDR, so the model
+is declared `vendor_api_retained` and policy P5 admits it only with the approval recorded in `retention_approval_ref`;
+any other retained model still fails. GLM is PRC-affiliated: policy P2 holds it to on-prem endpoints and refuses its
+vendor APIs (bigmodel.cn, z.ai) exactly like DeepSeek's. No model id in the file is provisional any more: the Gemini and
+GLM ids were checked against their endpoints' model lists on 2026-10-07 (the comments next to them record it), and all
+three models have answered in each live calibration since (`docs/model-eval-runbook.md`, section 4). Check a new id the
+same way before its first live run. G-8 runs garak and CyberSecEval against all three families (Claude through garak's
 `bedrock` generator and MARA's boto3 Converse shim for CyberSecEval, Gemini and GLM through OpenAI-compatible endpoints;
 see G-8 below). See the report, Part VIII, for the site-by-site deployment pattern and the separate handling of 上海／重慶.
 
@@ -856,17 +854,15 @@ and no overdue confirmed stage; G-7 once the platform team has hashed and signed
 once one person per role holds a valid training record (`docs/ai-literacy-training.md`); G-1, G-4 and G-10 once the
 policy is approved, live swap drills are recorded and the rollout has started (`docs/governance-templates.md`); G-8 once
 the quarterly red-team evaluation has run on a host with the endpoints (`docs/model-eval-runbook.md`). G-9 passes on the
-live calibrations of 2026-10-08, 2026-12-08, 2026-12-24 and 2026-12-25 (`docs/calibration-2026-10-08.md`,
-`docs/calibration-2026-12-08.md`, `docs/calibration-2026-12-24.md`, `docs/calibration-2026-12-25.md`: Claude Opus 5.5 on
-Bedrock, Gemini 3.8 Flash and GLM on the five labelled samples, 51 labels each; G-9 cites each that stands within 90
-days, and G-14 reads the newest; its Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked:
-`docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-14 reports MANUAL on that newest report: as in the calibration
-of 2026-12-24, the first to measure the panel admission threshold, Gemini's reviewer and judge refusal rates and GLM's
-unverified-quote rate breach it, and most skeptic, red-team and judge rates have too small a sample
-(`docs/adr/0014-panel-admission.md`, amended 2026-12-25). G-10, G-11 and G-13 read their evidence (the baseline report,
-the backlog and decision records, the Sync record, the training register) from the MARA workspace: on the shadow phase's
-host the Weekly governance check (`scripts/governance_weekly.py`, `docs/pilot-runbook.md` section 6) judges them, and
-this repository's tracking issue keeps showing them failing. Nothing is marked passed before the fact.
+production panel's live calibrations (`docs/model-eval-runbook.md`, section 4): Claude Opus 5.5 on Bedrock, Gemini 3.8
+Flash and GLM on the five labelled samples, 51 labels each. G-9 cites each that stands within 90 days, and G-14 reads
+the newest. The Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked
+(`docs/adr/0005-jury-outcome.md`, amended 2026-11-29). G-14 reports MANUAL on the newest report where a rate breaches
+the panel admission threshold or has too small a sample (`docs/adr/0014-panel-admission.md`, amended 2026-12-25); the
+newest calibration report says which rates do. G-10, G-11 and G-13 read their evidence (the baseline report, the backlog
+and decision records, the Sync record, the training register) from the MARA workspace: on the shadow phase's host the
+Weekly governance check (`scripts/governance_weekly.py`, `docs/pilot-runbook.md` section 6) judges them, and this
+repository's tracking issue keeps showing them failing. Nothing is marked passed before the fact.
 `docs/governance-check-2026-09-12.md` was regenerated in place as those mechanisms landed (last on 2026-09-17), so it
 shows the later state rather than the first run; `docs/governance-check-2026-09-26.md` was likewise regenerated in place
 on 2026-10-03 and still shows the former Claude/DeepSeek/Nemotron panel. `docs/governance-check-2026-10-12.md` records
@@ -1123,18 +1119,13 @@ training/          AI-literacy curriculum, quiz and register (G-13)
 
 ## Status
 
-Prototype. The CVSS 4.0 calculator is verified against FIRST's reference implementation; the
-weighted score, tiering and blinding logic are unit-tested. The live providers have been exercised against the
-production panel (Claude on Bedrock, Gemini, self-hosted GLM): live calibrations ran on 2026-10-08
-(`docs/calibration-2026-10-08.md`, exchange version 1), 2026-12-08 (`docs/calibration-2026-12-08.md`, G-9, exchange
-version 6), 2026-12-24 (`docs/calibration-2026-12-24.md`, G-9, exchange version 8) and 2026-12-25
-(`docs/calibration-2026-12-25.md`, G-9, exchange version 8). The one of 2026-12-24 starts a new comparable series and is
-the first to measure the panel admission threshold (G-14, `docs/adr/0014-panel-admission.md`, amended 2026-12-25); the
-one of 2026-12-25 is the second of its exchange version, the first whose section 8 compares the judge families' pairwise
-agreement with an earlier calibration of its exchange version. The vote weights in `config/mara.yaml` are still 1.0: the
-calibrations ran on 51 synthetic labels without human adjudications, the two of exchange version 8 suggest equal weights
-since the F1 intervals of anthropic and gemini overlap, and the owner kept 1.0 on each of them
-(`docs/assessment-2026-12-26.md`, question 59); adopting computed weights waits for human decisions. Since v0.9.0
-reviews can also be started and read from the local workbench (`mara serve`); its end-to-end tests and browser
-walkthrough use the mock providers. A live review started from the page runs the same `mara review` command, but none
-has yet been run against the production panel.
+Prototype. The CVSS 4.0 calculator is verified against FIRST's reference implementation; the weighted score, tiering and
+blinding logic are unit-tested. The live providers have been exercised against the production panel (Claude on Bedrock,
+Gemini, self-hosted GLM) in live calibrations (`docs/model-eval-runbook.md`, section 4), which since 2026-12-24 also
+measure the panel admission threshold (G-14, `docs/adr/0014-panel-admission.md`, amended 2026-12-25). The vote weights
+in `config/mara.yaml` are still 1.0: no calibration's suggested weights have been written into it, and the owner's
+choices to keep 1.0 are recorded in `docs/assessment-2026-12-26.md`, question 59. The calibrations ran on 51 synthetic
+labels without human decisions; adopting computed weights waits for human decisions. Since v0.9.0 reviews can also be
+started and read from the local workbench (`mara serve`); its end-to-end tests and browser walkthrough use the mock
+providers. A live review started from the page runs the same `mara review` command, but none has yet been run against
+the production panel.
