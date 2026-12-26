@@ -168,14 +168,13 @@ A change that becomes a pull request goes through these steps in order. Each end
    taken, run `scripts/renumber.py`. `main` is `strict`: a branch that lacks the latest `origin/main` cannot merge, and
    `--admin` does not get round that. Give the owner the push and `gh pr create` as one line, joined by `&&` so no pull
    request opens when the push fails: `! git push -u origin <branch> && gh pr create --repo chinchiang/MultiAgentAlpha
-   --base main --head <branch> --title "<title>" --body-file scratch/pr-body-<name>.md`. When the owner runs it, it is
-   echoed into the conversation as a `<bash-input>` block. An owner's "done" with no such block is not taken as done:
-   look at GitHub before going on, `git ls-remote origin refs/heads/<branch>` giving the SHA `git rev-parse HEAD` gives
-   (it prints nothing, and exits 0, for a branch that is not there), and `gh pr list --repo chinchiang/MultiAgentAlpha
-   --head <branch> --state all` the pull request. When GitHub does not show it, the command did not run: ask the owner
-   to send it again, and look once per message. Then `.venv/bin/python scripts/pr_checks.py <n>` in the background. It
-   waits until at least one check is reported and none is pending, printing nothing on stdout until then, so what it
-   prints is final:
+   --base main --head <branch> --title "<title>" --body-file scratch/pr-body-<name>.md`. Whether it ran is told by its
+   evidence (`docs/agents/owner-steps.md`, step 2). Here look at GitHub in any case, as what follows needs the pull
+   request: `git ls-remote origin refs/heads/<branch>` giving the SHA `git rev-parse HEAD` gives (it prints nothing, and
+   exits 0, for a branch that is not there), and `gh pr list --repo chinchiang/MultiAgentAlpha --head <branch> --state
+   all` the pull request. When GitHub does not show it, the step did not run (owner-steps.md, step 2): look once per
+   message. Then `.venv/bin/python scripts/pr_checks.py <n>` in the background. It waits until at least one check is
+   reported and none is pending, printing nothing on stdout until then, so what it prints is final:
    - each check's state, and a `LOG` line for a job whose log cannot be read;
    - each tool's result line from the job logs (the script's docstring names the tools): `ok`, `NOT` with the step to
      read, or `MISS` when the logs hold fewer of the tool's steps than CI runs;
@@ -210,9 +209,9 @@ A change that becomes a pull request goes through these steps in order. Each end
    `--delete-branch` only means the remote branch was already deleted; it is not a failure.
 8. **After the owner says it is merged, look at GitHub before anything else.** `gh pr view <n> --repo
    chinchiang/MultiAgentAlpha --json state,mergeCommit` says `MERGED`, and `origin/main` carries the new version. When
-   it does not, find the cause: when no `<bash-input>` block shows either, the command did not run (step 6). When GitHub
-   shows it merged, switch to main, fast-forward, delete the branch once `git merge-base --is-ancestor` says it is in
-   main, and update the handoff.
+   it does not, find the cause: with no `<bash-input>` block of the merge either, the command did not run
+   (`docs/agents/owner-steps.md`, step 2). When GitHub shows it merged, switch to main, fast-forward, delete the branch
+   once `git merge-base --is-ancestor` says it is in main, and update the handoff.
 
 Versions are fixed at merge time, not when the branch is cut. Whether a change takes a version, and which, is in
 `docs/CHANGELOG.md`, "版本規則". A change that takes one bumps `mara.__version__`, adds its row and rebuilds the demo page
