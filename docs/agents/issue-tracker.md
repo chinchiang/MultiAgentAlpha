@@ -82,10 +82,12 @@ covers, triage searches the whole repository for the rule or the concept, as the
 its `GLOSSARY.md` entry when it has one (the term, its `_中文_:` and its `_Avoid_` list), and by the other words it is
 described with; then again by each new wording a search finds, until a search finds none. `git grep` matches within a
 line, and a hand-wrapped paragraph breaks a phrase where it will, so a wording is searched by its words apart too.
+`scripts/wording_search.py` runs each search, its words apart with `--words`; its docstring says how it finds a wording
+split across lines or string literals, and how it groups what it finds.
 
-The notes triage posts (the triage skill's `## Triage Notes`) list, under "What we've established so far", every
-wording searched and every place found, each place with its `read:` marker ("How each statement was established",
-above), so that the owner scopes the issue on all of them, a split into several issues included. A dated record (a
+The notes triage posts (the triage skill's `## Triage Notes`) list, under "What we've established so far", every wording
+searched and every place found, each place with its `read:` marker ("How each statement was established", above), so
+that the owner scopes the issue on all of them, a split into several issues included. A dated record (`GLOSSARY.md`; a
 dated report, a CHANGELOG row) is listed apart, as what held on its date, and so is an ADR's decision text
 (`CODING_STANDARDS.md`, "An ADR is amended, never rewritten").
 

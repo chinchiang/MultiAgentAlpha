@@ -60,8 +60,8 @@ changes. The rest of the report body (`docs/parts/`, and the single-file report 
 doc, `README.md` among them, point at that place, by section or by file, and write the value nowhere else. Such places
 are the report body's section 24.2 for the live calibrations, `README.md`'s "Gap assessment" for the self-assessments,
 and an Appendix B item's dated progress notes. Appendix D points at that section of `README.md` for the scores of the
-self-assessments, and names none of them: the next assessment changes nothing in it. A dated record states what held on
-its date, and is not held to this. A review reports such a value written anywhere else.
+self-assessments, and names none of them: the next assessment changes nothing in it. A dated record (`GLOSSARY.md`)
+states what held on its date, and is not held to this. A review reports such a value written anywhere else.
 
 ## An ADR is amended, never rewritten
 
@@ -84,11 +84,11 @@ sentence and its last sentence (`tests/test_version.py`). Which changes add no r
 ## A doc names no version Dependabot bumps
 
 A GitHub Action that `.github/dependabot.yml` keeps up to date is pinned by commit SHA with a `# vX.Y.Z` comment, and
-Dependabot rewrites both in each bump; it cannot edit docs. So a living doc that names such an action names no
-version: it says the action is pinned by SHA and points at the workflows' `# vX.Y.Z` comments
-(`docs/tools-provenance.md`'s Code Scanning table). A dated record (`docs/actions-inventory-<date>.md` and the like)
-names the version of its date. The tools in `tools/versions.lock` are relocked by hand, not by Dependabot, and their
-docs keep naming their versions.
+Dependabot rewrites both in each bump; it cannot edit docs. So a living doc that names such an action names no version:
+it says the action is pinned by SHA and points at the workflows' `# vX.Y.Z` comments (`docs/tools-provenance.md`'s Code
+Scanning table). A dated record (`GLOSSARY.md`; `docs/actions-inventory-<date>.md` and the like) names the version of
+its date. The tools in `tools/versions.lock` are relocked by hand, not by Dependabot, and their docs keep naming their
+versions.
 
 ## A behaviour change commits its mutation list
 
