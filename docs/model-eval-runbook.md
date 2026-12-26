@@ -2,10 +2,10 @@
 
 Two governance items need a host that can reach the three model families' endpoints and hold their
 keys. This repository ships the scripts, parsers, thresholds and report templates, and commits the
-reports of the runs once they have happened: G-9 has live calibrations from 2026-10-08, 2026-12-08, 2026-12-24 and
-2026-12-25, G-8 has no full live run yet (section 4). Nothing below is a substitute for the run itself: a report built
-from fixtures, or a calibration run on mock providers, cannot be labelled `live` (the scripts refuse), so the governance
-checks cannot be satisfied by accident.
+reports of the runs once they have happened: G-9 has live calibrations, and G-8 has had no full live
+run yet (section 4 for both). Nothing below is a substitute for the run itself: a report built from
+fixtures, or a calibration run on mock providers, cannot be labelled `live` (the scripts refuse), so
+the governance checks cannot be satisfied by accident.
 
 ## 1. Prerequisites (both items)
 
