@@ -12,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import governance_check  # noqa: E402
 from governance_check import FAIL, MANUAL, PASS, check_g3, check_g6, check_g8, check_g9, check_g12, render, run_all  # noqa: E402
 
 TODAY = dt.date(2026, 9, 12)
@@ -214,3 +215,20 @@ def test_g12_needs_an_enabled_narrow_psirt_block_and_a_fresh_handshake(tmp_path)
     assert r.status == FAIL and "https" in r.evidence and "過寬" in r.evidence
     cfg.write_text("models: []\n")
     assert check_g12(tmp_path, cfg).status == FAIL
+
+
+@pytest.mark.parametrize("kind", ["missing", "a file"])
+def test_main_refuses_a_mara_home_that_names_no_directory_with_exit_2_and_writes_no_out_file(tmp_path, monkeypatch,
+                                                                                               capsys, kind):
+    workspace, out_file = tmp_path / "no-such-workspace", tmp_path / "governance-check.md"
+    if kind == "a file":
+        workspace.write_text("not a workspace\n", encoding="utf-8")
+    monkeypatch.setenv("MARA_HOME", str(workspace))
+    monkeypatch.setattr(sys, "argv", ["governance_check.py", "--date", TODAY.isoformat(), "--out", str(out_file)])
+    status = governance_check.main()
+    out, err = capsys.readouterr()
+    assert not out_file.exists()
+    assert out == ""
+    assert err.splitlines() == [f"ERROR: the MARA workspace {workspace} (MARA_HOME) does not exist as a directory"]
+    assert status == 2
+    assert workspace.is_file() if kind == "a file" else not workspace.exists()

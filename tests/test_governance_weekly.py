@@ -8,6 +8,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import governance_weekly  # noqa: E402
@@ -26,9 +28,13 @@ def _report(ws: Path, pull: str, head: str, generated_at: object, tokens_in: int
     return path
 
 
-def _weekly(tmp_path: Path, monkeypatch, *args: str) -> int:
-    """main for the week of 2026-11-26; with no --gh of the test's, the gh it meets is the credential guard's."""
-    monkeypatch.setenv("MARA_HOME", str(tmp_path / "ws"))
+def _weekly(tmp_path: Path, monkeypatch, *args: str, workspace: Path | None = None) -> int:
+    """main for the week of 2026-11-26 over MARA_HOME `workspace`, or tmp_path/ws, made when missing (main refuses a
+    MARA_HOME naming no directory); with no --gh of the test's, the gh it meets is the credential guard's."""
+    if workspace is None:
+        workspace = tmp_path / "ws"
+        workspace.mkdir(exist_ok=True)
+    monkeypatch.setenv("MARA_HOME", str(workspace))
     return governance_weekly.main(["--repo", REPO, "--config", str(CONFIG), "--date", "2026-11-26", *args])
 
 
@@ -65,11 +71,11 @@ def _calls(gh: Path) -> list[dict]:
     return [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()] if calls.exists() else []
 
 
-def _run(tmp_path, monkeypatch, gh: Path, *args: str) -> int:
+def _run(tmp_path, monkeypatch, gh: Path, *args: str, workspace: Path | None = None) -> int:
     exe = tmp_path / "gh"
     exe.write_text(f"#!/bin/sh\nexec {sys.executable} {gh} \"$@\"\n", encoding="utf-8")
     exe.chmod(0o755)
-    return _weekly(tmp_path, monkeypatch, "--gh", str(exe), *args)
+    return _weekly(tmp_path, monkeypatch, "--gh", str(exe), *args, workspace=workspace)
 
 
 # first: every test below that runs --dry-run fails as well on a dry run that posts
@@ -161,3 +167,17 @@ def test_a_gh_call_that_fails_or_answers_another_shape_exits_1_with_an_error_lin
     (gh.parent / "open.json").write_text('[{"number": "7"}]', encoding="utf-8")
     assert _run(tmp_path, monkeypatch, gh) == 1
     assert "ERROR: gh issue list: unexpected response shape" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("dry_run", [(), ("--dry-run",)], ids=["posting", "dry-run"])
+def test_a_mara_home_that_names_no_directory_is_refused_with_exit_2_and_no_check_or_gh_call(tmp_path, monkeypatch,
+                                                                                            capsys, dry_run):
+    gh = _gh(tmp_path, '[{"number": 7}]')
+    missing = tmp_path / "no-such-workspace"
+    status = _run(tmp_path, monkeypatch, gh, *dry_run, workspace=missing)
+    out, err = capsys.readouterr()
+    assert _calls(gh) == []
+    assert out == ""
+    assert err.splitlines() == [f"ERROR: the MARA workspace {missing} (MARA_HOME) does not exist as a directory"]
+    assert status == 2
+    assert not missing.exists()

@@ -1,0 +1,32 @@
+focused: [tests/test_governance_weekly.py, tests/test_governance_check.py]
+mutations:
+  - name: governance_weekly runs the checks and calls gh on a MARA_HOME naming no directory
+    file: scripts/governance_weekly.py
+    caught_by: tests/test_governance_weekly.py::test_a_mara_home_that_names_no_directory_is_refused_with_exit_2_and_no_check_or_gh_call
+    old: '    if (error := governance_check.workspace_error(ws)) is not None:'
+    new: '    if (error := governance_check.workspace_error(ws)) is not None and False:'
+  - name: governance_weekly refuses a missing workspace with exit 1, the exit of a gh failure
+    file: scripts/governance_weekly.py
+    caught_by: tests/test_governance_weekly.py::test_a_mara_home_that_names_no_directory_is_refused_with_exit_2_and_no_check_or_gh_call
+    old: '        return 2'
+    new: '        return 1'
+  - name: governance_check runs the checks and writes --out on a MARA_HOME naming no directory
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_check.py::test_main_refuses_a_mara_home_that_names_no_directory_with_exit_2_and_writes_no_out_file
+    old: '    if (error := workspace_error(workspace)) is not None:'
+    new: '    if (error := workspace_error(workspace)) is not None and False:'
+  - name: governance_check refuses a missing workspace with exit 1, the exit of a failing check
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_check.py::test_main_refuses_a_mara_home_that_names_no_directory_with_exit_2_and_writes_no_out_file
+    old: '        return 2'
+    new: '        return 1'
+  - name: a MARA_HOME naming a file is taken for a workspace
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_check.py::test_main_refuses_a_mara_home_that_names_no_directory_with_exit_2_and_writes_no_out_file
+    old: '    if workspace.root.is_dir():'
+    new: '    if workspace.root.exists():'
+  - name: the error line of a MARA_HOME naming no directory does not name the path
+    file: scripts/governance_check.py
+    caught_by: tests/test_governance_check.py::test_main_refuses_a_mara_home_that_names_no_directory_with_exit_2_and_writes_no_out_file
+    old: '    return f"ERROR: the MARA workspace {workspace.root} (MARA_HOME) does not exist as a directory"'
+    new: '    return "ERROR: the MARA workspace (MARA_HOME) does not exist as a directory"'

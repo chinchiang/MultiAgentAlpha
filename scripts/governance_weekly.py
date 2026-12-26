@@ -21,8 +21,10 @@ The comment is posted to every open issue of --repo labelled governance-check or
 labelled, the label created first, as .github/workflows/governance.yml does for this repository's own check. --dry-run
 prints the comment and calls no gh.
 
-Exit 0 when the comment was posted or printed, whatever the checks say (the comment holds them); 1 when a gh call
-fails or answers in a shape not read (an ERROR line on stderr, which cron mails).
+Exit 0 when the comment was posted or printed, whatever the checks say (the comment holds them); 1 when a gh call fails
+or answers in a shape not read; 2 when MARA_HOME names no existing directory, refused before any check runs and any gh
+is called, --dry-run or not (argparse's usage errors exit 2 as well). Exit 1 and the refusal's exit 2 write an ERROR line
+on stderr, which cron mails; the refusal's names the path.
 """
 
 from __future__ import annotations
@@ -133,6 +135,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--gh", default="gh", help=argparse.SUPPRESS)  # a stand-in gh (tests)
     a = ap.parse_args(argv)
+    if (error := governance_check.workspace_error(ws)) is not None:
+        print(error, file=sys.stderr)
+        return 2
     root, config = a.root.resolve(), a.config.resolve()
     results = governance_check.run_all(root, config, a.date, ws)
     table = governance_check.render(results, root=root, config_path=config, date=a.date.isoformat(),
