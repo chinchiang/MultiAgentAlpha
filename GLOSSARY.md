@@ -166,6 +166,11 @@ The judges of a review as their votes are counted: one judge family each, the we
 _中文_: 評審團
 _Avoid_: panel (see Panel: every model the config names, reviewers included), judges (the judges are the models; the jury is how their votes count)
 
+**Judge family**:
+A model family whose model the config names in the judge role, one judge per family (policy P3): the jury counts its votes on a finding by its weight, discounted when the family is among the finding's finders or a co-reporting family, and a judge family independent of the finding (of its finders and its co-reporting families), with one valid vote in each pass, counts toward the quorum (`gate.min_independent_judges`).
+_中文_: judge 家族
+_Avoid_: 裁決者 (the Adjudicator, a person), 評審家族, 獨立評審 and 獨立 judge (for an independent judge family)
+
 **Co-reporting family**:
 A family that reported the same weakness at the same place, in the same dimension, as a finding, in a finding the reviewer round kept apart from it because one quote is verified and the other is not. For who judges the finding it counts as a finder: it is not independent of the finding, its vote carries the self-family discount, and the skeptic and red team are picked outside it. It is not a finder for what reads how many families support the finding: finder corroboration, the agreeing families of evidence tier B, and the families the human queue says found it.
 _中文_: 同處回報家族
@@ -213,7 +218,7 @@ _Avoid_: recommended weight, calibrated weight, adopted weight (a weight is adop
 
 **Lone judge family**:
 A judge family that votes, in both passes, the other way from every other judge family that votes on a finding (its independent judges whose replies were not voided). Policy P4 refuses judge weights under which a lone judge family decides the jury outcome; which sets of judges it reads, and when a vote decides, is in docs/adr/0015-lone-judge-family.md, and `mara.scoring.jury.lone_family_decisions` lists those decisions.
-_中文_: 單獨異議評審家族
+_中文_: 單獨異議 judge 家族
 _Avoid_: dissenter, minority judge, outlier family (it is one family against all the others, not a minority of several)
 
 **Jury outcome**:
