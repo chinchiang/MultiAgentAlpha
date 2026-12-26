@@ -1,6 +1,6 @@
 # 人工佇列、裁決與版本綁定（G-11）
 
-2026-09-18 起，人工佇列直接使用 L5 的 `needs_human`／`human_reasons`，與閘門共用已套用 backlog 收緊的結果。原因包括獨立評審不足、缺漏或重複回票、無效 CVSS、意見分歧、正反序不一致、以及高嚴重度 C 級 finding。待判項目會阻擋完整審查，不會因佇列超量而消失。
+2026-09-18 起，人工佇列直接使用 L5 的 `needs_human`／`human_reasons`，與閘門共用已套用 backlog 收緊的結果。原因包括獨立評審不足、缺漏或重複回票、無效 CVSS、意見分歧、正反序不一致、以及高嚴重度 C 級 finding；在政策 P8 允許無監督的不採納之前，每個不採納與剔除的 finding 也為不採納覆核進入佇列（`GLOSSARY.md` 的 Rejection review）。待判項目會阻擋完整審查，不採納覆核不會；兩者都不會因佇列超量而消失。
 
 ## 輸出與識別
 
@@ -43,4 +43,4 @@ python3 scripts/human_queue_issues.py --repo owner/repo --sync-decisions --dry-r
 `tighten_alpha_step` 為 0，一致度門檻不變。`tighten_exclude_tier_c: true` 使 C 級 finding 不再單因達指定嚴重度而須由人工裁決。
 其他須由人工裁決的情況與不採納覆核仍適用。審查報告的 `human_queue_tightening` 記錄當時的 backlog（未知時為 null）、是否收緊與生效的門檻，`report.md` 的 Human queue 一節列出同一行。歷史設定名 `gate.human_threshold_alpha`／`tighten_alpha_step` 暫保留相容性；待判結果始終保留在佇列中。`human_queue.enabled: false` 只關閉佇列檔案，不能關閉阻擋判定。
 
-CI 的 human-queue job 僅於 main push、測試通過後執行，具 `issues: write` 而無 `contents: write`。除非儲存庫變數 `MARA_HUMAN_QUEUE_ISSUES=true`，它維持 dry-run。裁決 artifact 必須由負責人核對後保存；本次修正未建立對外工單或填造訓練紀錄。
+CI 的 human-queue job 僅於 main push、測試通過後執行，具 `issues: write` 而無 `contents: write`。除非儲存庫變數 `MARA_HUMAN_QUEUE_ISSUES=true`，它維持 dry-run。裁決 artifact 必須由負責人核對後保存；本 repo 尚未建立對外工單，訓練登錄表也是空的（`training/records.yaml`）。

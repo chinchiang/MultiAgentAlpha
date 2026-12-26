@@ -49,4 +49,4 @@ python3 scripts/psirt_ops.py status
 
 `python3 scripts/psirt_ops.py handshake --dry-run` 在 `psirt` 區塊啟用後（`webhook_url`、`product`、`token_env`）只顯示測試 payload；出廠設定關閉 PSIRT，此時它印出 `ERROR: psirt.enabled is false; enable the block ... first` 並要求先啟用。正式握手需要組織提供端點與環境變數中的 token；`send_psirt` 與 `run_handshake` 皆以顯式 `httpx.HTTPTransport()` 停用 `HTTP_PROXY`／`HTTPS_PROXY`／`ALL_PROXY`（同時保留 `SSL_CERT_FILE`／`SSL_CERT_DIR`，避免境內 P9 webhook 被導經外部代理）；回應僅保存狀態碼及固定錯誤碼，不保存遠端回應本文。
 
-G-12 要求設定完整、近期成功的握手及 ledger 無已知逾期階段。這些檢查不證明組織已辨識所有事件，也不證明法定通報已合規完成。`tests/test_psirt.py` 與 `tests/test_security_regressions.py` 使用合成事件和 MockTransport 驗證時鐘、去重、更新與傳送；本次修正未聯繫真實 PSIRT 或主管機關。
+G-12 要求設定完整、近期成功的握手及 ledger 無已知逾期階段。這些檢查不證明組織已辨識所有事件，也不證明法定通報已合規完成。`tests/test_psirt.py` 與 `tests/test_security_regressions.py` 使用合成事件和 MockTransport 驗證時鐘、去重、更新與傳送；本 repo 未聯繫過真實 PSIRT 或主管機關，出廠設定的 `psirt.enabled` 為 false。

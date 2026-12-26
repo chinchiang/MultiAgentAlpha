@@ -76,17 +76,20 @@ not started, so all three fail today with precise reasons.
   (`gate_enforced`) are report fields of their own too.
 - `scripts/rollout_phase.py`:
   - `status`: phase, days in phase, due date, problems.
-  - `baseline --runs <dirs> --out docs/rollout-baseline-<date>.md`: aggregates every `report.json`
-    into the baseline the report requires at the end of the shadow phase (findings per review, tier
-    mix, the jury outcomes accepted / rejected / dropped / needing a human, gate would-block rate,
-    human-queue size, token cost, false-positive rate from decisions). A report that does not say
-    whether its gate passed counts as blocked.
+  - `baseline --runs <dirs> --out <workspace>/pilot/rollout-baseline-<date>.md` (without `--out` it
+    writes under `docs/`, which is published; `docs/pilot-runbook.md`, section 5): aggregates every
+    `report.json` into the baseline the report requires at the end of the shadow phase (findings per
+    review, tier mix, the jury outcomes accepted / rejected / dropped / needing a human, gate
+    would-block rate, human-queue size, token cost, false-positive rate from decisions). A report
+    that does not say whether its gate passed counts as blocked.
     A baseline that includes mock-mode reviews says so and cannot support advancing.
   - `advance --to shadow|advisory|blocking`: checks time in phase, the baseline report and (for blocking) a
     live calibration that governance check G-9 accepts (front matter `mode: live`, younger than 90
     days, covering every production family), then prints the config change; it never edits the config.
-- `check_g10` fails while `not_started`; in `shadow` it fails once the phase is a month past its
-  planned end without advancing; in `advisory` and `blocking` it requires the baseline report.
+- `check_g10` fails while `not_started`, and in any later phase when `started_on` is missing, not a
+  date or in the future; in `shadow` and in `advisory` it fails once the phase is a month past its
+  planned end (`shadow_months`, `advisory_months`) without advancing; in `advisory` and `blocking`
+  it requires the baseline report.
 
 ## What still needs a person
 

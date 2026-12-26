@@ -37,7 +37,7 @@ L0 必須在隔離的 runner 上執行，與 L2 到 L4 的模型呼叫分屬不�
 
 ### 6.2 L1：情境建構層
 
-L1 分兩部分，兩者都只產出事實。第一部分是確定性的 repo map：git 目標（儲存庫根目錄，或某個儲存庫 HEAD 中追蹤的子目錄）只收 `git ls-files --cached` 列出的已追蹤檔案（git 應能回答卻無法回答時即 fail-closed），不是 git 目標的目錄則走訪其下全部檔案、略過 `.git` 與產生的目錄（如 `build/`、`node_modules/`）；它列出檔案樹、語言、HTTP 入口點（flask、fastapi、express 的路由字串）、依賴清單與 CI/CD workflow 檔；看起來像憑證存放處的檔案與校準答案檔被排除在 bundle 之外，其餘檔案中的機密值在送出前以程式替換為 `[REDACTED]`。第二部分是選用的 Context Agent。未設定此角色時，審查者直接讀取 bundle，不產生 `context.json`。啟用時，對每個 batch 呼叫一次模型，產出四類事實，即容器、外部系統、信任邊界與資料儲存，每類最多 12 項，每項都必須附可驗證的逐字引用，驗證不過即丟棄並計數。任何一次拒答、canary 回應或不可用的輸出都使整個視圖作廢並標記審查不完整，絕不虛構架構。這些事實以標示為資料的 `<derived_data kind="context_facts">` 區塊提供給 architecture 與 authn_authz 兩個面向的 reviewer；引用只證明文字存在，而那是攻擊者可寫的 repo 內容，所以它不被稱為「可信事實」。同一種圍欄也用在交給 L3 與 L4 的 finding：它們的逐字引用同樣是 repo 內容。
+L1 分兩部分，兩者都只產出事實。第一部分是確定性的 repo map：git 目標（儲存庫根目錄，或某個儲存庫 HEAD 中追蹤的子目錄）只收 `git ls-files --cached` 列出的已追蹤檔案（git 應能回答卻無法回答時即 fail-closed），不是 git 目標的目錄則走訪其下全部檔案、略過 `.git` 與產生的目錄（如 `build/`、`node_modules/`）；它列出檔案樹、語言、HTTP 入口點（flask、fastapi、express 的路由字串）、依賴清單與 CI/CD workflow 檔；看起來像憑證存放處的檔案與校準答案檔被排除在 bundle 之外，其餘檔案中的機密值在送出前以程式替換為 `[REDACTED]`。第二部分是選用的 Context Agent。未設定此角色時，審查者直接讀取 bundle，不產生 `context.json`。啟用時，對每個 batch 呼叫一次模型，產出四類事實，即容器、外部系統、信任邊界與資料儲存，每類最多 12 項，每項都必須附可驗證的逐字引用，驗證不過的項目與無效輸出被丟棄並計數（不是物件的元素直接略過），而且都使審查不完整；任何一次拒答、canary 回應或作廢回覆則使整個視圖作廢，審查同樣不完整，絕不虛構架構。這些事實以標示為資料的 `<derived_data kind="context_facts">` 區塊提供給 architecture 與 authn_authz 兩個面向的 reviewer；引用只證明文字存在，而那是攻擊者可寫的 repo 內容，所以它不被稱為「可信事實」。同一種圍欄也用在交給 L3 與 L4 的 finding：它們的逐字引用同樣是 repo 內容。
 
 L1 同時做一件與偏誤有關的事：隔絕作者訊號。雛型根本不讀取 commit message、作者名稱與 PR 描述，因此它們不進入 L2 的輸入；檔案內「這段程式碼已經通過審查」之類的註解則留在被包裹的資料中，由共通規則把它當成資料，甚至當成 finding 處理，而不是當成結論。Anthropic 的 Sharma 等人在 ICLR 2024 證明五個當代 AI 助理都一致地表現出諂媚（sycophancy），因為「符合使用者觀點」是人類偏好判斷中最具預測力的特徵之一，依偏好模型最佳化有時會犧牲真實性、換取諂媚【已證實（ICLR 2024）｜B55】。一個被告知「前一位審查者沒發現問題」的審查者傾向於也不發現問題；L1 不讀取這些訊號，讓它們根本到不了 L2。
 
@@ -91,7 +91,7 @@ L5 不呼叫任何模型。它做四件事：（1）用移植自 FIRST 參考實
 
 ### 7.2 OpenAI 相容端點作為自架模型的共通介面
 
-雛型對自架的家族使用同一個 provider（初版是 DeepSeek 與 Nemotron；v0.4.2 起的正式面板是組織內網自架的 GLM，DeepSeek 改當冷備援）：以 httpx 呼叫 `/v1/chat/completions`，以 `response_format: json_schema` 要求結構化輸出，回傳的文字再由呼叫端以 pydantic 重新驗證。這個選擇有三個理由：vLLM、NIM 與 SGLang 都提供這個介面；不引入任何廠商 SDK 讓「換掉一個家族」只需改設定檔；同一個介面讓校準迴圈可以公平地比較家族。Claude 則使用官方 anthropic SDK。直接連 Anthropic API 時以 `output_config.format` 取得受 schema 約束的 JSON；經 Amazon Bedrock 時，Opus 5／5.5 拒絕 `output_config.format` 與強制的 `tool_choice`（2026-10-07 實測，每次呼叫 HTTP 400），因此 v0.4.4 起改為讓模型呼叫唯一的 `submit_result` 工具（`tool_choice: auto`），以工具的 input 傳回答案；這份 JSON 不受語法約束，與 OpenAI 相容端點一樣由 agents 的 pydantic 模型重新驗證，工具呼叫前後的文字也保留下來供 canary 檢查。兩條路徑都在 `stop_reason` 為 refusal 時把該次呼叫記為拒答（棄權）而非空回覆。每個 provider 只回報廠商的停止原因與文字，回覆結果由 `mara.exchange` 為每個家族統一分類：截斷、無法解析的回覆、空回覆、拒答與錯誤分開記錄，各自怎麼計數見 `docs/adr/0001-reply-outcome-accounting.md`（例如截斷不計入模型、無法解析的回覆是模型的無效輸出、空回覆依角色解讀），任何一種都會讓該次審查標記為不完整；OpenAI 相容 provider 另以 temperature 0 呼叫、忽略代理伺服器環境變數，對暫時性錯誤（408、429、5xx）最多重試三次（指數退避或依 `Retry-After`，上限 30 秒），設定檔也只接受 https 或僅限 loopback 的 http 端點。v0.4.2 另新增 Gemini API 的 provider（REST 呼叫 `generateContent`、以 `responseJsonSchema` 要求結構化輸出、思考段落不解析；`MAX_TOKENS` 記為截斷，`blockReason` 與安全類停止記為拒答，沒有答案的回覆是空回覆，重試規則與 OpenAI 相容 provider 相同）；OpenAI 相容 provider 同時新增 `ca_bundle`，讓 IEC 內部 CA 簽發的端點憑證只被加入預設信任清單，不取代也不關閉驗證。第 20 章依這個正式面板比較家族；三個家族於 2026-10-08 第一次以真實模型完成校準（附錄B 第 71 項）。
+雛型對自架的家族使用同一個 provider（初版是 DeepSeek 與 Nemotron；v0.4.2 起的正式面板是組織內網自架的 GLM，DeepSeek 改當冷備援）：以 httpx 呼叫 `/v1/chat/completions`，以 `response_format: json_schema` 要求結構化輸出，回傳的文字再由呼叫端以 pydantic 重新驗證。這個選擇有三個理由：vLLM、NIM 與 SGLang 都提供這個介面；不引入任何廠商 SDK 讓「換掉一個家族」只需改設定檔；同一個介面讓校準迴圈可以公平地比較家族。Claude 則使用官方 anthropic SDK。直接連 Anthropic API 時以 `output_config.format` 取得受 schema 約束的 JSON；經 Amazon Bedrock 時，Opus 5／5.5 拒絕 `output_config.format` 與強制的 `tool_choice`（2026-10-07 實測，每次呼叫 HTTP 400），因此 v0.4.4 起改為讓模型呼叫唯一的 `submit_result` 工具（`tool_choice: auto`），以工具的 input 傳回答案；這份 JSON 不受語法約束，與 OpenAI 相容端點一樣由 agents 的 pydantic 模型重新驗證，工具呼叫前後的文字也保留下來供 canary 檢查。兩條路徑都在 `stop_reason` 為 refusal 時把該次呼叫記為拒答（棄權）而非空回覆。每個 provider 只回報廠商的停止原因與文字，回覆結果由 `mara.exchange` 為每個家族統一分類：截斷、無法解析的回覆、空回覆、拒答與錯誤分開記錄，各自怎麼計數見 `docs/adr/0001-reply-outcome-accounting.md`（例如截斷不計入模型、無法解析的回覆是模型的無效輸出、空回覆依角色解讀），任何一種都會讓該次審查標記為不完整；OpenAI 相容 provider 另以 temperature 0 呼叫、忽略代理伺服器環境變數；遇到暫時性錯誤（逾時與傳輸錯誤，以及 408、429、500、502、503、504、529），最多送出 `max_attempts` 次請求（第一次也算在內；每個模型可設 1 到 10，預設 3 次，即最多重試兩次），以指數退避或依 `Retry-After` 等待，上限 30 秒，設定檔也只接受 https 或僅限 loopback 的 http 端點。v0.4.2 另新增 Gemini API 的 provider（REST 呼叫 `generateContent`、以 `responseJsonSchema` 要求結構化輸出、思考段落不解析；`MAX_TOKENS` 記為截斷，`blockReason` 與安全類停止記為拒答，沒有答案的回覆是空回覆，重試的錯誤種類與等待方式與 OpenAI 相容 provider 相同，但次數固定為預設的 3 次，不能逐模型設定）；OpenAI 相容 provider 同時新增 `ca_bundle`，讓 IEC 內部 CA 簽發的端點憑證只被加入預設信任清單，不取代也不關閉驗證。第 20 章依這個正式面板比較家族；三個家族於 2026-10-08 第一次以真實模型完成校準（附錄B 第 71 項）。
 
 ### 7.3 可抽換性是採購需求，不是工程偏好
 
@@ -125,7 +125,7 @@ L5 不呼叫任何模型。它做四件事：（1）用移植自 FIRST 參考實
 
 ## 第 9 章　Prompt Injection 防線
 
-本架構對 prompt injection 的防線有五道，全部在雛型中實作。
+本架構對 prompt injection 的防線有五道；前四道在每次審查中執行，第五道的執行與判讀工具（`scripts/model_eval.py`）已實作，但只對三個家族跑過小樣本，完整評測尚未執行（治理檢查 G-8 因此不通過）。
 
 第一道是資料與指令的分離。受審內容以 `<untrusted_repository_data>` 包裹並逐行編號，system prompt 明示其中一切都是資料。OWASP 指出這無法完全緩解 LLM01【已證實｜B43】，所以它只是第一道。
 

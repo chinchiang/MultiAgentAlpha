@@ -6,7 +6,7 @@ LLM 給出的數字分數不可信。《Overconfidence in LLM-as-a-Judge》系�
 
 ### 11.2 單一 finding 的四個維度
 
-**嚴重度（Severity）。** 由 L2 reviewer 提供 CVSS 4.0 基礎向量（AV、AC、AT、PR、UI、VC、VI、VA、SC、SI、SA 十一個指標），L5 以移植自 FIRST 參考實作的計算器算分。CVSS 4.0 規範於 2023 年 11 月 1 日發布，分為 Base、Threat、Environmental、Supplemental 四組指標，並以 CVSS-B、BT、BE、BTE 命名法標示套用了哪幾組【已證實｜C12.1】。雛型的計算器逐字重現 FIRST 的 MacroVector 查表（270 個 MacroVector）、EQ 最高向量表與嚴重度深度表，並以 FIRST 官方 JavaScript 產生的 28 組參考向量（含 12 組進位邊界）做迴歸測試，全數一致。2026 年 10 月另以 FIRST 參考實作對全部 419,904 個 base×E 向量做了一次性的窮舉比對，找出並修正一個捨入差異：原本的計算器在 14,166 個向量上少算 0.1，改為與參考實作的 `Math.round` 相同的四捨五入後完全一致。窮舉比對的成本太高，未納入日常測試，只留下邊界向量作迴歸。L4 judge 的嚴重度意見另存為 `operational_severity`，不覆寫 CVSS 計算出的嚴重度。向量由單一 reviewer 填寫，judge 在盲化視圖中看不到它，所以閘門、C 級規則、面向分數與 PSIRT 觸發讀的是兩者中較高的一個（閘門嚴重度，gate severity）：單一模型填低向量，或評審團一致說低，都不足以讓一個被採納的 finding 不擋閘門。reviewer 的向量只能帶 Base（與不影響分數的 Supplemental）指標，帶 Threat 或 Environmental 指標者視為無效項目，因為那兩組只會把分數往下修（`/MVC:N/MVI:N/MVA:N` 可把 9.3 變成 0.0）；多個家族回報同一處時保留分數最高的向量。無效向量會被拒收；防禦性回退為 `Unknown` 與空分數，轉人工處理，不能以 0 分解除阻擋。
+**嚴重度（Severity）。** 由 L2 reviewer 提供 CVSS 4.0 基礎向量（AV、AC、AT、PR、UI、VC、VI、VA、SC、SI、SA 十一個指標），L5 以移植自 FIRST 參考實作的計算器算分。CVSS 4.0 規範於 2023 年 11 月 1 日發布，分為 Base、Threat、Environmental、Supplemental 四組指標，並以 CVSS-B、BT、BE、BTE 命名法標示套用了哪幾組【已證實｜C12.1】。雛型的計算器逐字重現 FIRST 的 MacroVector 查表（270 個 MacroVector）、EQ 最高向量表與嚴重度深度表，並以 FIRST 官方 JavaScript 產生的 28 組參考向量（含 12 組進位邊界）做迴歸測試，全數一致。2026 年 10 月另以 FIRST 參考實作對全部 419,904 個 base×E 向量做了一次性的窮舉比對，找出並修正一個捨入差異：原本的計算器在 14,166 個向量上少算 0.1，改為與參考實作的 `Math.round` 相同的四捨五入後完全一致。窮舉比對的成本太高，未納入日常測試，只留下邊界向量作迴歸。L4 judge 的嚴重度意見另存為 `operational_severity`，不覆寫 CVSS 計算出的嚴重度。向量由單一 reviewer 填寫，judge 在盲化視圖中看不到它，所以閘門、C 級規則、面向分數與 PSIRT 觸發讀的是兩者中較高的一個（閘門嚴重度，gate severity）：單一模型填低向量，或評審團一致說低，都不足以讓一個被採納的 finding 不擋閘門。reviewer 的向量只能帶 Base（與不影響分數的 Supplemental）指標，帶 Threat 或 Environmental 指標者視為無效輸出，因為那兩組只會把分數往下修（`/MVC:N/MVI:N/MVA:N` 可把 9.3 變成 0.0）；多個家族回報同一處時保留分數最高的向量。無效向量在 L2 建立 finding 時就被丟棄並計為無效輸出（`invalid_findings_dropped`），審查因此標記為不完整；到達 L5 的向量都能算分，不存在以 0 分解除阻擋的路徑。
 
 **可利用性（Exploitability）。** 依 finding 的類型分流。依賴類 finding 的目標設計以 EPSS 分數與 KEV 是否收錄為準，兩者都由工具查詢而非模型回憶；EPSS（現行 v5，2026 年 6 月 15 日起）只能作為「可能性」軸【已證實｜C6.7】。程式碼類 finding 以 L3 Red Team 的類別（yes、conditional、no、unknown）與 L2 的可達性判斷（reachable、conditional、unreachable、unknown）為準。
 
@@ -57,15 +57,15 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 
 ### 12.3 來源證據的三要件
 
-每個 finding 必須有：檔案路徑、行號、3 到 400 字元的逐字引用。L5 的驗證是確定性的：引用的文字（正規化空白後）必須出現在該檔案該行的 ±3 行內。這個檢查便宜、無法被說服、而且直接打擊最常見的幻覺型態。SecLLMHolmes 顯示模型對變數名稱極為敏感【A116】；來源證據驗證讓「引用一段看起來很像但不存在的程式碼」變成 D 級。在 fixture 上，mock 的 Anthropic 家族刻意產出一個引用不存在程式碼的 SQL injection finding。它在管線中因引用無法驗證而未被自動採納，判為最低的 D 級並送人工裁決，也被 Skeptic 否證（指出該行使用參數化查詢）；但兩個獨立的 judge 家族（judge 不審自家產出）在盲化視圖下正反序都判為 true_positive。這說明 judge 只看主張與摘錄時無法識破捏造，真正有效的防線是確定性的來源驗證；把 judge 當成最後一道防線是錯的。
+每個 finding 必須有：檔案路徑、行號、3 到 400 字元的逐字引用。驗證是確定性的，在 L2 建立 finding 時執行：引用的文字（正規化空白後）必須出現在該檔案該行的 ±3 行內，且含字母或數字；除非引用的就是整行，還須至少有 8 個非空白字元；L5 依結果指定證據層級。這個檢查便宜、無法被說服、而且直接打擊最常見的幻覺型態。SecLLMHolmes 顯示模型對變數名稱極為敏感【A116】；來源證據驗證讓「引用一段看起來很像但不存在的程式碼」變成 D 級。在 fixture 上，mock 的 Anthropic 家族刻意產出一個引用不存在程式碼的 SQL injection finding。它在管線中因引用無法驗證而未被自動採納，判為最低的 D 級並送人工裁決，也被 Skeptic 否證（指出該行使用參數化查詢）；但兩個獨立的 judge 家族（judge 不審自家產出）在盲化視圖下正反序都判為 true_positive。這說明 judge 只看主張與摘錄時無法識破捏造，真正有效的防線是確定性的來源驗證；把 judge 當成最後一道防線是錯的。
 
 ### 12.4 模型輸出的三重驗證
 
-模型的每個輸出經過 schema 驗證（pydantic，欄位長度、列舉值、正規表示式）、來源證據驗證（第 12.3 節）與標準 ID 驗證（第 12.2 節）。任何一項失敗都不會讓整批輸出作廢，而是讓該個別項目被丟棄並記錄；雛型的偏誤稽核輸出 `invalid_findings_dropped`、`findings_with_unverified_quotes`（含依家族分列）、`standard_refs_stripped`、`unknown_cwe`，以及 Skeptic、Red Team、context 各自的無效項目與截斷計數，它們是各家族「說話可不可信」的直接量測。
+模型的每個輸出經過 schema 驗證（pydantic，欄位長度、列舉值、正規表示式）、來源證據驗證（第 12.3 節）與標準 ID 驗證（第 12.2 節）。reviewer 與 context 的輸出不會因一項失敗而整批作廢：schema 不符的項目被丟棄並計為無效輸出，引用未通過驗證的 finding 保留為 D 級、交人工裁決，不存在的標準 ID 只被剝除；三者都記入偏誤稽核。Skeptic、Red Team 與 judge 的回覆只要含一個無效輸出就整份作廢並計數。雛型的偏誤稽核輸出 `invalid_findings_dropped`、`findings_with_unverified_quotes`（含依家族分列）、`standard_refs_stripped`、`unknown_cwe`，以及 Skeptic、Red Team、context 各自的無效輸出與截斷計數，它們是各家族「說話可不可信」的直接量測。
 
 ### 12.5 拒答與棄權的處理
 
-模型會拒答，尤其在攻擊性的內容上【B39】。本架構把拒答視為棄權而非零 finding：reviewer 拒答時該面向由其他家族覆蓋，稽核記錄 `reviewer_refusals`；judge 拒答時該家族在該批 finding 上沒有票；若因此獨立家族不足，該 finding 轉人工佇列。任何角色的拒答都使整份審查標為不完整。單一 finding 的分歧以家族一致度（agreement proxy，眾數占比的機遇校正）判斷；整批層級則以能處理缺值的 Krippendorff's α 量測（這是選 α 而不選 Cohen's κ 的原因【已證實（處理缺值的部分）｜B72】），並把每個 finding 的每個 judge 家族視為一個評分者，正反序兩次先取平均，不重複計為兩個評分者。Fixture 中 mock 的 Nemotron 家族刻意拒答，用來驗證 `review_status=incomplete`、`overall_score=null` 與閘門阻擋；其餘家族的輸出仍保留，但不冒稱完整審查。
+模型會拒答，尤其在攻擊性的內容上【B39】。本架構把拒答視為棄權而非零 finding：reviewer 拒答時該面向由其他家族覆蓋，稽核記錄 `reviewer_refusals`；judge 拒答時該家族在該批 finding 上沒有票；若因此獨立家族不足，該 finding 轉人工佇列。任何角色的拒答都使整份審查標為不完整。單一 finding 的分歧以家族一致度（agreement proxy，眾數占比的機遇校正）判斷；整批層級則以能處理缺值的 Krippendorff's α 量測（這是選 α 而不選 Cohen's κ 的原因【已證實（處理缺值的部分）｜B72】），並把每個 finding 的每個 judge 家族視為一個評分者：正反序裁決相同時取該裁決，不同時在該 finding 上記為缺值，不重複計為兩個評分者。Fixture 中 mock 的 Nemotron 家族刻意拒答，用來驗證 `review_status=incomplete`、`overall_score=null` 與閘門阻擋；其餘家族的輸出仍保留，但不冒稱完整審查。
 
 ### 12.6 本報告自身的證據分級
 
@@ -83,7 +83,7 @@ DREAD（Damage、Reproducibility、Exploitability、Affected users、Discoverabi
 | 4 | 錨定偏誤 | 2026 年錨定研究【B13】 | judge 看不到任何分數、信心、CVSS 向量與其他 judge 的意見 | `bias/blinding.py` | 無需指標（結構性消除） |
 | 5 | 權威與從眾偏誤 | LLMs-as-Judges survey【B12】；通訊系統研究【B16】 | 不顯示引用數量、語氣或「多數同意」；judge 之間無通訊（MARS 的獨立審查者拓樸【B30】） | `agents/judge.py` | 無需指標 |
 | 6 | 諂媚（sycophancy） | Sharma et al. ICLR 2024【B55】 | L1 不讀取作者、commit message、PR 描述；prompt 禁止推測作者意圖 | `context/repo_map.py` | 無需指標 |
-| 7 | 相關錯誤（家族間錯誤重疊） | Goel et al. ICML 2025【B17】；Kim et al. ICML 2025【B18】 | 家族多樣性是設定檔的硬約束；持續量測 judge 家族兩兩一致率；一致率過高的家族應在校準時折減權重（雛型僅量測，尚未折減） | `bias/diversity.py`、`config.py` | `judge_agreement[家族~家族]`、全域 α |
+| 7 | 相關錯誤（家族間錯誤重疊） | Goel et al. ICML 2025【B17】；Kim et al. ICML 2025【B18】 | 家族多樣性是設定檔的硬約束；持續量測 judge 家族兩兩一致率；一致率過高的家族應在校準時折減權重（雛型僅量測，尚未折減） | `bias/diversity.py`、`policy.py`（政策 P3） | `judge_agreement[家族~家族]`、全域 α |
 | 8 | 過度自信 | Tian et al.【B34】 | 自報信心不進入任何計算，只作為校準的觀察值 | `schemas.Finding.model_confidence` | 校準時比對自報信心與實際精確度（雛型未實作） |
 | 9 | 訓練資料過時與套件幻覺 | Spracklen et al. USENIX Sec 2025【C6.10】；NVD 政策【C2.7】 | 外部事實須有工具依據，EPSS 與 KEV 的導入進度見第 11 章 | `tools/`、reviewer_dependencies prompt | `standard_refs_stripped` |
 | 10 | Prompt injection | OWASP LLM01:2025【B43】；審稿注入研究【B49】 | untrusted 包裹、canary、不執行、來源驗證 | `agents/base.py` | `canary_echoes`、`skeptic_canary_echoes`、`redteam_canary_echoes` |
