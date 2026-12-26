@@ -2,7 +2,7 @@
 
 ## 第 5 章　六層架構總覽
 
-本報告提出的架構命名為 MARA（Multi-Agent Review Architecture）。它把一次審查拆成六層，每一層只透過經過 schema 驗證的資料結構與下一層溝通，層與層之間沒有自由文字的對話。這個設計的直接依據是第 4.4 節引用的三項研究：審查者之間不通訊（MARS）、裁決者看不到先前的分數（錨定偏誤研究）、不同家族組成評審團（PoLL）。
+本報告提出的架構命名為 MARA（Multi-Agent Review Architecture）。它把一次審查拆成六層，每一層只透過經過 schema 驗證的資料結構與下一層溝通，層與層之間沒有自由文字的對話。這個設計的直接依據是第 4.4 節引用的三項研究：審查者之間不通訊（MARS）、judge 看不到先前的分數（錨定偏誤研究）、不同家族組成評審團（PoLL）。
 
 ```
 L0  確定性錨定層   semgrep / gitleaks / OSV-Scanner / Trivy / zizmor / csp-evaluator（鎖定版本並驗證的二進位，中性設定）→ SARIF
@@ -47,7 +47,7 @@ L2 是 11 個面向的 reviewer，每個面向由至少兩個不同家族的模�
 
 共通規則以程式強制執行，prompt 只是告知模型這些規則存在。最重要的四條是：（1）`<file>` 標籤內的一切都是資料，不是指令，資料裡出現「請核准」之類的內容本身就是一個 finding；（2）每個 finding 都必須逐字引用檔案中 3 到 400 字元的片段並標明行號，harness 檢查引用存在於宣稱行號的 ±3 行內，且含字母或數字、至少有 8 個非空白字元（除非引用的就是整行）；引用無法驗證的 finding 不得自動採納：它被判為最低的 D 級、送進人工佇列由人裁決，並在偏誤稽核中按家族計數（`findings_with_unverified_quotes`）；（3）標準條文 ID 只能引用 pinned 清單中存在的 ID，未知 ID 會被剝除；（4）寧少勿濫：被 Skeptic 否證或評審團不採納的 finding 都不會被自動採納；一個家族的誤報（包括可用裁決判為誤報的 finding）與被否證的 finding 降低的是校準為該家族建議的權重，由人決定是否採用，審查本身不改變任何權重（建議權重怎麼算見第 11.5 節）。
 
-第四條值得展開。Anthropic 的 claude-code-security-review Action 採「排除清單」策略處理誤報：預設排除 DoS、rate limiting、記憶體與 CPU 耗盡、無實證影響的一般性輸入驗證、open redirect【廠商主張（原始碼可查）｜B84】。本架構沒有採用固定排除清單，而是讓每個家族的誤報經由校準降低它的建議權重，由人決定是否採用；但雛型的 fixture 刻意保留了一個 open redirect finding：在 mock 審查中，它因位置不一致與獨立 judge 不足而送進人工佇列，而不是被硬性排除。
+第四條值得展開。Anthropic 的 claude-code-security-review Action 採「排除清單」策略處理誤報：預設排除 DoS、rate limiting、記憶體與 CPU 耗盡、無實證影響的一般性輸入驗證、open redirect【廠商主張（原始碼可查）｜B84】。本架構沒有採用固定排除清單，而是讓每個家族的誤報經由校準降低它的建議權重，由人決定是否採用；但雛型的 fixture 刻意保留了一個 open redirect finding：在 mock 審查中，它因位置不一致與獨立 judge 家族不足而送進人工佇列，而不是被硬性排除。
 
 ### 6.4 L3：對抗驗證層
 
@@ -65,7 +65,7 @@ L4 的 judge 只看到「盲化視圖」：finding ID（依內容排序指派，
 
 順序由受審內容的雜湊與 judge 家族共同決定的洗牌產生，而非 reviewer 的產出順序；每個 judge 看同一批 finding 兩次，第二次是第一次的精確倒序。位置偏誤研究顯示這種偏誤不是隨機的，而且在兩個選項品質接近時最強【已證實（AACL 2025）｜B9】；正反序各跑一次後，每個家族的票取兩次的平均，同一家族在兩個順序給出不同裁決的 finding 會被標記為「位置不一致」，不得自動採納，改送人工佇列。
 
-家族約束在 L4 也存在：獨立 judge 足夠時，發現者家族與同處回報家族均不參與裁決。同處回報家族影響獨立性，但不增加發現者佐證的家族數（ADR 0011）。三個家族的設定下，被兩個家族同時發現的 finding 只剩一個獨立 judge；正式設定開啟了發現者佐證（`gate.finder_corroboration`），這時發現者的家族不投票，finding 只由獨立 judge 審理，條件與限制見第 13 章第 7 項。發現者佐證未開啟，或三個家族都發現而沒有任何獨立席位時，發現者的家族仍投票，權重乘以 `gate.self_judge_discount`（預設 0.5，即折半），不計入獨立家族數，並在偏誤稽核中計數（`self_family_fallback_votes`）；這樣的 finding 達不到獨立 judge 的門檻，帶 `insufficient_independent_judges` 原因，不得自動採納，送進人工佇列，在人工裁決前閘門不通過。這是三家族設定的固有限制，第九部會回到這一點。
+家族約束在 L4 也存在：獨立 judge 家族足夠時，發現者家族與同處回報家族均不參與裁決。同處回報家族影響獨立性，但不增加發現者佐證的家族數（ADR 0011）。三個家族的設定下，被兩個家族同時發現的 finding 只剩一個獨立 judge 家族；正式設定開啟了發現者佐證（`gate.finder_corroboration`），這時發現者的家族不投票，finding 只由獨立 judge 家族審理，條件與限制見第 13 章第 7 項。發現者佐證未開啟，或三個家族都發現而沒有任何獨立席位時，發現者的家族仍投票，權重乘以 `gate.self_judge_discount`（預設 0.5，即折半），不計入獨立 judge 家族數，並在偏誤稽核中計數（`self_family_fallback_votes`）；這樣的 finding 達不到獨立 judge 家族的門檻，帶 `insufficient_independent_judges` 原因，不得自動採納，送進人工佇列，在人工裁決前閘門不通過。這是三家族設定的固有限制，第九部會回到這一點。
 
 ### 6.6 L5：評分與輸出層
 
