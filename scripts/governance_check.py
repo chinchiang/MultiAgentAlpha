@@ -623,7 +623,7 @@ def check_g10(root: Path, config_path: Path, today: dt.date | None = None, works
     if st.ok:
         return CheckResult("G-10", PASS, "；".join(ev))
     return CheckResult("G-10", FAIL, "；".join(st.problems) + "。已有：" + "；".join(ev)
-                       + "。需要：`rollout.phase`（shadow→advisory→blocking）、`started_on`、影子期結束時的基線報告（`scripts/rollout_phase.py baseline`）")
+                       + "。需要：`rollout.phase`（shadow→advisory→blocking）、`started_on`、影子階段結束時的基線報告（`scripts/rollout_phase.py baseline`）")
 
 
 def _sync_steps(root: Path) -> list[str]:

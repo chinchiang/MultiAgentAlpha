@@ -33,9 +33,9 @@ python3 scripts/human_queue_issues.py --repo owner/repo --sync-decisions --dry-r
 
 工單清單經 REST API 讀取並跟隨每一頁，沒有筆數上限；過去 `gh issue list --limit 500` 會在超過 500 張時重複建立工單、低估 backlog、漏讀已關閉工單的裁決。dry-run 也會讀取既有的開啟工單，顯示的就是實際會建立的工單。
 
-重新審查同一份內容（target、revision 與 context hash 都相同）時，pipeline 讀回可用裁決，直接定案對應的 finding（human-resolved finding，見 `docs/adr/0003-human-resolution.md`）：人工判定在兩個方向都優先於評審團，判為真陽性即採納（證據層級不變，達阻擋嚴重度時不論證據層級皆阻擋閘門且不依層級折扣計分；PSIRT 觸發仍依設定層級與嚴重度適用），判為誤報即不採納，並在 SARIF 中以 `suppressions`（`kind: external`，理由為工單編號與人工裁決者）輸出，讓 code scanning 記錄關閉的原因。兩種情況下 finding 都離開佇列，也不再使審查不完整（`unresolved_human_review`）。評審團的結論原樣留在 `accepted`／`needs_human`，校準與影子期基準讀的仍是它；工具警示不受影響。格式完整但不能採用的裁決（例如人工裁決者未受訓）不定案任何東西，finding 留在佇列並帶 `decision_not_usable:<原因>`。完整審查與增量審查的 context hash 不同，彼此的裁決不互相套用。偏誤稽核記錄 `human_decisions_applied` 與 `human_decisions_not_usable[<原因>]`。
+重新審查同一份內容（target、revision 與 context hash 都相同）時，pipeline 讀回可用裁決，直接定案對應的 finding（human-resolved finding，見 `docs/adr/0003-human-resolution.md`）：人工判定在兩個方向都優先於評審團，判為真陽性即採納（證據層級不變，達阻擋嚴重度時不論證據層級皆阻擋閘門且不依層級折扣計分；PSIRT 觸發仍依設定層級與嚴重度適用），判為誤報即不採納，並在 SARIF 中以 `suppressions`（`kind: external`，理由為工單編號與人工裁決者）輸出，讓 code scanning 記錄關閉的原因。兩種情況下 finding 都離開佇列，也不再使審查不完整（`unresolved_human_review`）。評審團的結論原樣留在 `accepted`／`needs_human`，校準與影子階段基準讀的仍是它；工具警示不受影響。格式完整但不能採用的裁決（例如人工裁決者未受訓）不定案任何東西，finding 留在佇列並帶 `decision_not_usable:<原因>`。完整審查與增量審查的 context hash 不同，彼此的裁決不互相套用。偏誤稽核記錄 `human_decisions_applied` 與 `human_decisions_not_usable[<原因>]`。
 
-`calib/decisions/` 是工單的鏡像。校準標籤、替代標註者測試與影子期的誤報率只採用可用裁決，判準見 `GLOSSARY.md` 的 Usable decision 與 ADR 0002、0011。
+`calib/decisions/` 是工單的鏡像。校準標籤、替代標註者測試與影子階段的誤報率只採用可用裁決，判準見 `GLOSSARY.md` 的 Usable decision 與 ADR 0002、0011。
 
 ## Backlog 與 CI
 
