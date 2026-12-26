@@ -11,7 +11,9 @@ dist/
 .venv-py311/
 calib/corpora/
 calib-out/
-.mara-tools/
+# the locked tools (scripts/install_tools.py), or a worktree's symlink to the main checkout's: no trailing slash,
+# which would match a directory only
+/.mara-tools
 
 # CI script outputs written to the repository root (the *_ci.py wrappers' default --report paths,
 # code_scanning_prep.py, governance_check.py) and the incremental mock review of the tests job
