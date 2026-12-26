@@ -52,6 +52,17 @@ which ones now differ from the glossary. A document that mentions a rule another
 document, and does not restate the rule: two statements of one rule drift apart when it changes (`GLOSSARY.md`'s
 **Marked catch** is the one statement of what marks a catch). A review reports a restatement it finds.
 
+## A value that later work changes is written in one place
+
+A value that later work changes, such as the next live calibration, self-assessment or step in closing a gap (the
+latest one, how many there have been, progress as of a date), is written in the one place that records it as it
+changes. The rest of the report body (`docs/parts/`, and the single-file report built from it) and every other living
+doc, `README.md` among them, point at that place, by section or by file, and write the value nowhere else. Such places
+are the report body's section 24.2 for the live calibrations, `README.md`'s "Gap assessment" for the self-assessments,
+and an Appendix B item's dated progress notes. Appendix D points at that section of `README.md` for the scores of the
+self-assessments, and names none of them: the next assessment changes nothing in it. A dated record states what held on
+its date, and is not held to this. A review reports such a value written anywhere else.
+
 ## An ADR is amended, never rewritten
 
 An ADR's decision text stays as it was decided. A later change adds a dated paragraph, "Amended YYYY-MM-DD: …", in the
