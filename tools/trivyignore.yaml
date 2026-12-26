@@ -180,7 +180,10 @@ vulnerabilities:
   - id: CVE-2026-145808
     paths: ["tools/model-eval-requirements.txt"]
     statement: >-
-      garak 0.17.1 excludes the Transformers fix in 5.25.0. MARA uses remote generators
-      and never starts transformers serve. Relock when compatible (issue #651).
-    expired_at: 2027-01-21
+      garak 0.17.1 caps Transformers below 5.20.0, excluding the fix in 5.25.0, and garak 0.18.0 and
+      garak's main branch keep the cap. Renewed on 2026-12-26 after a re-check on e48c024: MARA runs
+      garak on openai.OpenAICompatible, bedrock and anthropic generators only, and nothing in MARA or
+      garak starts transformers serve. Mirrors tools/osv-model-eval.toml; re-check before enabling local
+      serving; relock and remove once a garak release lifts the cap (garak pull request #2764; issue #698).
+    expired_at: 2027-03-21
 misconfigurations: []

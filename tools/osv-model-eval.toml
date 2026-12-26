@@ -34,5 +34,5 @@ reason = "Pillow 13.0.0 (GHSA-rr9w-vmjp-9cg9) has no fixed release as of 2026-12
 
 [[IgnoredVulns]]
 id = "CVE-2026-145808"
-ignoreUntil = 2027-01-21
-reason = "Transformers 5.19.0 (GHSA-p9cj-vqc4-6qf6) is constrained by garak 0.17.1 to <5.20.0, excluding the fix in 5.25.0. MARA uses remote generators and never starts transformers serve. Recheck before enabling local serving and relock when compatible. Tracked in issue #651."
+ignoreUntil = 2027-03-21
+reason = "Transformers 5.19.0 (GHSA-p9cj-vqc4-6qf6) is constrained by garak 0.17.1 to <5.20.0, excluding the fix in 5.25.0; garak 0.18.0 and garak's main branch keep the cap (checked 2026-12-26; e3bcaa08 is the last commit to change garak's pyproject.toml). Renewed on 2026-12-26 after a re-check on e48c024: MARA runs garak on openai.OpenAICompatible, bedrock and anthropic generators only, and nothing in MARA or garak starts transformers serve. Re-check before enabling local serving; relock and remove this entry once a garak release lifts the cap (garak pull request #2764). Tracked in issue #698."
