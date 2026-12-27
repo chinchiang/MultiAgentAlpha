@@ -696,6 +696,23 @@ def test_a_provider_that_is_not_openai_compatible_and_the_budget_wrapper_say_wha
     assert Limited(p, ExchangeBudget(0)).asks_context_window and not Limited(mock, ExchangeBudget(0)).asks_context_window
 
 
+def test_a_model_whose_api_refuses_a_custom_temperature_is_sent_none_and_every_other_model_temperature_0():
+    bodies = {}
+
+    def provider(**kw):
+        def handler(req: httpx.Request):
+            bodies[kw.get("send_temperature", True)] = json.loads(req.content)
+            return _chat(json.dumps(GOOD))
+
+        spec = _spec(**kw)
+        return OpenAICompatibleProvider(spec, client=httpx.Client(base_url=spec.base_url, transport=httpx.MockTransport(handler)))
+
+    assert _call(provider()).data == GOOD and _call(provider(send_temperature=False)).data == GOOD
+    assert bodies[True].get("temperature") == 0.0, bodies[True]
+    assert "temperature" not in bodies[False], bodies[False]
+    assert {k: v for k, v in bodies[True].items() if k != "temperature"} == bodies[False], "nothing else of the request changes"
+
+
 def test_a_model_whose_endpoint_takes_max_completion_tokens_is_sent_it_and_not_max_tokens():
     seen = {}
 
