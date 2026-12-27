@@ -85,7 +85,9 @@ def _version_commit(repo: Path, summary: str = SUMMARY, *args: str, row: str | N
 
 def test_it_commits_the_next_version_its_row_counted_now_and_the_demo_with_the_message_and_trailers_given(tmp_path):
     repo = _repo(tmp_path)
+    before = dt.date.today()
     done = _version_commit(repo, SUMMARY, "--trailer", "Reviewed-by: B <b@example.invalid>", "--trailer", "Co-Authored-By: A <a@example.invalid>")
+    after = dt.date.today()
     assert done.returncode == 0, done.stdout + done.stderr
     assert _git(repo, "log", "-1", "--format=%B").stdout.rstrip("\n") == (
         "v0.13.112: CHANGELOG row and demo page for a feature\n\nReviewed-by: B <b@example.invalid>\nCo-Authored-By: A <a@example.invalid>")
@@ -94,8 +96,9 @@ def test_it_commits_the_next_version_its_row_counted_now_and_the_demo_with_the_m
     assert _git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split() == [
         "docs/CHANGELOG.md", "docs/workbench/index.html", "src/mara/__init__.py"]
     rows = [line for line in (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8").splitlines() if line.startswith("| 20")]
-    assert rows == [f"| {dt.date.today().isoformat()} | v0.13.112 | {SUMMARY} | chinchiang（Claude Code 協作） | {STATUS} |",
-                    BASE_ROW.rstrip("\n")]
+    # the script dates its row by its own clock: the day taken before its run or, when it ran across a midnight, the one taken after
+    assert rows in ([f"| {day.isoformat()} | v0.13.112 | {SUMMARY} | chinchiang（Claude Code 協作） | {STATUS} |", BASE_ROW.rstrip("\n")]
+                    for day in (before, after))
     assert '__version__ = "0.13.112"' in (repo / "src/mara/__init__.py").read_text(encoding="utf-8")
     assert (repo / "docs/workbench/index.html").read_text(encoding="utf-8") == '<span class="version-chip">0.13.112</span>\n'
     assert _git(repo, "status", "--porcelain").stdout == ""

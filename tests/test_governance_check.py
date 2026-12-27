@@ -178,8 +178,9 @@ def test_calibrate_refuses_a_future_or_malformed_date(tmp_path, monkeypatch):
 
     run = ("s1", {"provider_mode": "mock", "findings": [], "bias_audit": {}}, [])
     monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [run])
-    tomorrow = (dt.date.today() + dt.timedelta(days=1)).isoformat()
-    for bad, match in ((tomorrow, "in the future"), ("2026-13-01", "YYYY-MM-DD")):
+    # a week ahead, so that it is still in the future when the day changes before calibrate.main() takes its own
+    ahead = (dt.date.today() + dt.timedelta(days=7)).isoformat()
+    for bad, match in ((ahead, "in the future"), ("2026-13-01", "YYYY-MM-DD")):
         monkeypatch.setattr(sys, "argv", ["calibrate", "--out-dir", str(tmp_path), "--date", bad, "--report", str(tmp_path / "r.md")])
         with pytest.raises(SystemExit, match=match):
             calibrate.main()
