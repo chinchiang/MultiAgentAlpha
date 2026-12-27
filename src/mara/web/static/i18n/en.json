@@ -399,7 +399,7 @@
  "provider.bedrock": "AWS Bedrock (Claude and others)",
  "provider.gemini": "Gemini API",
  "provider.mock": "Offline mock",
- "provider.openai_compatible": "OpenAI-compatible / self-hosted",
+ "provider.openai_compatible": "OpenAI-compatible",
  "queue.key": "Queue key",
  "queue.none": "Nothing awaits a human.",
  "queue.note": "The jury does not decide these findings on its own. Decisions come back from GitHub tickets into calib/decisions/ (G-11) and apply when the same content is reviewed again.",

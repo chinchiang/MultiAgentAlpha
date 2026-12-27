@@ -1,0 +1,28 @@
+focused: [tests/test_openai_family.py, tests/test_live_providers.py, tests/test_cloud_providers.py]
+mutations:
+  - name: every openai_compatible model is self-hosted, a vendor's among them
+    file: src/mara/mlbom.py
+    caught_by: tests/test_openai_family.py::test_a_vendor_model_through_the_openai_compatible_provider_is_not_self_hosted_and_the_ml_bom_does_not_ask_for_it
+    old: '    return [m for m in cfg.models if m.provider == "openai_compatible" and m.data_residency == "on_prem"]'
+    new: '    return [m for m in cfg.models if m.provider == "openai_compatible"]'
+  - name: an on-prem model is not self-hosted
+    file: src/mara/mlbom.py
+    caught_by: tests/test_openai_family.py::test_a_vendor_model_through_the_openai_compatible_provider_is_not_self_hosted_and_the_ml_bom_does_not_ask_for_it
+    old: '    return [m for m in cfg.models if m.provider == "openai_compatible" and m.data_residency == "on_prem"]'
+    new: '    return [m for m in cfg.models if m.provider == "openai_compatible" and m.data_residency != "on_prem"]'
+  - name: the provider sends max_tokens whatever the model's output_limit_param
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_a_model_whose_endpoint_takes_max_completion_tokens_is_sent_it_and_not_max_tokens
+    old: '            self.spec.output_limit_param: max_tokens,'
+    new: '            "max_tokens": max_tokens,'
+  - name: output_limit_param is taken on any provider
+    file: src/mara/config.py
+    caught_by: tests/test_cloud_providers.py::test_the_openai_compatible_only_fields_are_refused_on_another_provider
+    error: Failed
+    old: '                               ("output_limit_param", "max_tokens")):'
+    new: '                               ):'
+  - name: a structured-output refusal with no content is an empty reply
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_live_providers.py::test_a_structured_output_refusal_with_no_content_is_a_refusal_not_an_empty_reply
+    old: '        if finish == "content_filter" or (not text.strip() and message.get("refusal")):'
+    new: '        if finish == "content_filter":'

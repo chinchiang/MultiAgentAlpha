@@ -214,6 +214,17 @@ def test_openai_compatible_content_filter_is_a_refusal_and_empty_is_an_empty_rep
     assert _call(_anthropic("end_turn", "")[0]).empty
 
 
+def test_a_structured_output_refusal_with_no_content_is_a_refusal_not_an_empty_reply():
+    """OpenAI's API answers a request for structured output that the model declines with `content: null` and the
+    model's words in `message.refusal`, its finish reason `stop`."""
+    reply = httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": None,
+                                                               "refusal": "I can't help with that."},
+                                                   "finish_reason": "stop"}],
+                                      "usage": {"prompt_tokens": 11, "completion_tokens": 7}})
+    c = _call(_oai(lambda req: reply))
+    assert c.refused and not c.empty, c
+
+
 @pytest.mark.parametrize("error", [
     {"code": 400, "message": "request (112637 tokens) exceeds the available context size (38656 tokens), try increasing it",
      "type": "exceed_context_size_error", "n_prompt_tokens": 112637, "n_ctx": 38656},  # llama.cpp, as LM Studio relays it
@@ -683,3 +694,17 @@ def test_a_provider_that_is_not_openai_compatible_and_the_budget_wrapper_say_wha
     p = _windows({VLLM: httpx.Response(200, json={"data": [{"id": "nemotron-3-nano", "max_model_len": 4096}]})})
     assert Limited(p, ExchangeBudget(0)).context_window() == 4096, "asking the window takes no exchange"
     assert Limited(p, ExchangeBudget(0)).asks_context_window and not Limited(mock, ExchangeBudget(0)).asks_context_window
+
+
+def test_a_model_whose_endpoint_takes_max_completion_tokens_is_sent_it_and_not_max_tokens():
+    seen = {}
+
+    def handler(req: httpx.Request):
+        seen["body"] = json.loads(req.content)
+        return _chat(json.dumps(GOOD))
+
+    spec = _spec(output_limit_param="max_completion_tokens")
+    p = OpenAICompatibleProvider(spec, client=httpx.Client(base_url=spec.base_url, transport=httpx.MockTransport(handler)))
+    assert _call(p).data == GOOD
+    assert seen["body"].get("max_completion_tokens") == 32768 and "max_tokens" not in seen["body"], seen["body"]
+

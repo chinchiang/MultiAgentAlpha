@@ -596,7 +596,8 @@ def cosign_sign_blob_cmd(bom_path: Path | str, bundle: Path | str, tools_dir: Pa
 # ---------------------------------------------------------------- config view (policy P7, pipeline, governance)
 
 def self_hosted_models(cfg: MaraConfig) -> list:
-    return [m for m in cfg.models if m.provider == "openai_compatible"]
+    """The self-hosted models (GLOSSARY.md, Self-hosted model), the ones P7 and G-7 ask the ML-BOM for."""
+    return [m for m in cfg.models if m.provider == "openai_compatible" and m.data_residency == "on_prem"]
 
 
 def status_for_config(cfg: MaraConfig, root: Path | str) -> dict[str, ModelStatus]:

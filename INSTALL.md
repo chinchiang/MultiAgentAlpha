@@ -206,6 +206,10 @@ For the full feature set on a Windows machine use **WSL 2** (Ubuntu): following 
 
 Needed only for reviews with real models. `config/mara.yaml` documents the topology: Claude on Amazon Bedrock (the AWS default credential chain, e.g. `AWS_PROFILE` after `aws sso login`), the Gemini API on the paid tier (key in the `x-goog-api-key` header), and GLM self-hosted on the organisation's network behind an OpenAI-compatible endpoint. All keys come from environment variables, and source code is sent only to models declared `on_prem` or `vendor_api_zdr`, or `vendor_api_retained` with that model's own `retention_approval_ref`. An endpoint signed by an internal CA names its PEM chain in `ca_bundle` (added to the trust store, never disabling verification); the organisation's private DNS zones go in `private_dns_suffixes`.
 
+要把 OpenAI 的模型加進面板（`family: openai`，經 `openai_compatible` 連到 OpenAI 的 API，依零資料保留合約設 `vendor_api_zdr`），設定方式見 README 的「Live mode」。
+
+To add an OpenAI model to the panel (`family: openai`, through `openai_compatible` on OpenAI's API, `vendor_api_zdr` under the zero-data-retention agreement), see README's "Live mode".
+
 出廠的設定檔不含任何組織的真實內網資訊：自架端點是佔位值 `https://llm.corp.example/v1`，私有 DNS 區是 `.corp.example`，CA 檔是 `~/.mara/internal-ca.pem`，保留核准單號是 `RETENTION-APPROVAL-0001`。這個儲存庫是公開的，真實的主機名、DNS 區、CA 與核准單號不得提交。請把 `config/mara.yaml` 複製到 `config/local/mara.yaml`（`config/local/` 已列入 `.gitignore`），在那裡填入真實值，並以 `-c config/local/mara.yaml` 執行；`tests/test_no_internal_names.py` 會擋下誤提交的內網名稱。
 
 The shipped configs hold no organisation's real internal details: the self-hosted endpoint is the placeholder `https://llm.corp.example/v1`, the private DNS zone `.corp.example`, the CA file `~/.mara/internal-ca.pem` and the retention approval `RETENTION-APPROVAL-0001`. This repository is public, and a real host name, DNS zone, CA or approval number must not be committed. Copy `config/mara.yaml` to `config/local/mara.yaml` (`config/local/` is in `.gitignore`), put the real values there and run with `-c config/local/mara.yaml`; `tests/test_no_internal_names.py` stops an internal name committed by mistake.

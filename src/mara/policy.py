@@ -292,7 +292,7 @@ def p6_psirt_scope(cfg: MaraConfig) -> PolicyResult:
 
 
 def p7_ml_bom(cfg: MaraConfig, workspace: Workspace) -> PolicyResult:
-    """G-7: every self-hosted (openai_compatible) model must be a complete machine-learning-model
+    """G-7: every self-hosted model (mara.mlbom.self_hosted_models) must be a complete machine-learning-model
     component in the CycloneDX ML-BOM (safetensors-only per-file SHA-256, licence, source, signature
     method), and the BOM must be signed when require_signature is set. Reads the BOM file, never
     the network. Until ml_bom.required is true the policy only reports."""
