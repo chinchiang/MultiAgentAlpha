@@ -200,6 +200,19 @@ The mock loop remains reproducible locally without endpoints:
 python3 scripts/calibration_run.py --mode mock --date <date> --report /tmp/calibration-mock.md
 ```
 
+A production live calibration (no `MARA_HOME` of its own) is committed in this order:
+
+1. The files the runner's closing "LIVE RUN COMMIT POLICY" lists (the report, and `calib/history.json` and
+   `calib/latest.json` when they were written), in one commit (`scripts/calibration_run.py`).
+2. The records of the live calibrations that `CODING_STANDARDS.md`, "A value that later work changes is written in one
+   place", names, with the single-file report rebuilt in the same commit (`scripts/build_report.py`,
+   `scripts/build_html.py`).
+3. The version that a change of the report body's section 24.2 takes (`docs/CHANGELOG.md`, 「版本規則」), given to
+   `scripts/version_commit.py` by `--to` (its docstring). What that version commit holds is `GLOSSARY.md`'s **Version
+   commit**.
+
+The steps from the branch to its merge are `docs/agents/pr-flow.md`'s.
+
 ## 4. Where things stand (G-9: 2026-12-27; G-8: 2026-12-09)
 
 - **G-9 is green.** Five live calibrations have run against the production panel (Claude Opus 5.5 on Bedrock,
