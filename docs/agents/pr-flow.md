@@ -211,7 +211,8 @@ A change that becomes a pull request goes through these steps in order. Each end
    chinchiang/MultiAgentAlpha --json state,mergeCommit` says `MERGED`, and `origin/main` carries the new version. When
    it does not, find the cause: with no `<bash-input>` block of the merge either, the command did not run
    (`docs/agents/owner-steps.md`, step 2). When GitHub shows it merged, switch to main, fast-forward, delete the branch
-   once `git merge-base --is-ancestor` says it is in main, and update the handoff.
+   once `git merge-base --is-ancestor` says it is in main, and update the handoff (`docs/agents/issue-tracker.md`, "A
+   rule a document already states", its item on an issue that closes).
 
 Versions are fixed at merge time, not when the branch is cut. Whether a change takes a version, and which, is in
 `docs/CHANGELOG.md`, "版本規則". A change that takes one bumps `mara.__version__`, adds its row and rebuilds the demo page
