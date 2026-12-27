@@ -541,7 +541,8 @@ def test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too
     assert "WARNING" not in capsys.readouterr().out
 
 
-WORKTREE_TEST_FILES = ["tests/test_mutation_lists.py", "tests/test_seams.py", "tests/test_subprocess_encoding.py"]
+WORKTREE_TEST_FILES = ["tests/test_mutation_lists.py", "tests/test_seams.py", "tests/test_subprocess_encoding.py",
+                       "tests/test_report_scripts.py"]
 
 
 def test_the_worktree_tests_run_again_under_cpython_3_11_in_its_own_environment(tmp_path, monkeypatch):
@@ -561,6 +562,14 @@ def test_the_worktree_tests_include_the_rule_that_a_child_process_is_read_as_utf
     argv, env, first = check_local.CHECKS["pytest-worktree"](argparse.Namespace(logs=tmp_path))
     assert argv == [sys.executable, "-m", "pytest", "-q", *WORKTREE_TEST_FILES]
     assert (env, first) == ({}, check_local._clear_bytecode)
+
+
+def test_the_worktree_tests_include_the_report_built_from_its_parts_and_its_citations(tmp_path):
+    """tests/test_report_scripts.py holds the single-file report and its HTML edition to what the parts build, and runs
+    scripts/check_citations.py, in under a second (#748): pytest-worktree runs it, so a part changed without a rebuild,
+    or a citation it refuses, shows before the review, not at the whole suite or the version commit."""
+    argv, _, _ = check_local.CHECKS["pytest-worktree"](argparse.Namespace(logs=tmp_path))
+    assert "tests/test_report_scripts.py" in argv
 
 
 def test_a_check_whose_interpreter_is_not_here_is_skipped_with_why_and_fails_nothing(tmp_path, monkeypatch, capsys):
