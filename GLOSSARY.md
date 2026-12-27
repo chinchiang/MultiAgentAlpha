@@ -97,7 +97,7 @@ _中文_: 截斷
 _Avoid_: cut-off for unparseable replies
 
 **Window truncation**:
-A truncation whose reported output tokens are below the output limit the request sent, so the server's context window ended it rather than the limit: a self-hosted model loaded with a small context (LM Studio's default 8192), where raising `max_tokens` changes nothing. Counted in `<role>_window_truncations` beside the role's truncations, which already make the review incomplete, so the count itself does not; the pipeline log tags the reply `[TRUNCATED AT THE CONTEXT WINDOW: <output tokens> of <output limit> output tokens]`, the limit being the `max_tokens` the request sent. Only an adapter that reports the output limit it sent and the output tokens used can tell it (`openai_compatible`); for the others every truncation is an ordinary one.
+A truncation whose reported output tokens are below the output limit the request sent, so the server's context window ended it rather than the limit: a self-hosted model loaded with a small context (LM Studio's default 8192), where raising `max_tokens` changes nothing. Counted in `<role>_window_truncations` beside the role's truncations, which already make the review incomplete, so the count itself does not; the pipeline log tags the reply `[TRUNCATED AT THE CONTEXT WINDOW: <output tokens> of <output limit> output tokens]`, the limit being the one the request sent (`max_tokens`, or `max_completion_tokens` for a model whose `output_limit_param` names it). Only an adapter that reports the output limit it sent and the output tokens used can tell it (`openai_compatible`); for the others every truncation is an ordinary one.
 _Avoid_: context truncation (`context_truncations` are the context agent's truncations), context overflow
 
 **Unparseable reply**:
@@ -560,3 +560,8 @@ _Avoid_: notes, summary, status file (the progress record is a review's, not a s
 A file or a row that records what held on its date, and is not edited after it, such as a calibration report, an assessment, a governance check or a CHANGELOG row. It is not reworded when a rule or a term changes, nor held to a rule written after it; a search for a wording lists it apart, as what held on its date (`docs/agents/issue-tracker.md`, "Every place a rule or a concept is described"). Which paths are dated records is `scripts/wording_search.py`'s docstring.
 _中文_: 日期紀錄
 _Avoid_: snapshot (a dated record keeps what held on its date; it is not a copy of the current state made to be refreshed), history (`calib/history.json` is a living file a calibration appends to)
+
+**Self-hosted model**:
+A model whose weights the organisation runs: one reached through the OpenAI-compatible provider (`openai_compatible`) and declared `data_residency: on_prem`, on a private host (policy P5). The ML-BOM accounts for these alone: P7 and G-7 ask it for each one's complete component (`mara.mlbom.self_hosted_models`). A vendor's model reached through the same provider, as an OpenAI model is, on a host of `vendor_api_hosts`, is not one.
+_中文_: 自架模型
+_Avoid_: on-prem model (on_prem is the residency it declares, which P5 holds to a private host), local model (a model on a developer's machine through LM Studio is self-hosted too)

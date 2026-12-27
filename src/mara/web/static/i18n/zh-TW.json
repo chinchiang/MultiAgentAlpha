@@ -399,7 +399,7 @@
  "provider.bedrock": "AWS Bedrock（Claude 等）",
  "provider.gemini": "Gemini API",
  "provider.mock": "離線 mock",
- "provider.openai_compatible": "相容 API／本地模型",
+ "provider.openai_compatible": "OpenAI 相容 API",
  "queue.key": "佇列 key",
  "queue.none": "沒有待人工裁決的項目。",
  "queue.note": "評審團不會自行定案這些 finding。裁決經 GitHub 工單回寫到 calib/decisions/（G-11），同一內容再次審查時套用可用的裁決。",

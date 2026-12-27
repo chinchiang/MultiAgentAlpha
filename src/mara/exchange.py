@@ -102,7 +102,7 @@ class Outcome:
     input_tokens: int = 0
     output_tokens: int = 0
     served_model: str = ""
-    output_limit: int = 0  # the max_tokens the request sent (RawReply.output_limit), 0 when not known
+    output_limit: int = 0  # the output limit the request sent (RawReply.output_limit), 0 when not known
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:

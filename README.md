@@ -423,6 +423,11 @@ host is listed, exactly, in `vendor_api_hosts` (the vendor endpoints the organis
 the SDK providers call a fixed vendor endpoint and need no list (`ModelSpec` refuses `base_url` on `anthropic`,
 `bedrock` and `gemini`, and `AnthropicProvider` pins `base_url="https://api.anthropic.com"` so `ANTHROPIC_BASE_URL`
 cannot divert source code or keys).
+An OpenAI model is such a model: `family: openai`, `provider: openai_compatible`, `base_url` on OpenAI's API, and
+`vendor_api_zdr` under the organisation's zero-data-retention agreement, with that host in `vendor_api_hosts`. A newer
+OpenAI model reads its output limit from `max_completion_tokens`, which `output_limit_param` sets (`max_tokens`, every
+self-hosted server's, by default; refused on another provider). Only an `on_prem` model is self-hosted (`GLOSSARY.md`,
+**Self-hosted model**), and G-7 and P7 ask the ML-BOM for those alone.
 Cold standby is manual. Select the replacement configuration for the next review and select the primary
 configuration again to switch back. A synthetic review through live endpoints tests the configuration.
 The [G-4 drill register](ops/model-swap-drills.yaml) measures the time to the first real PR reviewed on the standby.

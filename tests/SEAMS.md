@@ -98,20 +98,20 @@ Each seam: how tests use it; what the code keeps for them to still reach it; the
 
 Agent tests drive an agent through a `Provider` subclass of their own that overrides `complete(*, system, user, schema,
 role, max_tokens=16000) -> RawReply` (`test_live_providers.py` also drives a real `OpenAICompatibleProvider` over a fake
-HTTP reply; it takes its request timeout and attempts from the spec, `timeout_seconds` and `max_attempts`, its connect
-timeout, 10 seconds, from `mara.providers.openai_compatible.CONNECT_TIMEOUT`, read as the timeout of the client it
-builds, and besides the spec only the `client` and `sleep` those tests pass; `test_cloud_providers.py` builds a
-`GeminiProvider(spec)` with or without its `timeout` keyword and reads the timeout of the client it builds the same way;
-`test_endpoint_check.py` calls `live_smoke.quick_provider(spec, 30.0)` and reads the timeout and attempts of the
-provider it returns, and of the one `make_provider` builds from the same spec: its client's timeout and its
-`max_attempts` for an `OpenAICompatibleProvider` or a `GeminiProvider`, its client's timeout and max_retries for an
-`AnthropicProvider` or a `BedrockProvider`, whose SDK client `quick_provider` copies with `with_options` and gives to
-the provider's constructor as its `client`. `quick_provider` builds a `GeminiProvider` itself, not through
-`make_provider`, so a test that patches `live_smoke.make_provider` reaches the other providers of an Endpoint check, not
-Gemini's). Many of them take `**kwargs` and read only `user`, so the agents call `complete` with keywords and the prompt
-the tests inspect is `user`; `test_common_system_prompt.py` reads `system`, which the reviewer agent sends as the common
-system prompt followed by its own instructions (`mara.exchange.call`). The entry points the tests call directly, each
-with such a provider:
+HTTP reply; it takes its request timeout and attempts from the spec, `timeout_seconds` and `max_attempts`, and the field
+it sends the output limit in, `output_limit_param`, read in the request body, its connect timeout, 10 seconds, from
+`mara.providers.openai_compatible.CONNECT_TIMEOUT`, read as the timeout of the client it builds, and besides the spec
+only the `client` and `sleep` those tests pass; `test_cloud_providers.py` builds a `GeminiProvider(spec)` with or
+without its `timeout` keyword and reads the timeout of the client it builds the same way; `test_endpoint_check.py` calls
+`live_smoke.quick_provider(spec, 30.0)` and reads the timeout and attempts of the provider it returns, and of the one
+`make_provider` builds from the same spec: its client's timeout and its `max_attempts` for an `OpenAICompatibleProvider`
+or a `GeminiProvider`, its client's timeout and max_retries for an `AnthropicProvider` or a `BedrockProvider`, whose SDK
+client `quick_provider` copies with `with_options` and gives to the provider's constructor as its `client`.
+`quick_provider` builds a `GeminiProvider` itself, not through `make_provider`, so a test that patches
+`live_smoke.make_provider` reaches the other providers of an Endpoint check, not Gemini's). Many of them take `**kwargs`
+and read only `user`, so the agents call `complete` with keywords and the prompt the tests inspect is `user`;
+`test_common_system_prompt.py` reads `system`, which the reviewer agent sends as the common system prompt followed by
+its own instructions (`mara.exchange.call`). The entry points the tests call directly, each with such a provider:
 
 - `reviewer.review_dimension(provider, ctx, dimension, canary=None, context_view=None, *, context_dimensions=CONTEXT_DIMENSIONS,
   verify_ctx=None)`: tests hand in an `exchange.Canary()` of their own, to know the token a canary echo would carry;
@@ -1120,3 +1120,14 @@ reads the lines a wording prints under by their shapes, `== <wording>`, `<group>
 `  <path>:<line>: <text>`, and relies on the split 「影」|「子階段」 of `tests/test_governance_workspace.py`; with no wording,
 expecting argparse's exit 2; and three times in git repositories of its own below `tmp_path`, one run from a
 subdirectory.
+
+## The OpenAI family (`mara.schemas.ModelFamily`, `mara.mlbom.self_hosted_models`)
+
+`test_openai_family.py` loads `config/mara.yaml` with one model added below `tmp_path` (`family: openai`, or `other`
+where the family does not matter; `provider: openai_compatible`, OpenAI's API host as its `base_url` and in
+`vendor_api_hosts`, `vendor_api_zdr`), by `mara.config.load_config` with the policies enforced, and reads
+`mara.policy.evaluate_policies` by each result's `id`, `passed` and `reason` (P3's "reviewers span 4 families, judges
+4", P5, and P7's naming of the self-hosted models), `self_hosted_models(cfg)` by its models' names, and the evidence of
+`check_g7(root, config_path, workspace=…)` of `scripts/governance_check.py`. `test_cloud_providers.py` holds
+`output_limit_param` refused on another provider by the error's words, `output_limit_param is only valid with provider
+openai_compatible`, as it holds `timeout_seconds` and `max_attempts`.

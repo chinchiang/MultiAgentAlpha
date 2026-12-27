@@ -12,7 +12,7 @@ mutations:
     new: 'self.max_attempts, self.sleep = MAX_ATTEMPTS, sleep'
   - name: the request timeout and attempts accepted on a provider other than openai_compatible
     file: src/mara/config.py
-    caught_by: tests/test_cloud_providers.py::test_the_request_timeout_and_attempts_are_refused_on_a_provider_other_than_openai_compatible
+    caught_by: tests/test_cloud_providers.py::test_the_openai_compatible_only_fields_are_refused_on_another_provider
     error: Failed
     old: 'if getattr(self, field) != default and self.provider != "openai_compatible":'
     new: 'if getattr(self, field) != default and self.provider == "mock":'

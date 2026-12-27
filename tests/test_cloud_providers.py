@@ -80,21 +80,23 @@ def test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env(monkeypa
     assert str(AnthropicProvider(spec).client.base_url).rstrip("/") == "https://api.anthropic.com"
 
 
-@pytest.mark.parametrize("field, value", [("timeout_seconds", 900), ("max_attempts", 1)])
+@pytest.mark.parametrize("field, value", [("timeout_seconds", 900), ("max_attempts", 1),
+                                          ("output_limit_param", "max_completion_tokens")])
 @pytest.mark.parametrize("spec", [
     {"provider": "bedrock", "family": "anthropic", "model": "global.anthropic.claude-opus-5-5", "region": "ap-southeast-1"},
     {"provider": "anthropic", "family": "anthropic", "model": "claude-opus-5-5"},
     {"provider": "gemini", "family": "gemini", "model": "gemini-3.8-flash"},
 ], ids=["bedrock", "anthropic", "gemini"])
-def test_the_request_timeout_and_attempts_are_refused_on_a_provider_other_than_openai_compatible(spec, field, value):
-    """Only the openai_compatible adapter reads them (#413): set on another provider, they would change nothing."""
+def test_the_openai_compatible_only_fields_are_refused_on_another_provider(spec, field, value):
+    """The request timeout and attempts (#413) and the output limit's field (#739): only the openai_compatible adapter
+    reads them, so set on another provider they would change nothing."""
     with pytest.raises(ValueError, match=f"{field} is only valid with provider openai_compatible"):
         ModelSpec(name="m", data_residency="vendor_api_zdr", **spec, **{field: value})
 
 
 def test_a_model_of_another_provider_dumped_and_validated_again_is_not_refused():
-    """A dump carries the defaults of timeout_seconds and max_attempts; validating it again (tests/scored_rows.py builds
-    the four-judge panel so) must not read them as set."""
+    """A dump carries the defaults of timeout_seconds, max_attempts and output_limit_param; validating it again
+    (tests/scored_rows.py builds the four-judge panel so) must not read them as set."""
     spec = _bedrock_spec()
     assert ModelSpec.model_validate(spec.model_dump(mode="json")) == spec
 

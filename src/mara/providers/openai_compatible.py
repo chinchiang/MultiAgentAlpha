@@ -1,6 +1,9 @@
-"""Provider for self-hosted models exposing an OpenAI-compatible /v1/chat/completions
-endpoint (vLLM, NVIDIA NIM, SGLang). Used for DeepSeek and Nemotron weights that run
-inside the organisation's perimeter. Plain httpx; no vendor SDK required.
+"""Provider for models exposing an OpenAI-compatible /v1/chat/completions endpoint: self-hosted servers (vLLM, NVIDIA
+NIM, SGLang) for the weights that run inside the organisation's perimeter (GLM, DeepSeek, Nemotron), and OpenAI's own
+API for an OpenAI model, a vendor host policy P5 holds to `vendor_api_hosts`. Plain httpx; no vendor SDK required.
+
+The output limit is sent in the field the model's `output_limit_param` names: `max_tokens`, as every self-hosted server
+reads it, by default, or `max_completion_tokens`, which OpenAI's API reads for its newer models.
 
 Structured output is requested via `response_format: json_schema` where the server
 supports it; the returned text is always re-validated by the caller. String `maxLength` is not
@@ -145,8 +148,8 @@ class OpenAICompatibleProvider(Provider):
         # `client` is for tests (httpx.MockTransport); production always builds its own from the spec.
         # An explicit transport switches off httpx's HTTP_PROXY/HTTPS_PROXY/ALL_PROXY handling (the
         # transport still honours SSL_CERT_FILE / SSL_CERT_DIR for an internal CA): these endpoints are
-        # on-prem, and a proxy in between would receive the source code - in cleartext for the
-        # loopback-only http:// case that ModelSpec approved as never leaving the host.
+        # on-prem or a contracted vendor host (policy P5), and a proxy in between would receive the source
+        # code - in cleartext for the loopback-only http:// case that ModelSpec approved as never leaving the host.
         self.client = client or httpx.Client(base_url=spec.base_url, headers=headers,
                                              timeout=httpx.Timeout(spec.timeout_seconds, connect=CONNECT_TIMEOUT),
                                              transport=httpx.HTTPTransport(verify=_trust(spec.ca_bundle)))
@@ -168,7 +171,7 @@ class OpenAICompatibleProvider(Provider):
         body = {
             "model": self.spec.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "max_tokens": max_tokens,
+            self.spec.output_limit_param: max_tokens,
             "temperature": 0.0,
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "mara", "schema": wire_schema(schema), "strict": self.spec.strict_schema}},
@@ -206,11 +209,13 @@ class OpenAICompatibleProvider(Provider):
         tokens: dict[str, Any] = {"input_tokens": usage.get("prompt_tokens") or 0, "output_tokens": usage.get("completion_tokens") or 0,
                   "served_model": str(payload.get("model") or "")[:200], "output_limit": max_tokens}
         if finish == "length":
-            # The server stopped at max_tokens, or at its context window below it (a window truncation, told by
+            # The server stopped at the output limit, or at its context window below it (a window truncation, told by
             # mara.exchange from output_limit): the JSON is cut off, or never started when a reasoning
             # model spent the whole budget thinking (vLLM's reasoning parser then returns empty content).
             # A truncation even with empty text: never a refusal (mara.exchange).
             return RawReply(STOP_MAX_TOKENS, answer_text=text, **tokens)
-        if finish == "content_filter":
+        if finish == "content_filter" or (not text.strip() and message.get("refusal")):
+            # a content filter, or a structured-output refusal: OpenAI's API answers one with no content and the
+            # model's words in message.refusal, its finish reason stop
             return RawReply(STOP_REFUSAL, answer_text=text, **tokens)
         return RawReply(STOP_END, answer_text=text, **tokens)

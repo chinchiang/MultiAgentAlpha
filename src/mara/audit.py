@@ -180,7 +180,7 @@ class ReplyRecord:
     output_tokens: int = 0
     log_codes: tuple[str, ...] = ()
     window_truncated: bool = False  # a window truncation (exchange.Outcome.window_truncated)
-    output_limit: int = 0  # the max_tokens the request sent (exchange.Outcome.output_limit), 0 when not known
+    output_limit: int = 0  # the output limit the request sent (exchange.Outcome.output_limit), 0 when not known
 
     def __post_init__(self) -> None:
         if self.role not in ROLES:
