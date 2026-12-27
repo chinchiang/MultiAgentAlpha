@@ -29,7 +29,7 @@ agreed) and what to verify: the spec sub-agent reads the spec nowhere else. Each
 `docs/agents/self-review.md`, the section "Both sub-agents" and the one for your axis, and follow them." Then it names
 the sub-agent's own directory and its report file by their absolute paths, and what belongs to this change: for the
 standards sub-agent, which sources below apply and what to look at first; for the spec sub-agent, the absolute path of
-`spec.md`, and the output of step 3's run of each mutation list the change adds or edits. Start both together, in the
+`spec.md`, and the output of step 3's run of each mutation list it runs. Start both together, in the
 foreground.
 
 As each returns, check that its report file is there and holds the report it handed back; when it is missing or differs,

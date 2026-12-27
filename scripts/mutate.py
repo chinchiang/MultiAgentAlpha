@@ -6,6 +6,7 @@ of a list to where their `old` now is (--realign).
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml --only "a name" --only "another"  # some of them, by name
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml --focused-only   # the focused tests alone, never the whole suite
   .venv/bin/python scripts/mutate.py --lists-for origin/main   # the lists the change touches, one per line; runs nothing
+  .venv/bin/python scripts/mutate.py --lists-for origin/main --through-tests   # those it touches through a focused test file
   .venv/bin/python scripts/mutate.py --base origin/main        # run each of them, focused, and sum them up
   .venv/bin/python scripts/mutate.py --base origin/main --python scratch/venv313/bin/python   # and those that need 3.13
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml --realign   # move each stale mutation's file; runs nothing
@@ -98,7 +99,9 @@ sorted out by hand; nor while the run whose copies they are is still going.
 With --lists-for BASE it runs nothing and prints, one per line, each list of tests/mutations/ the change since BASE
 touches (lists_for): the change (GLOSSARY.md) is every path the working tree changes, adds or deletes over the merge
 base of BASE and HEAD, committed or not, and each untracked file git does not ignore (changed_paths); a list is touched
-when the change holds the list itself, the file of one of its mutations or one of its focused test files.
+when the change holds the list itself, the file of one of its mutations or one of its focused test files. With
+--through-tests it prints only the lists the change touches through one of their focused test files, whatever else it
+touches of them. --through-tests is refused (exit 2) without --lists-for.
 With --base BASE it first restores what a killed run left (restore_left), then refuses uncommitted or untracked
 non-ignored work (exit 2, naming the paths): step 4 runs on committed work. It then makes a detached git worktree of
 HEAD under <root>/scratch/, links <root>/.mara-tools into it when present, and runs each list lists_for names there,
@@ -415,10 +418,11 @@ def changed_paths(base: str, root: Path) -> set[str]:
     return {name for name in names.split("\0") if name}
 
 
-def lists_for(base: str, root: Path) -> list[str]:
+def lists_for(base: str, root: Path, *, through_tests: bool = False) -> list[str]:
     """The mutation lists of tests/mutations/ in `root` the change since `base` touches (changed_paths), sorted, each as
     its path relative to `root`: a list is touched when the change holds the list itself, the file of one of its mutations, or one of its
-    focused test files (the part of the entry before `::`). A list is read as YAML and not loaded (load), so one whose
+    focused test files (the part of the entry before `::`). With `through_tests`, only the lists the change touches
+    through one of their focused test files, whatever else it touches of them. A list is read as YAML and not loaded (load), so one whose
     `old` the change made stale is still named; one that is not YAML is named, for its run to say what is wrong."""
     changed = changed_paths(base, root)
     touched = []
@@ -431,8 +435,9 @@ def lists_for(base: str, root: Path) -> list[str]:
             continue
         data = data if isinstance(data, dict) else {}
         mutations, focused = data.get("mutations") or [], data.get("focused") or []
-        reads = {name, *(m["file"] for m in mutations if isinstance(m, dict) and isinstance(m.get("file"), str)),
-                 *(t.split("::")[0] for t in focused if isinstance(t, str))}
+        tests = {t.split("::")[0] for t in focused if isinstance(t, str)}
+        files = {m["file"] for m in mutations if isinstance(m, dict) and isinstance(m.get("file"), str)}
+        reads = tests if through_tests else {name, *files, *tests}
         if reads & changed:
             touched.append(name)
     return touched
@@ -897,6 +902,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("mutations", type=Path, nargs="?", help="the YAML list")
     ap.add_argument("--lists-for", metavar="BASE", help="print the lists the change since BASE touches, and run nothing")
+    ap.add_argument("--through-tests", action="store_true",
+                    help="with --lists-for: only the lists the change touches through one of their focused test files")
     ap.add_argument("--base", metavar="BASE", help="run, focused, every list the change since BASE touches, and sum them up")
     ap.add_argument("--only", action="extend", nargs="+", default=None, help="the names of the mutations to run; repeats")
     ap.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)  # a repository other than this one (tests)
@@ -906,6 +913,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", metavar="INTERPRETER",
                     help="an interpreter for a list whose requires-python the one running mutate.py does not take: its pytest runs under it")
     a = ap.parse_args(argv)
+    if a.through_tests and a.lists_for is None:
+        ap.error("--through-tests applies only to --lists-for")
     if a.realign and (a.base is not None or a.lists_for is not None or a.focused_only or a.runs is not None):
         ap.error("--realign runs no mutation: --base, --lists-for, --focused-only and --runs do not apply")
     if a.realign and a.mutations is None:
@@ -941,7 +950,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     if a.lists_for is not None:
         try:
-            touched = lists_for(a.lists_for, root)
+            touched = lists_for(a.lists_for, root, through_tests=a.through_tests)
         except ValueError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 2

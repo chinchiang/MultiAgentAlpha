@@ -885,6 +885,27 @@ def test_lists_for_names_each_list_a_change_touches_and_no_other(tmp_path, capsy
                                                      "e-file-deleted")]
 
 
+def test_lists_for_through_tests_names_only_the_lists_the_change_touches_through_a_focused_test_file(tmp_path, capsys):
+    """With --through-tests, --lists-for names the lists the change touches through one of their focused test files,
+    the change uncommitted, whatever else it touches of them (b-focused-test is touched by itself too), and not one
+    touched only through a mutation's file or by the list itself."""
+    root = _touching_repo(tmp_path)
+    (root / "src" / "window.py").write_text(SOURCE.replace("return 3", "return 4"), encoding="utf-8")
+    (root / "tests" / "test_door.py").write_text("def test_door():\n    assert True\n", encoding="utf-8")  # not committed
+    for itself in ("b-focused-test", "c-itself"):
+        with (root / "tests" / "mutations" / f"{itself}.yaml").open("a", encoding="utf-8") as f:
+            f.write("\n")
+    assert mutate.main(["--lists-for", "base", "--through-tests", "--root", str(root)]) == 0
+    assert capsys.readouterr().out.splitlines() == ["tests/mutations/b-focused-test.yaml"]
+
+
+def test_through_tests_is_given_only_beside_lists_for(tmp_path, capsys):
+    path = _list(tmp_path, [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 5"}])
+    with pytest.raises(SystemExit):
+        mutate.main([str(path), "--realign", "--through-tests", "--root", str(_git_repo(tmp_path))])
+    assert "--through-tests applies only to --lists-for" in capsys.readouterr().err
+
+
 def test_lists_for_prints_nothing_when_the_change_touches_no_list(tmp_path, capsys):
     root = _touching_repo(tmp_path)
     (root / "README.md").write_text("a file no list names\n", encoding="utf-8")
