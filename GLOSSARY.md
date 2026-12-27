@@ -526,7 +526,8 @@ _Avoid_: diff, patch (git's text of a change, not the change), finding (a findin
 
 **Version commit**:
 The last commit of a branch that takes a version: `mara.__version__`, its row of `docs/CHANGELOG.md` and the demo page
-rebuilt for it, and nothing else (`docs/agents/pr-flow.md` step 3; which changes take a version is in the CHANGELOG's
+rebuilt for it, and, for a minor, the report's cover at that version and date, with the single-file report and its HTML
+edition rebuilt; nothing else (`docs/agents/pr-flow.md` step 3; which changes take a version is in the CHANGELOG's
 "## 版本規則"). `scripts/version_commit.py` makes it; `scripts/renumber.py` gives it another version when a pull request
 merged first took its own. What both compute about it is in `scripts/version_files.py`.
 _中文_: 版本 commit

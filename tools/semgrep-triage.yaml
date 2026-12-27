@@ -59,6 +59,7 @@ accepted:
       - a6e0adb3fc630c9c65e42588a5c23137d67c13ffd13b947f3a9649ba3d0bed28  # scripts/trivy_db.py
       - 63e23da9cbb47af6144df3f68a56e7359f0d8cd7aa5dc1a52342772ffe6759b8  # scripts/version_commit.py
       - 7ab4d0caed715bfefb2c138bd2e4c9fe7bd112961e50a36469e0139f2642dadd  # scripts/version_files.py
+      - 9b838856c3a872ee60b1f6589337e073a23f5210f69327525bef997cf14fe8de  # scripts/version_files.py
       - 141a5ee2d35233431b3e298b8c306f3b1fcf48d771157c276b0030a7c8dae232  # src/mara/tools/csp_eval.py
       - 1d3753ead32878e4eb28a101138b3e6380ec1bb8d592111934d793776164ab13  # src/mara/tools/csp_eval.py
       - 4af4b25193baabda59c14b78b51be65a0b0131926b50e6bcbd08c74dc38d901a  # src/mara/tools/csp_eval.py

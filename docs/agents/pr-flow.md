@@ -60,8 +60,9 @@ A change that becomes a pull request goes through these steps in order. Each end
    -N <new file>` first, or the diff leaves new files out), the two axes reported apart. What the prompts say every time
    is in `docs/agents/self-review.md`. A review you did not run is said so in the body. Then commit, each commit
    passing. Product code in its own commit; its mutation list and `tests/SEAMS.md` beside it. The version, its CHANGELOG
-   row and the demo page go in **the version commit** (`GLOSSARY.md`), the branch's last commit, which may hold nothing
-   else and which `scripts/version_commit.py` makes (its docstring gives its arguments and what it refuses):
+   row and the demo page go in **the version commit** (`GLOSSARY.md`, which says what else a minor's holds), the
+   branch's last commit, which may hold nothing else and which `scripts/version_commit.py` makes (its docstring gives
+   its arguments and what it refuses):
    `scripts/renumber.py` refuses (exit 2) a rebase that stops on a version commit with commits still to apply, so a
    version commit in the middle is first moved to the end of the branch, by rebuilding it as below. Every count of tests
    or mutations written down in the row and the body is what `scripts/change_counts.py --base origin/main` prints once
@@ -216,4 +217,5 @@ A change that becomes a pull request goes through these steps in order. Each end
 
 Versions are fixed at merge time, not when the branch is cut. Whether a change takes a version, and which, is in
 `docs/CHANGELOG.md`, "版本規則". A change that takes one bumps `mara.__version__`, adds its row and rebuilds the demo page
-with `scripts/build_workbench_demo.py`, all in the version commit, the branch's last (step 3).
+with `scripts/build_workbench_demo.py`, all in the version commit, the branch's last (step 3), which for a minor holds
+more (`GLOSSARY.md`, **Version commit**).
