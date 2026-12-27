@@ -1,0 +1,7 @@
+focused: [tests/test_calibration_run.py]
+mutations:
+  - name: the runner's stdout to a pipe holds its lines until it ends
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_the_config_check_and_review_lines_reach_a_pipe_while_the_first_review_runs
+    old: '    sys.stdout.reconfigure(line_buffering=True)'
+    new: '    pass'
