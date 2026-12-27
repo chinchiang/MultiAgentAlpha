@@ -1,16 +1,19 @@
 """Tool triage (GLOSSARY.md; docs/adr/0010-tool-triage.md): draft entries from a report, and check a triage file.
 
-  python scripts/tool_triage.py draft --report out/report.json [--days 30] [--decided-by NAME]
+  python scripts/tool_triage.py draft --report out/report.json [--days 30] [--decided-by NAME] [--date YYYY-MM-DD]
       prints, as YAML, one entry for each tool, rule and file of the report with a tool alert that no triage rules on
       and that may be triaged (never a secret), listing the fingerprints of those alerts: a ruling covers the alerts a
       person read and no other. The report must be of a review with tool_triage.enabled, which is what gives an alert
-      its fingerprint. Each draft has the report's target, today as its decision day and an expiry --days later, and
-      `TODO` for the verdict and the reason, so a draft is not an entry until a person has ruled: read each alert,
-      drop a fingerprint you do not rule on, choose false_positive or accepted_risk, say why (an accepted risk also
-      names its approval_ref), and add it under `entries:` of <workspace>/calib/tool-triage.yaml.
-  python scripts/tool_triage.py check [--file FILE] [--config CONFIG]
+      its fingerprint. Each draft has the report's target, the --date (today by default) as its decision day and an
+      expiry --days later, and `TODO` for the verdict and the reason, so a draft is not an entry until a person has
+      ruled: read each alert, drop a fingerprint you do not rule on, choose false_positive or accepted_risk, say why
+      (an accepted risk also names its approval_ref), and add it under `entries:` of <workspace>/calib/tool-triage.yaml.
+  python scripts/tool_triage.py check [--file FILE] [--config CONFIG] [--date YYYY-MM-DD]
       reads the triage file (default: the one the config names, below the workspace) and prints each entry that is
-      malformed or not usable today, with why; exit 1 when there is one, 0 when every entry is usable.
+      malformed or not usable on the --date (today by default), with why; exit 1 when there is one, 0 when every entry
+      is usable.
+
+The day is the local one. A --date that date.fromisoformat cannot read (2026/03/02, say) is a usage error, exit 2.
 
 Nothing here rules on an alert: a person writes the verdict and the reason.
 """
@@ -85,16 +88,18 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    d = sub.add_parser("draft")
+    day = argparse.ArgumentParser(add_help=False)
+    day.add_argument("--date", type=dt.date.fromisoformat, help="the day of the decision (draft) or of the check (check); default today")
+    d = sub.add_parser("draft", parents=[day])
     d.add_argument("--report", type=Path, required=True)
     d.add_argument("--days", type=int, default=30)
     d.add_argument("--decided-by", default="")
-    c = sub.add_parser("check")
+    c = sub.add_parser("check", parents=[day])
     c.add_argument("--file", type=Path)
     c.add_argument("--config", type=Path)
     a = ap.parse_args(argv)
     workspace = Workspace.from_env()
-    today = dt.date.today()
+    today = a.date or dt.date.today()
     if a.cmd == "draft":
         try:
             report = json.loads(a.report.read_text(encoding="utf-8"))

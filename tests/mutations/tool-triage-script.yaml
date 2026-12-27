@@ -55,3 +55,24 @@ mutations:
     caught_by: tests/test_tool_triage_script.py::test_check_lists_each_entry_that_is_malformed_or_not_usable_and_exits_1
     old: '    out = list(loaded.malformed)'
     new: '    out = []'
+  - name: draft dates its entries today and not on the --date given
+    file: scripts/tool_triage.py
+    caught_by: tests/test_tool_triage_script.py::test_a_draft_is_printed_for_each_untriaged_alert_that_may_be_triaged_once
+    old: '        found = drafts(report, today, a.days, a.decided_by)'
+    new: '        found = drafts(report, dt.date.today(), a.days, a.decided_by)'
+  - name: check judges the entries today and not on the --date given
+    file: scripts/tool_triage.py
+    caught_by: tests/test_tool_triage_script.py::test_check_judges_each_entry_against_the_day_it_is_given
+    old: '    found = problems(loaded, today=today, max_days=cfg.tool_triage.max_days,'
+    new: '    found = problems(loaded, today=dt.date.today(), max_days=cfg.tool_triage.max_days,'
+  - name: a --date given is ignored by both commands
+    file: scripts/tool_triage.py
+    caught_by: tests/test_tool_triage_script.py::test_a_draft_is_printed_for_each_untriaged_alert_that_may_be_triaged_once
+    old: '    today = a.date or dt.date.today()'
+    new: '    today = dt.date.today()'
+  - name: a --date written with slashes is taken for a day
+    file: scripts/tool_triage.py
+    caught_by: tests/test_tool_triage_script.py::test_a_date_that_date_fromisoformat_cannot_read_is_a_usage_error
+    error: Failed
+    old: 'day.add_argument("--date", type=dt.date.fromisoformat,'
+    new: 'day.add_argument("--date", type=lambda s: dt.date.fromisoformat(s.replace("/", "-")),'
