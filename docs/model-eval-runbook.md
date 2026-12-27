@@ -173,15 +173,15 @@ It cannot predict a session expiring mid-review or verify permission to invoke t
 check (`GLOSSARY.md`) after it calls every model once before the sample's review, and the runner prints
 one line after each review, as `scripts/calibration_run.py`'s docstring says.
 
-The runner refuses a config with mock providers, runs `mara check-config`, reviews every
-`calib/samples/*` target with the live config into `calib-out/`, then runs
-`scripts/calibrate.py --mode live`, which refuses if any run's `provider_mode` is not `live`. A review holding a
-failed call (an endpoint dropping out part-way, for one) stops the runner, and `calibrate.py --mode live` refuses it, as
-`scripts/calibration_run.py`'s docstring says. The
-report `docs/calibration-<date>.md` carries front matter (`mode`, `families`, `samples`, `labels`,
-`provider_modes`, `model_eval`) that governance check G-9 reads: within 90 days, `mode: live`,
-families covering the config. Human decisions from `calib/decisions/` (G-11, trained adjudicators
-only, G-13) are applied as labels.
+The runner refuses a config with mock providers, runs `mara check-config`, reviews every `calib/samples/*` target with
+the live config into `calib-out/`, then runs `scripts/calibrate.py --mode live`, which refuses if any run's
+`provider_mode` is not `live`. A review holding a failed call (an endpoint dropping out part-way, for one), or one whose
+source the secret preflight kept on the host, stops the runner, and `calibrate.py --mode live` refuses it, as
+`scripts/calibration_run.py`'s docstring says; the runner also stops before the first sample when the workspace's
+gitleaks would not run. The report `docs/calibration-<date>.md` carries front matter (`mode`, `families`, `samples`,
+`labels`, `provider_modes`, `model_eval`) that governance check G-9 reads: within 90 days, `mode: live`, families
+covering the config. Human decisions from `calib/decisions/` (G-11, trained adjudicators only, G-13) are applied as
+labels.
 
 The samples carry planted credentials (their answer keys label them CWE-798), which the live secret
 preflight would otherwise refuse to send. The runner passes `--calibration-sample` for targets below

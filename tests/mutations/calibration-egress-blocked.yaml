@@ -1,0 +1,34 @@
+focused: [tests/test_calibration.py, tests/test_calibration_run.py]
+mutations:
+  - name: a live calibration takes reviews whose source egress was blocked
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_reviews_whose_source_egress_was_blocked_and_writes_nothing
+    error: Failed
+    old: '        if blocked:'
+    new: '        if False:'
+  - name: a live calibration records a result with no family
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_a_result_with_no_family_and_writes_nothing
+    error: Failed
+    old: '    if args.mode == "live" and not families:'
+    new: '    if False:'
+  - name: a live run starts whatever gitleaks the workspace holds
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_live_run_whose_gitleaks_would_not_run_stops_before_any_model_is_called
+    old: '    if a.mode == "live" and (problem := runner.install_check("gitleaks", workspace=ws).problem):'
+    new: '    if a.mode == "live" and (problem := None):'
+  - name: a mock run is held to a gitleaks it never needs
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_mock_run_makes_no_gitleaks_check
+    old: '    if a.mode == "live" and (problem := runner.install_check("gitleaks", workspace=ws).problem):'
+    new: '    if (problem := runner.install_check("gitleaks", workspace=ws).problem):'
+  - name: a live run goes on past a review whose source egress was blocked
+    file: scripts/calibration_run.py
+    caught_by: tests/test_calibration_run.py::test_a_live_sample_whose_source_egress_was_blocked_stops_the_run_before_the_next_sample
+    old: '        if egress_blocked(report):'
+    new: '        if False:'
+  - name: a review's report.json is never read as blocked
+    file: src/mara/review_status.py
+    caught_by: tests/test_calibration_run.py::test_a_live_sample_whose_source_egress_was_blocked_stops_the_run_before_the_next_sample
+    old: '    return SOURCE_EGRESS_BLOCKED in (report.get("incomplete_reasons") or [])'
+    new: '    return False'

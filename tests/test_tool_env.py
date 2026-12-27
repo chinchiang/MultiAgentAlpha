@@ -375,8 +375,9 @@ def test_run_alls_csp_evaluator_step_uses_the_driver_of_the_workspace_given_not_
     lambda: runner.tool_path("gitleaks"),
     lambda: runner.installed_manifest_entry("gitleaks"),
     lambda: runner.installed_version("gitleaks"),
+    lambda: runner.install_check("gitleaks"),
     lambda: runner.run_all(Path("."), Path("out"), enabled=["gitleaks"]),
-], ids=["tools_dir", "tool_path", "installed_manifest_entry", "installed_version", "run_all"])
+], ids=["tools_dir", "tool_path", "installed_manifest_entry", "installed_version", "install_check", "run_all"])
 def test_the_tool_runner_is_not_run_without_the_workspace_whose_tool_directory_it_reads(call):
     """The tool directory is the workspace's, so a caller names the workspace: the runner no longer falls back to the
     environment's (MARA_HOME, MARA_TOOLS_DIR)."""

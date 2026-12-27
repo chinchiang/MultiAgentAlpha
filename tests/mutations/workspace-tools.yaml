@@ -65,13 +65,13 @@ mutations:
   - name: run_all finds the tool in the environment's tool directory
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_env.py::test_run_all_finds_a_tool_and_its_manifest_in_the_tool_directory_of_the_workspace_given_not_of_MARA_TOOLS_DIR
-    old: '        exe_path = tool_path(tool, workspace=workspace)'
-    new: '        exe_path = tool_path(tool, workspace=__import__("mara.workspace", fromlist=["Workspace"]).Workspace.from_env())'
+    old: '    exe = tool_path(tool, workspace=workspace)'
+    new: '    exe = tool_path(tool, workspace=__import__("mara.workspace", fromlist=["Workspace"]).Workspace.from_env())'
   - name: run_all reads the installed version from the environment's manifest
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_env.py::test_no_tool_subprocess_sees_the_reviews_secrets
-    old: '        version = installed_version(tool, workspace=workspace)'
-    new: '        version = installed_version(tool, workspace=__import__("mara.workspace", fromlist=["Workspace"]).Workspace.from_env())'
+    old: '    version = installed_version(tool, workspace=workspace)'
+    new: '    version = installed_version(tool, workspace=__import__("mara.workspace", fromlist=["Workspace"]).Workspace.from_env())'
   - name: run_all names the environment's directory for a tool not installed
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_env.py::test_run_all_finds_a_tool_and_its_manifest_in_the_tool_directory_of_the_workspace_given_not_of_MARA_TOOLS_DIR

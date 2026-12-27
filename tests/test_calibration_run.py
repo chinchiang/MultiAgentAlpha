@@ -85,9 +85,10 @@ def test_a_failed_review_of_a_sample_prints_every_line_it_said(tmp_path, monkeyp
     assert "review of s1 failed (exit 1)" in err and _shown(err) == [*SAID, "boom"]
 
 
-def _reviews_write(monkeypatch, bias_audit: dict, codes: dict) -> list[str]:
-    """Stand-in children whose every review writes a report.json holding `bias_audit`, and GLM's provider counting
-    `codes`, into the directory after `--out`; the locked tools stand in too. Returns what was started, in order."""
+def _reviews_write(monkeypatch, bias_audit: dict, codes: dict, incomplete_reasons: tuple[str, ...] = ()) -> list[str]:
+    """Stand-in children whose every review writes a report.json holding `bias_audit`, GLM's provider counting `codes`
+    and `incomplete_reasons`, into the directory after `--out`; the locked tools stand in too. Returns what was started,
+    in order."""
     import json
 
     import mara.tools.runner
@@ -102,7 +103,8 @@ def _reviews_write(monkeypatch, bias_audit: dict, codes: dict) -> list[str]:
             out = Path(cmd[cmd.index("--out") + 1])
             out.mkdir(parents=True, exist_ok=True)
             (out / "report.json").write_text(json.dumps({
-                "bias_audit": bias_audit, "provider_manifest": [{"name": "glm-reviewer", "family": "glm", "error_codes": codes}]}),
+                "bias_audit": bias_audit, "provider_manifest": [{"name": "glm-reviewer", "family": "glm", "error_codes": codes}],
+                "incomplete_reasons": list(incomplete_reasons)}),
                 encoding="utf-8")
         return subprocess.CompletedProcess(cmd, 0, stdout="9/9 policies pass\n", stderr="")
     monkeypatch.setattr(calibration_run, "process_group", SimpleNamespace(run_child=run))
@@ -126,6 +128,20 @@ def test_a_sample_whose_review_holds_failed_calls_stops_the_run_before_the_next_
     assert started == ["check-config", "review s1"]
     err = capsys.readouterr().err
     assert all(w in err for w in ("s1", "skeptic", "glm", "provider_connection_failed")), err
+
+
+def test_a_live_sample_whose_source_egress_was_blocked_stops_the_run_before_the_next_sample(tmp_path, monkeypatch, capsys):
+    """A review whose source the secret preflight kept on the host was seen by no model: the run stops there, naming the
+    sample and the preflight, and starts no further review, no tool and no calibrate.py, which writes the report."""
+    from mara.review_status import SOURCE_EGRESS_BLOCKED
+
+    started = _reviews_write(monkeypatch, {}, {}, (SOURCE_EGRESS_BLOCKED,))
+    models = _models()
+    _endpoint_check(monkeypatch, started, fails=lambda spec, _: False)
+    assert _live(tmp_path, monkeypatch, "s1", "s2") == 1
+    assert started == ["check-config", *(f"check {m}" for m in models), "review s1"]
+    err = capsys.readouterr().err
+    assert "s1" in err and "secret preflight" in err, err
 
 
 def test_a_review_with_refusals_truncations_or_canary_echoes_and_no_failed_call_does_not_stop_the_run(tmp_path, monkeypatch):
@@ -227,6 +243,7 @@ def test_expired_bedrock_session_stops_before_the_next_sample(tmp_path, monkeypa
     monkeypatch.setattr(boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: SimpleNamespace(get_frozen_credentials=freeze)))
     monkeypatch.setattr(calibration_run, "process_group", SimpleNamespace(run_child=run))
     _endpoint_check(monkeypatch, order, fails=lambda spec, _: False)
+    _tools_dir(tmp_path, monkeypatch)
     monkeypatch.setattr(sys, "argv", ["calibration_run.py", "--mode", "live", "--samples-dir", str(samples), "--out-dir", str(out)])
     code = calibration_run.main()
     assert calls == ["s1"]
@@ -259,10 +276,43 @@ def _endpoint_check(monkeypatch, started: list[str], fails) -> list[float | None
     return waits
 
 
+def _gitleaks_installed(tools_dir: Path, version: str | None = None) -> None:
+    """A gitleaks under `tools_dir` as scripts/install_tools.py leaves it, its manifest recording it at `version` (the
+    lock's when None) and its binary's SHA-256."""
+    from tests import tool_installs
+
+    gitleaks = tools_dir / "bin" / "gitleaks"
+    gitleaks.parent.mkdir(parents=True, exist_ok=True)
+    gitleaks.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    gitleaks.chmod(0o755)
+    tool_installs.manifest(tools_dir, "gitleaks")
+    if version is not None:
+        import json
+
+        record = json.loads((tools_dir / "manifest.json").read_text(encoding="utf-8"))
+        record["tools"]["gitleaks"]["version"] = version
+        (tools_dir / "manifest.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def _tools_dir(tmp_path: Path, monkeypatch) -> None:
+    """MARA_TOOLS_DIR at tmp_path/tools, holding the gitleaks the lock pins unless a test put one there first, and, unless
+    a test set one, MARA_HOME at this checkout, whose tools/versions.lock pins it, wherever pytest runs from."""
+    import os
+
+    if "MARA_HOME" not in os.environ:
+        monkeypatch.setenv("MARA_HOME", str(ROOT))
+    tools = tmp_path / "tools"
+    tools.mkdir(exist_ok=True)
+    if not (tools / "manifest.json").exists():
+        _gitleaks_installed(tools)
+    monkeypatch.setenv("MARA_TOOLS_DIR", str(tools))
+
+
 def _live(tmp_path: Path, monkeypatch, *samples: str) -> int:
-    """The runner in --mode live on config/mara.yaml, the AWS credential chain resolving."""
+    """The runner in --mode live on config/mara.yaml, the AWS credential chain resolving, its tool directory `_tools_dir`'s."""
     import boto3
 
+    _tools_dir(tmp_path, monkeypatch)
     root = tmp_path / "samples"
     for s in samples:
         (root / s).mkdir(parents=True)
@@ -309,6 +359,35 @@ def test_every_model_answering_its_endpoint_check_each_sample_is_reviewed_and_ea
     checks = [f"check {m}" for m in models]
     assert started == ["check-config", *checks, "review s1", *checks, "review s2", "tools", "tools", "calibrate.py"]
     assert seconds == [30.0] * len(checks) * 2
+
+
+@pytest.mark.parametrize("workspace", ["no lock", "another version"])
+def test_a_live_run_whose_gitleaks_would_not_run_stops_before_any_model_is_called(tmp_path, monkeypatch, capsys, workspace):
+    """2026-12-27, the first host trial of #741: its MARA_HOME held no tools/versions.lock, so gitleaks did not run, the
+    secret preflight blocked live egress in every sample, and five reviews reached no model. A live run checks before the
+    first sample that the workspace's gitleaks would run, and stops, naming gitleaks and why, before any Endpoint check."""
+    started = _reviews_write(monkeypatch, {}, {})
+    _endpoint_check(monkeypatch, started, fails=lambda spec, _: False)
+    if workspace == "no lock":
+        home = tmp_path / "home"
+        (home / "calib").mkdir(parents=True)
+        monkeypatch.setenv("MARA_HOME", str(home))
+    else:
+        _gitleaks_installed(tmp_path / "tools", version="0.0.1")
+    assert _live(tmp_path, monkeypatch, "s1", "s2") == 1
+    assert started == ["check-config"]
+    err = capsys.readouterr().err
+    assert "gitleaks" in err and "does not match tools/versions.lock" in err and ("''" if workspace == "no lock" else "'0.0.1'") in err, err
+
+
+def test_a_mock_run_makes_no_gitleaks_check(tmp_path, monkeypatch):
+    """A mock review sends nothing to any provider, so the secret preflight never blocks it: a mock run in a tool
+    directory with no gitleaks reviews every sample."""
+    started = _reviews_write(monkeypatch, {}, {})
+    (tmp_path / "no-tools").mkdir()
+    monkeypatch.setenv("MARA_TOOLS_DIR", str(tmp_path / "no-tools"))
+    assert _calibrate(tmp_path, monkeypatch, "s1") == 0
+    assert started == ["check-config", "review s1", "tools", "calibrate.py"]
 
 
 def test_a_mock_run_makes_no_endpoint_check(tmp_path, monkeypatch):

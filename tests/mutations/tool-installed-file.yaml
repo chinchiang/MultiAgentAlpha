@@ -29,8 +29,8 @@ mutations:
   - name: the runner does not check the installed file
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_installed_file.py::test_a_binary_that_is_not_the_one_the_installer_recorded_is_not_run
-    old: '        if not_installed_file:'
-    new: '        if False:'
+    old: '    problem = pins.mismatch(tool, pins.locked_version(tool, lock), version) or installed_file_problem('
+    new: '    problem = pins.mismatch(tool, pins.locked_version(tool, lock), version) or None and installed_file_problem('
   - name: a binary's hash is kept although the file changed
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_installed_file.py::test_a_binary_that_is_not_the_one_the_installer_recorded_is_not_run

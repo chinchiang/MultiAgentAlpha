@@ -7,6 +7,12 @@
       on every sample with the live config, then scripts/calibrate.py --mode live. Refused when the
       config contains a mock provider, so a mock run can never be labelled live.
 
+Before the first sample, a live run makes the install checks of gitleaks in the workspace
+(mara.tools.runner.install_check): installed, at the version the workspace's tools/versions.lock pins, its binary the
+one the installer recorded. When one fails, gitleaks would not run, the secret preflight
+(mara.review_status.secret_preflight) would block source egress in every sample, and the run stops, exit 1, naming the
+reason, before any model is called. A mock run makes no such check.
+
 Before each live sample's review: with Bedrock, resolve the AWS credential chain, and stop, exit 1, when credentials
 cannot be obtained (this check cannot guarantee that the session will last through the review); then make the Endpoint
 check (GLOSSARY.md) of every model of the config, scripts/live_smoke.py's smoke given ENDPOINT_CHECK_SECONDS, and stop,
@@ -16,10 +22,12 @@ neither check.
 After each sample's review that holds no failed call, in either mode, it prints one line (sample_line): the sample, how
 long its review took, and per role its failed calls and its refusals and abstentions.
 
-In either mode it stops, exit 1, at the first sample whose review holds a failed call (GLOSSARY.md, **Failed call**:
-any `<role>_errors`, mara.audit.failed_calls), naming each role, family and provider code, before the next sample's
-review: no tool runs, and no report, calib/history.json or calib/latest.json is written; the reviews already made stay
-under calib-out/. Run it again from the first sample.
+In either mode it stops, exit 1, at the first sample whose review holds a failed call (GLOSSARY.md, **Failed call**: any
+`<role>_errors`, mara.audit.failed_calls), naming each role, family and provider code, before the next sample's review:
+no tool runs, and no report, calib/history.json or calib/latest.json is written; the reviews already made stay under
+calib-out/. Run it again from the first sample. It stops the same way at the first sample whose review the secret
+preflight kept on the host (mara.review_status.egress_blocked), naming the sample: no model saw it. A mock review is
+never blocked.
 
 Every line it prints to stdout reaches it as it is printed, whether stdout is a terminal, a pipe or a file, so a run's
 log shows each sample as it ends; so does each line to stderr, which Python writes a line at a time.
@@ -28,12 +36,12 @@ Each child (check-config, each review, calibrate.py) runs in a process group of 
 a SIGTERM or SIGINT to the runner stops the child running then with its group, and ends the runner, exit 1, naming the
 signal and the child; no further child starts.
 
-The report carries YAML front matter (mode, date, families, samples, labels, tool_labels,
-model_eval) that governance check G-9 reads; calibrate.py also refuses --mode live when any run's
-provider_mode is not live, or when any review holds a failed call. After the reviews, the locked deterministic tools (semgrep, osv-scanner,
-gitleaks) scan every sample and their SARIF is stored under calib-out/<sample>/tools/ as a second
-reference label set for calibrate.py (assessment #10). After a live run, commit the report and the evidence files
-that changed (scripts/calibrate.py). Policy P8 verifies calib/latest.json from the repository.
+The report carries YAML front matter (mode, date, families, samples, labels, tool_labels, model_eval) that governance
+check G-9 reads; calibrate.py also refuses --mode live on what its docstring names. After the reviews, the locked
+deterministic tools (semgrep, osv-scanner, gitleaks) scan every sample and their SARIF is stored under
+calib-out/<sample>/tools/ as a second reference label set for calibrate.py (assessment #10). After a live run, commit
+the report and the evidence files that changed (scripts/calibrate.py). Policy P8 verifies calib/latest.json from the
+repository.
 """
 
 from __future__ import annotations
@@ -52,6 +60,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from mara import process_group  # noqa: E402
 from mara.audit import ROLES, failed_calls, read  # noqa: E402
 from mara.config import load_config  # noqa: E402
+from mara.review_status import egress_blocked  # noqa: E402
+from mara.tools import runner  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -138,6 +148,13 @@ def main() -> int:
     if not samples:
         print(f"ERROR: no samples under {a.samples_dir}", file=sys.stderr)
         return 2
+    # the secret preflight (mara.review_status.secret_preflight) blocks live source egress unless gitleaks ran: a run
+    # whose gitleaks would not run would review every sample without any model seeing it
+    if a.mode == "live" and (problem := runner.install_check("gitleaks", workspace=ws).problem):
+        print(f"ERROR: gitleaks would not run in the workspace {ws.root}: {problem}. The secret preflight would block source "
+              "egress in every sample; make the workspace's gitleaks the one its tools/versions.lock pins, then run the "
+              "calibration again.", file=sys.stderr)
+        return 1
     bedrock = any(m.provider == "bedrock" for m in cfg.models)
     for s in samples:
         if bedrock and not bedrock_credentials_ready():
@@ -181,6 +198,12 @@ def main() -> int:
             print("make every family's endpoint reachable, then run the calibration again from the first sample; "
                   "no report, calib/history.json or calib/latest.json is written", file=sys.stderr)
             return 1
+        # a review whose source the secret preflight kept on the host was seen by no model: it measures none
+        if egress_blocked(report):
+            print(f"ERROR: the secret preflight blocked source egress in the review of {s.name}: no model saw it. Read the "
+                  "gitleaks run in its report.json's tool_health, then run the calibration again from the first sample; "
+                  "no report, calib/history.json or calib/latest.json is written", file=sys.stderr)
+            return 1
         print(sample_line(s.name, took, report.get("bias_audit") or {}))
 
     # assessment #10: the calibration reference set must not rely on human labels alone. Run the
@@ -188,10 +211,8 @@ def main() -> int:
     # reference label set and reports each family's recall against it. The SARIF lives under
     # calib-out/<sample>/tools/ — never inside the sample directory, so the reference labels cannot
     # leak into a later review's bundle. A tool that cannot run is reported and skipped.
-    from mara.tools.runner import run_all
-
     for s in samples:
-        for t in run_all(s, a.out_dir / s.name / "tools", enabled=["semgrep", "osv-scanner", "gitleaks"], workspace=ws):
+        for t in runner.run_all(s, a.out_dir / s.name / "tools", enabled=["semgrep", "osv-scanner", "gitleaks"], workspace=ws):
             print(f"  {s.name} · {t.tool}: {'ok' if t.ran else t.note}")
     report = a.report or ROOT / "docs" / f"calibration-{a.date}.md"
     cmd = [sys.executable, str(ROOT / "scripts" / "calibrate.py"), "--mode", a.mode, "--out-dir", str(a.out_dir), "--samples-dir", str(a.samples_dir),

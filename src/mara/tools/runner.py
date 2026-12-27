@@ -224,6 +224,34 @@ def has_actions_inputs(target: Path) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class InstallCheck:
+    """What `install_check` finds of a tool: the binary and its installed version `run_all` runs and records, or, in
+    `problem`, why it does not run it (exe and version then None)."""
+    exe: Path | None
+    version: str | None
+    problem: str | None
+
+
+def install_check(tool: str, *, workspace: Workspace) -> InstallCheck:
+    """The install checks `run_all` makes of `tool` in the tool directory of `workspace` before it runs it, in this
+    order: it is installed there (else NOT_INSTALLED), at the version the workspace's lock pins (else pins.mismatch; a
+    workspace without tools/versions.lock pins none), and, for a tool the lock installs as one file
+    (pins.SINGLE_FILE_KINDS), its binary is the one the installer recorded (else installed_file_problem). A tool that
+    passes them may still not run: semgrep with no pinned rules, trivy with no usable offline database, osv-scanner in
+    country with none, or a run that fails or leaves no complete SARIF. It reads the workspace's lock and the tool
+    directory's manifest."""
+    exe = tool_path(tool, workspace=workspace)
+    if exe is None:
+        return InstallCheck(None, None, NOT_INSTALLED.format(bin_dir=tools_dir(workspace=workspace) / "bin"))
+    # a tool runs only at the version the workspace's lock pins, as the CI scripts require
+    lock = workspace.root / pins.LOCK
+    version = installed_version(tool, workspace=workspace)
+    problem = pins.mismatch(tool, pins.locked_version(tool, lock), version) or installed_file_problem(
+        tool, exe, installed_manifest_entry(tool, workspace=workspace), pins.locked_kinds(lock).get(tool, ""))
+    return InstallCheck(None, None, problem) if problem else InstallCheck(exe, version, None)
+
+
 def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, workspace: Workspace,
             in_country: bool = False, _neutral: dict[str, Path] | None = None) -> list[ToolRun]:
     """Run the deterministic tools over `target`, from the tool directory of `workspace`. `in_country` (a site other
@@ -242,26 +270,13 @@ def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, wo
             futures = [pool.submit(run_all, target, out_dir, [tool], workspace=workspace, in_country=in_country, _neutral=neutral)
                        for tool in wanted]
             return [f.result()[0] for f in futures]
-    # the workspace's lock, read once: a tool runs only at the version it pins, as the CI scripts require
-    lock = workspace.root / pins.LOCK
-    locked, kinds = pins.locked_versions(lock), pins.locked_kinds(lock)
     runs: list[ToolRun] = []
     for tool in wanted:
-        exe_path = tool_path(tool, workspace=workspace)
-        if exe_path is None:
-            runs.append(ToolRun(tool=tool, ran=False, note=NOT_INSTALLED.format(bin_dir=tools_dir(workspace=workspace) / "bin")))
+        install = install_check(tool, workspace=workspace)
+        if install.exe is None:
+            runs.append(ToolRun(tool=tool, ran=False, note=install.problem or ""))
             continue
-        exe = str(exe_path)
-        version = installed_version(tool, workspace=workspace)
-        not_pinned = pins.mismatch(tool, locked.get(tool, ""), version)
-        if not_pinned:
-            runs.append(ToolRun(tool=tool, ran=False, note=not_pinned))
-            continue
-        not_installed_file = installed_file_problem(tool, exe_path, installed_manifest_entry(tool, workspace=workspace),
-                                                    kinds.get(tool, ""))
-        if not_installed_file:
-            runs.append(ToolRun(tool=tool, ran=False, note=not_installed_file))
-            continue
+        exe, version = str(install.exe), install.version
         sarif = out_dir / f"{tool}.sarif"
         sarif.unlink(missing_ok=True)
         try:

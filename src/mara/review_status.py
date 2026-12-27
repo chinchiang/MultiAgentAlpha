@@ -4,8 +4,9 @@ the pipeline runs the tools and cosign and passes in only what they found."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 from .audit import INCOMPLETE_COUNTERS
 from .identity import norm_path
@@ -56,6 +57,12 @@ def secret_preflight(provider_mode: ProviderMode, secret_runs: list[ToolRun], an
 
 def _declared_secret(res: ToolResult, answer_key: list[dict]) -> bool:
     return any(norm_path(str(lab["file"])) == norm_path(res.file) and int(lab["line"]) == res.line for lab in answer_key)
+
+
+def egress_blocked(report: Mapping[str, Any]) -> bool:
+    """Whether a review's report.json records that the secret preflight blocked its source egress: SOURCE_EGRESS_BLOCKED
+    among its `incomplete_reasons`. No model saw such a review's source."""
+    return SOURCE_EGRESS_BLOCKED in (report.get("incomplete_reasons") or [])
 
 
 @dataclass(frozen=True)
