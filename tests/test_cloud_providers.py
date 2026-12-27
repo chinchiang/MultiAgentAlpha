@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from mara import exchange
-from mara.config import ModelSpec
+from mara.config import OPENAI_COMPATIBLE_ONLY_FIELDS, ModelSpec
 from mara.providers import make_provider
 from mara.providers.bedrock_provider import BedrockProvider
 from mara.providers.gemini_provider import GeminiProvider
@@ -89,9 +89,43 @@ def test_anthropic_takes_no_base_url_and_ignores_anthropic_base_url_env(monkeypa
 ], ids=["bedrock", "anthropic", "gemini"])
 def test_the_openai_compatible_only_fields_are_refused_on_another_provider(spec, field, value):
     """The request timeout and attempts (#413), the output limit's field (#739) and whether a temperature is sent (#744):
-    only the openai_compatible adapter reads them, so set on another provider they would change nothing."""
+    only the openai_compatible adapter reads them, so set on another provider they would change nothing. Each of these
+    four fields' refusal by its words on three providers, here; that the refused fields, strict_schema among them, are
+    OPENAI_COMPATIBLE_ONLY_FIELDS, in test_the_fields_refused_on_another_provider_are_the_openai_compatible_only_fields."""
     with pytest.raises(ValueError, match=f"{field} is only valid with provider openai_compatible"):
         ModelSpec(name="m", data_residency="vendor_api_zdr", **spec, **{field: value})
+
+
+def _off_default(field: str):
+    """A value of `field` other than its default, for a bool, int, float or Literal-of-strings field; None for any other."""
+    info = ModelSpec.model_fields[field]
+    default, kind = info.default, info.annotation
+    if kind is bool:
+        return not default
+    if kind in (int, float):
+        return kind(default) + 1 if isinstance(default, (int, float)) else None
+    choices = getattr(kind, "__args__", ())
+    if choices and all(isinstance(c, str) for c in choices):
+        return next(c for c in choices if c != default)
+    return None
+
+
+def test_the_fields_refused_on_another_provider_are_the_openai_compatible_only_fields():
+    """Each ModelSpec field of a bool, number or Literal type (provider, family and data_residency aside), set off its
+    default on a bedrock model: those refused as only valid with openai_compatible are OPENAI_COMPATIBLE_ONLY_FIELDS, no
+    more and no fewer (#747), so the model swap drill's mock copy, which pops those fields, pops every one the mock
+    provider would refuse."""
+    refused = set()
+    for field in ModelSpec.model_fields:
+        value = _off_default(field)
+        if value is None or field in ("provider", "family", "data_residency"):
+            continue
+        try:
+            _bedrock_spec(**{field: value})
+        except ValueError as e:
+            if f"{field} is only valid with provider openai_compatible" in str(e):
+                refused.add(field)
+    assert refused == set(OPENAI_COMPATIBLE_ONLY_FIELDS)
 
 
 def test_a_model_of_another_provider_dumped_and_validated_again_is_not_refused():

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from mara import govdocs  # noqa: E402
 from mara.cli import app  # noqa: E402
-from mara.config import MaraConfig, load_config  # noqa: E402
+from mara.config import OPENAI_COMPATIBLE_ONLY_FIELDS, MaraConfig, load_config  # noqa: E402
 from mara.policy import evaluate_policies  # noqa: E402
 from mara.schemas import ModelFamily  # noqa: E402
 from mara.workspace import Workspace  # noqa: E402
@@ -223,15 +223,17 @@ def test_drill_cli_rehearse_record_check(tmp_path):
 
 
 def test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes(tmp_path):
-    """rehearse runs the standby panel on the mock provider; a field only openai_compatible takes (strict_schema,
-    timeout_seconds, max_attempts: #413; output_limit_param: #739; send_temperature: #744) left on the mock copy refused
-    the whole standby when it loaded."""
+    """rehearse runs the standby panel on the mock provider; a field of mara.config.OPENAI_COMPATIBLE_ONLY_FIELDS left on
+    the mock copy refused the whole standby when it loaded (#413, #739, #744)."""
     drills = tmp_path / "drills.yaml"
     shutil.copy(ROOT / "ops" / "model-swap-drills.yaml", drills)
     raw = yaml.safe_load((ROOT / "config" / "examples" / "standby-for-glm.yaml").read_text(encoding="utf-8"))
     (deepseek,) = [m for m in raw["models"] if m["provider"] == "openai_compatible"]
-    deepseek.update(strict_schema=False, timeout_seconds=1800, max_attempts=1, output_limit_param="max_completion_tokens",
-                    send_temperature=False)
+    # every field of OPENAI_COMPATIBLE_ONLY_FIELDS, each off its default (#747): one added there and not here fails here
+    only = {"strict_schema": False, "timeout_seconds": 1800, "max_attempts": 1, "output_limit_param": "max_completion_tokens",
+            "send_temperature": False}
+    assert set(only) == set(OPENAI_COMPATIBLE_ONLY_FIELDS)
+    deepseek.update(only)
     standby = tmp_path / "standby-for-glm.yaml"
     standby.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "model_swap_drill.py"), "--drills", str(drills), "--today", "2026-09-12",

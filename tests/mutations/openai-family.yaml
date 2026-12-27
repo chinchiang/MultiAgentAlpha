@@ -19,8 +19,8 @@ mutations:
     file: src/mara/config.py
     caught_by: tests/test_cloud_providers.py::test_the_openai_compatible_only_fields_are_refused_on_another_provider
     error: Failed
-    old: '                               ("output_limit_param", "max_tokens"), ("send_temperature", True)):'
-    new: '                               ("send_temperature", True)):'
+    old: '        for field in OPENAI_COMPATIBLE_ONLY_FIELDS:'
+    new: '        for field in (f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "output_limit_param"):'
   - name: a structured-output refusal with no content is an empty reply
     file: src/mara/providers/openai_compatible.py
     caught_by: tests/test_live_providers.py::test_a_structured_output_refusal_with_no_content_is_a_refusal_not_an_empty_reply
@@ -40,8 +40,8 @@ mutations:
     file: src/mara/config.py
     caught_by: tests/test_cloud_providers.py::test_the_openai_compatible_only_fields_are_refused_on_another_provider
     error: Failed
-    old: '                               ("output_limit_param", "max_tokens"), ("send_temperature", True)):'
-    new: '                               ("output_limit_param", "max_tokens")):'
+    old: '        for field in OPENAI_COMPATIBLE_ONLY_FIELDS:'
+    new: '        for field in (f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "send_temperature"):'
   - name: leaving the temperature out also leaves out the structured output
     file: src/mara/providers/openai_compatible.py
     caught_by: tests/test_live_providers.py::test_a_model_whose_api_refuses_a_custom_temperature_is_sent_none_and_every_other_model_temperature_0
@@ -50,10 +50,10 @@ mutations:
   - name: the mock copy of a standby keeps output_limit_param
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: '"max_attempts", "output_limit_param",'
-    new: '"max_attempts",'
+    old: '        for k in ("base_url", "api_key_env", "data_residency", *OPENAI_COMPATIBLE_ONLY_FIELDS):'
+    new: '        for k in ("base_url", "api_key_env", "data_residency", *(f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "output_limit_param")):'
   - name: the mock copy of a standby keeps send_temperature
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: '                  "send_temperature"):'
-    new: '                  ):'
+    old: '        for k in ("base_url", "api_key_env", "data_residency", *OPENAI_COMPATIBLE_ONLY_FIELDS):'
+    new: '        for k in ("base_url", "api_key_env", "data_residency", *(f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "send_temperature")):'

@@ -10,17 +10,17 @@ mutations:
     caught_by: tests/test_live_providers.py::test_the_adapter_makes_as_many_attempts_as_the_spec_sets_with_the_same_backoff
     old: 'self.max_attempts, self.sleep = spec.max_attempts, sleep'
     new: 'self.max_attempts, self.sleep = MAX_ATTEMPTS, sleep'
-  - name: the request timeout and attempts accepted on a provider other than openai_compatible
+  - name: the openai_compatible-only fields accepted on a provider other than openai_compatible
     file: src/mara/config.py
     caught_by: tests/test_cloud_providers.py::test_the_openai_compatible_only_fields_are_refused_on_another_provider
     error: Failed
-    old: 'if getattr(self, field) != default and self.provider != "openai_compatible":'
-    new: 'if getattr(self, field) != default and self.provider == "mock":'
-  - name: a dumped model of another provider read as setting the timeout and attempts
+    old: 'if getattr(self, field) != type(self).model_fields[field].default and self.provider != "openai_compatible":'
+    new: 'if getattr(self, field) != type(self).model_fields[field].default and self.provider == "mock":'
+  - name: a dumped model of another provider read as setting the openai_compatible-only fields
     file: src/mara/config.py
     caught_by: tests/test_cloud_providers.py::test_a_model_of_another_provider_dumped_and_validated_again_is_not_refused
     error: ValidationError
-    old: 'if getattr(self, field) != default and self.provider != "openai_compatible":'
+    old: 'if getattr(self, field) != type(self).model_fields[field].default and self.provider != "openai_compatible":'
     new: 'if field in self.model_fields_set and self.provider not in ("openai_compatible", "mock"):'
   - name: the default timeout is not 600 s
     file: src/mara/config.py
@@ -54,15 +54,15 @@ mutations:
   - name: the mock copy of a standby keeps strict_schema
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts", "output_limit_param",'
-    new: 'for k in ("base_url", "api_key_env", "data_residency", "timeout_seconds", "max_attempts", "output_limit_param",'
+    old: '        for k in ("base_url", "api_key_env", "data_residency", *OPENAI_COMPATIBLE_ONLY_FIELDS):'
+    new: '        for k in ("base_url", "api_key_env", "data_residency", *(f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "strict_schema")):'
   - name: the mock copy of a standby keeps timeout_seconds
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts", "output_limit_param",'
-    new: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "max_attempts", "output_limit_param",'
+    old: '        for k in ("base_url", "api_key_env", "data_residency", *OPENAI_COMPATIBLE_ONLY_FIELDS):'
+    new: '        for k in ("base_url", "api_key_env", "data_residency", *(f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "timeout_seconds")):'
   - name: the mock copy of a standby keeps max_attempts
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts", "output_limit_param",'
-    new: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "output_limit_param",'
+    old: '        for k in ("base_url", "api_key_env", "data_residency", *OPENAI_COMPATIBLE_ONLY_FIELDS):'
+    new: '        for k in ("base_url", "api_key_env", "data_residency", *(f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "max_attempts")):'
