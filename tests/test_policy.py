@@ -513,7 +513,8 @@ def test_p8_unsupervised_reject_needs_a_recent_passing_live_aat(tmp_path):
     bad(lambda ev: ev["aat"].update(rejection="passed"), "did not pass")
     bad(lambda ev: ev.update(mode="mock"), "not live")
     bad(lambda ev: ev.update(date=(dt.date.today() - dt.timedelta(days=91)).isoformat()), "rerun the calibration")
-    bad(lambda ev: ev.update(date=(dt.date.today() + dt.timedelta(days=1)).isoformat()), "in the future")
+    # a week ahead, so that it is still in the future when the day changes before P8 takes its own
+    bad(lambda ev: ev.update(date=(dt.date.today() + dt.timedelta(days=7)).isoformat()), "in the future")
 
 
 # ---------------------------------------------------------------- P8 reads the Evidence record at the `today` it is given
