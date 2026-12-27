@@ -173,11 +173,12 @@ def test_a_row_file_that_is_not_one_line_of_two_cells_is_refused_with_nothing_ch
 
 
 def test_to_takes_the_version_given(tmp_path):
+    """A patch, so that the repository needs no cover (a minor's is tested below)."""
     repo = _repo(tmp_path)
-    done = _version_commit(repo, SUMMARY, "--to", "0.14.0")
+    done = _version_commit(repo, SUMMARY, "--to", "0.13.200")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert _git(repo, "log", "-1", "--format=%s").stdout.strip() == "v0.14.0: CHANGELOG row and demo page for a feature"
-    assert '__version__ = "0.14.0"' in (repo / "src/mara/__init__.py").read_text(encoding="utf-8")
+    assert _git(repo, "log", "-1", "--format=%s").stdout.strip() == "v0.13.200: CHANGELOG row and demo page for a feature"
+    assert '__version__ = "0.13.200"' in (repo / "src/mara/__init__.py").read_text(encoding="utf-8")
 
 
 def test_a_counting_script_that_fails_or_prints_no_count_to_read_stops_it_at_the_row(tmp_path):
@@ -254,3 +255,76 @@ def test_a_commit_step_that_fails_gives_the_command_that_brings_the_three_files_
     assert _unchanged_head(repo) == "a feature"
     _git(repo, "restore", "--staged", "--worktree", "--source=HEAD", "--", *files)
     assert _git(repo, "status", "--porcelain").stdout == "", "the command it gives brings them back"
+
+
+REPORT = "docs/GSMD-RPT-2026-0908-01_多模型多代理資安審查.md"
+REPORT_HTML = "docs/GSMD-RPT-2026-0908-01_多模型多代理資安審查.html"
+COVER = "docs/parts/00_cover.md"
+COVER_TEXT = "# 報告\n\n**版本：v0.13.0**　**日期：2026-11-01**（報告修訂；初版 v0.1.0）　**類型：RPT**\n"
+# stand-ins for scripts/build_report.py (the parts, in name order) and scripts/build_html.py (the report, wrapped)
+REPORT_BUILDER = f'''import pathlib
+root = pathlib.Path(__file__).resolve().parents[1]
+parts = sorted((root / "docs/parts").glob("*.md"))
+(root / {REPORT!r}).write_text("\\n".join(p.read_text(encoding="utf-8") for p in parts), encoding="utf-8")
+'''
+HTML_BUILDER = f'''import pathlib
+root = pathlib.Path(__file__).resolve().parents[1]
+(root / {REPORT_HTML!r}).write_text("<p>" + (root / {REPORT!r}).read_text(encoding="utf-8") + "</p>", encoding="utf-8")
+'''
+MINOR_SUMMARY = "報告正文（第 1 節）：(1) 一句話。展示頁只依新版本重新組合，未重新擷取。報告正文未變"
+
+
+def _repo_with_a_report(tmp_path: Path, cover: str = COVER_TEXT) -> Path:
+    """_repo with the report's parts, a cover, the single-file report and its HTML edition built from them, and the
+    stand-in builders, committed on the branch."""
+    repo = _repo(tmp_path)
+    for rel, text in {COVER: cover, "docs/parts/01_body.md": "第 1 節。\n", "scripts/build_report.py": REPORT_BUILDER,
+                      "scripts/build_html.py": HTML_BUILDER}.items():
+        _write(repo, rel, text)
+    for builder in ("scripts/build_report.py", "scripts/build_html.py"):
+        subprocess.run([sys.executable, builder], cwd=repo, check=True)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "the report")
+    return repo
+
+
+def test_a_minor_takes_the_cover_its_version_and_the_row_s_date_and_commits_the_rebuilt_report(tmp_path):
+    repo = _repo_with_a_report(tmp_path)
+    done = _version_commit(repo, MINOR_SUMMARY, "--to", "0.14.0")
+    assert done.returncode == 0, done.stdout + done.stderr
+    day = next(line for line in (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8").splitlines() if line.startswith("| 20"))[2:12]
+    assert _git(repo, "-c", "core.quotepath=false", "show", "--name-only", "--format=", "HEAD").stdout.split() == sorted(
+        ["docs/CHANGELOG.md", "docs/workbench/index.html", "src/mara/__init__.py", COVER, REPORT, REPORT_HTML])
+    line = f"**版本：v0.14.0**　**日期：{day}**（報告修訂；初版 v0.1.0）　**類型：RPT**"
+    assert (repo / COVER).read_text(encoding="utf-8") == f"# 報告\n\n{line}\n", "the version and the date, the rest as it was"
+    assert line in (repo / REPORT).read_text(encoding="utf-8") and line in (repo / REPORT_HTML).read_text(encoding="utf-8")
+    assert _git(repo, "status", "--porcelain").stdout == ""
+
+
+def test_a_patch_leaves_the_cover_and_the_report_as_they_are(tmp_path):
+    repo = _repo_with_a_report(tmp_path)
+    done = _version_commit(repo, SUMMARY)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _git(repo, "show", "--name-only", "--format=", "HEAD").stdout.split() == [
+        "docs/CHANGELOG.md", "docs/workbench/index.html", "src/mara/__init__.py"]
+    assert (repo / COVER).read_text(encoding="utf-8") == COVER_TEXT
+
+
+def test_a_minor_whose_cover_has_no_revision_line_stops_at_the_cover_with_nothing_committed(tmp_path):
+    repo = _repo_with_a_report(tmp_path, cover="# 報告\n\n**類型：RPT**\n")
+    head = _git(repo, "rev-parse", "HEAD").stdout
+    done = _version_commit(repo, MINOR_SUMMARY, "--to", "0.14.0")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stderr.startswith("version_commit: the cover failed") and COVER in done.stderr, done.stderr
+    assert _git(repo, "rev-parse", "HEAD").stdout == head
+
+
+def test_a_report_builder_that_fails_stops_it_at_the_report_naming_the_builder_with_nothing_committed(tmp_path):
+    repo = _repo_with_a_report(tmp_path)
+    _write(repo, "scripts/build_report.py", "import sys\nprint('報告壞了', file=sys.stderr)\nsys.exit(3)\n")
+    _git(repo, "commit", "-q", "-am", "a builder that fails")
+    head = _git(repo, "rev-parse", "HEAD").stdout
+    done = _version_commit(repo, MINOR_SUMMARY, "--to", "0.14.0")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.stderr.startswith("version_commit: the report failed") and "scripts/build_report.py exit 3: 報告壞了" in done.stderr, done.stderr
+    assert _git(repo, "rev-parse", "HEAD").stdout == head

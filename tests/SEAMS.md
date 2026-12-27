@@ -913,12 +913,18 @@ git config, no system config, user.useConfigOnly, `LC_ALL=C`, and the user unset
 identity and makes no address up from the host's name; it compares the last line git says, in English. Its test of a
 commit step that fails installs a `pre-commit` hook in the repository that exits 1. `test_renumber.py` also imports
 `_subject` from `scripts/renumber.py` and calls it with a message, the old version and the new one, comparing the
-message it returns word for word; a rename or a change of its arguments reaches that test.
-`test_version_files.py` imports `scripts/version_files.py` and calls `next_version`, `with_row_version`, `version_of`,
-`with_version` and `rebuild_demo` directly; it relies on `version_of` returning None for a text with no version, and on
-`rebuild_demo` running the builder of the root it is given, in that root, and raising CalledProcessError when the
-builder fails. `scripts/renumber.py` imports those names by name, so a test that patched one would patch it in
-`renumber`, where it is looked up; none does.
+message it returns word for word; a rename or a change of its arguments reaches that test. For a minor, both test files
+build the repository with the report's parts, a cover whose revision line is shaped as `version_files.COVER_RE` reads
+it, and stand-ins for `scripts/build_report.py` and `scripts/build_html.py` that write the single-file report and the
+HTML edition under the real names (REPORT and REPORT_HTML there, the names `version_files.REPORT_FILES` takes from the
+real scripts); they read the cover, the report and the HTML edition after the run, and `test_version_commit.py` the
+files the commit holds, with `core.quotepath=false`. `test_version_files.py` imports `scripts/version_files.py` and
+calls `next_version`, `with_row_version`, `version_of`, `with_version`, `rebuild_demo`, `is_minor`, `cover_date` and
+`with_cover` directly, and reads `version_files.REPORT_FILES` (the cover, then the report and the HTML edition, compared
+with `build_report.OUT` and `build_html.OUT`); it relies on `version_of`, `cover_date` and `with_cover` returning None
+for a text with no version or revision line, and on `rebuild_demo` running the builder of the root it is given, in that
+root, and raising CalledProcessError when the builder fails. `scripts/renumber.py` imports those names by name, so a
+test that patched one would patch it in `renumber`, where it is looked up; none does.
 
 ## The counts of a change (`scripts/change_counts.py`)
 

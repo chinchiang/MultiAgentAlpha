@@ -11,27 +11,32 @@ command.
 2. sets __version__ in src/mara/__init__.py;
 3. inserts the row above the newest row of docs/CHANGELOG.md, with today's date, the version, and its 查證狀態 cell
    from what scripts/check_citations.py and scripts/count_words.py print, run now (status);
-4. rebuilds the demo page (version_files.rebuild_demo);
+4. rebuilds the demo page (version_files.rebuild_demo); for a minor (x.y.0, version_files.is_minor), sets the revision
+   line of the report's cover (docs/parts/00_cover.md) to the version and the row's date (version_files.with_cover),
+   the rest of the cover as it was, and rebuilds the single-file report and its HTML edition from the parts
+   (version_files.rebuild_report);
 5. runs tests/test_version.py and tests/test_workbench_demo.py: a row that breaks the rule tests/test_version.py
    states for the newest row fails here, and is not checked before;
-6. commits those three files, and no other, with the message `v<version>: CHANGELOG row and demo page for <--for>`
+6. commits those three files, and for a minor the cover, the report and the HTML edition too
+   (version_files.REPORT_FILES), and no other, with the message `v<version>: CHANGELOG row and demo page for <--for>`
    and each --trailer, as written, on a line of its own after a blank line. It writes no attribution of its own. A
    --trailer is meant to be a git trailer, `Key: value` (`Co-Authored-By: <name> <address>`): a line of another shape
    in the block, such as `Refs #330`, can keep git from reading the others as trailers.
 
 A step that fails stops it, exit 1, naming the step: a script, the tests or git that exits otherwise than 0, a count
-that cannot be read from what the counting scripts print, a file that cannot be written. The files changed so far are
-left as they are, and nothing is committed; when the commit step fails, git add may have staged them, and the message
-ends with the command that brings them back to HEAD (git restore --staged --worktree --source=HEAD -- <the three>). It
-refuses, changing nothing, exit 2: a --row file that cannot be read, or is not one line holding ` | `; git with no
-committer identity in the repository (git var GIT_COMMITTER_IDENT fails, as with a HOME that holds no git config), with
-the last line of what git said that is not blank (`no message` when there is none); a working tree that changes, or
-holds an untracked file in, anything but the three files; an origin/main whose src/mara/__init__.py gives no
-__version__; and a newest CHANGELOG row that already holds the version it would take. scripts/renumber.py takes a new
-version for this commit when another pull request took its version first, its subject's opening version included.
+that cannot be read from what the counting scripts print, a file that cannot be written, a minor's cover with no
+revision line. The files changed so far are left as they are, and nothing is committed; when the commit step fails, git
+add may have staged them, and the message ends with the command that brings them back to HEAD (git restore --staged
+--worktree --source=HEAD -- <the files>). It refuses, changing nothing, exit 2: a --row file that cannot be read, or is
+not one line holding ` | `; git with no committer identity in the repository (git var GIT_COMMITTER_IDENT fails, as with
+a HOME that holds no git config), with the last line of what git said that is not blank (`no message` when there is
+none); a working tree that changes, or holds an untracked file in, anything but the three files; an origin/main whose
+src/mara/__init__.py gives no __version__; and a newest CHANGELOG row that already holds the version it would take.
+scripts/renumber.py takes a new version for this commit when another pull request took its version first, its subject's
+opening version included.
 
-GLOSSARY.md terms: Version commit. Not pure: it edits the three files, runs the scripts, the tests and git in the
-repository it is run in, and commits.
+GLOSSARY.md terms: Version commit. Not pure: it edits the three files (six for a minor), runs the scripts, the tests and
+git in the repository it is run in, and commits.
 """
 
 from __future__ import annotations
@@ -44,7 +49,21 @@ import subprocess
 import sys
 from pathlib import Path
 
-from version_files import CHANGELOG, DEMO, ROW_RE, VERSION_FILE, next_version, rebuild_demo, version_of, with_version
+from version_files import (
+    CHANGELOG,
+    COVER,
+    DEMO,
+    REPORT_FILES,
+    ROW_RE,
+    VERSION_FILE,
+    is_minor,
+    next_version,
+    rebuild_demo,
+    rebuild_report,
+    version_of,
+    with_cover,
+    with_version,
+)
 
 VERSION_COMMIT_FILES = (CHANGELOG, DEMO, VERSION_FILE)
 TESTS = ("tests/test_version.py", "tests/test_workbench_demo.py")
@@ -129,11 +148,13 @@ def version_commit(row_file: Path, what: str, to: str | None, trailers: list[str
     if newest and newest.group(2) == target:
         raise Refusal(f"{CHANGELOG}'s newest row already holds v{target}")
 
+    files = VERSION_COMMIT_FILES + (REPORT_FILES if is_minor(target) else ())
+    today = dt.date.today().isoformat()
     step = "setting __version__"
     try:
         (root / VERSION_FILE).write_text(with_version((root / VERSION_FILE).read_text(encoding="utf-8"), target), encoding="utf-8")
         step = "the CHANGELOG row"
-        row = f"| {dt.date.today().isoformat()} | v{target} | {summary} | {author} | {status(root)} |\n"
+        row = f"| {today} | v{target} | {summary} | {author} | {status(root)} |\n"
         at = newest.start() if newest else len(changelog)
         (root / CHANGELOG).write_text(changelog[:at] + row + changelog[at:], encoding="utf-8")
         step = "the demo page"
@@ -141,16 +162,27 @@ def version_commit(row_file: Path, what: str, to: str | None, trailers: list[str
             rebuild_demo(root)
         except subprocess.CalledProcessError as e:
             raise StepFailed(f"scripts/build_workbench_demo.py exit {e.returncode}") from e
+        if is_minor(target):
+            step = "the cover"
+            cover = with_cover((root / COVER).read_text(encoding="utf-8"), target, today)
+            if cover is None:
+                raise StepFailed(f"{COVER} has no revision line (**版本：v<x.y.z>**　**日期：<YYYY-MM-DD>**) to set")
+            (root / COVER).write_text(cover, encoding="utf-8")
+            step = "the report"
+            try:
+                rebuild_report(root)
+            except subprocess.CalledProcessError as e:
+                raise StepFailed(f"{Path(e.cmd[-1]).relative_to(root).as_posix()} exit {e.returncode}: {e.stdout + e.stderr}".strip()) from e
         step = "the version and demo tests"
         _run(root, "-m", "pytest", "-q", "-p", "no:cacheprovider", *TESTS)
         step = "the commit"
         message = f"v{target}: CHANGELOG row and demo page for {what}\n" + ("\n" + "\n".join(trailers) + "\n" if trailers else "")
-        _committed(_git(root, "add", "--", *VERSION_COMMIT_FILES))
+        _committed(_git(root, "add", "--", *files))
         _committed(_git(root, "commit", "-q", "-F", "-", input=message))
     except OSError as e:
         raise StepFailed(f"{step} failed, and the files changed so far are left as they are: {e}") from e
     except StepFailed as e:
-        restore_hint = (f"; to bring them back to HEAD: git restore --staged --worktree --source=HEAD -- {' '.join(VERSION_COMMIT_FILES)}"
+        restore_hint = (f"; to bring them back to HEAD: git restore --staged --worktree --source=HEAD -- {' '.join(files)}"
                         if step == "the commit" else "")  # git add may have staged them
         raise StepFailed(f"{step} failed, and the files changed so far are left as they are: {e}{restore_hint}") from e
     return target

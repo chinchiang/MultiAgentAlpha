@@ -1,0 +1,72 @@
+focused: [tests/test_version_commit.py, tests/test_renumber.py, tests/test_version_files.py]
+mutations:
+  - name: a patch's version commit sets the cover too
+    file: scripts/version_commit.py
+    caught_by: tests/test_version_commit.py::test_a_patch_leaves_the_cover_and_the_report_as_they_are
+    old: "        if is_minor(target):\n            step = \"the cover\""
+    new: "        if True:\n            step = \"the cover\""
+  - name: a minor's version commit leaves the cover and the report
+    file: scripts/version_commit.py
+    caught_by: tests/test_version_commit.py::test_a_minor_takes_the_cover_its_version_and_the_row_s_date_and_commits_the_rebuilt_report
+    old: "        if is_minor(target):\n            step = \"the cover\""
+    new: "        if False:\n            step = \"the cover\""
+  - name: a minor's version commit sets the cover but does not rebuild the report
+    file: scripts/version_commit.py
+    caught_by: tests/test_version_commit.py::test_a_minor_takes_the_cover_its_version_and_the_row_s_date_and_commits_the_rebuilt_report
+    old: '                rebuild_report(root)'
+    new: '                pass'
+  - name: a minor's cover with no revision line is not refused
+    file: scripts/version_commit.py
+    caught_by: tests/test_version_commit.py::test_a_minor_whose_cover_has_no_revision_line_stops_at_the_cover_with_nothing_committed
+    old: '            if cover is None:'
+    new: '            if False:'
+  - name: the cover keeps its old date
+    file: scripts/version_files.py
+    caught_by: tests/test_version_files.py::test_the_cover_takes_a_version_and_a_date_on_its_revision_line_and_keeps_the_rest
+    old: '    return COVER_RE.sub(lambda m: m.group(1) + version + m.group(3) + date + m.group(5), text, count=1)'
+    new: '    return COVER_RE.sub(lambda m: m.group(1) + version + m.group(3) + m.group(4) + m.group(5), text, count=1)'
+  - name: renumber takes a minor to a patch
+    file: scripts/renumber.py
+    caught_by: tests/test_renumber.py::test_a_minor_renumbered_to_a_patch_is_refused_with_nothing_changed
+    old: '        if not is_minor(target):  # the default, the next patch'
+    new: '        if False:  # the default, the next patch'
+  - name: renumber leaves the cover at the branch's old version
+    file: scripts/renumber.py
+    caught_by: tests/test_renumber.py::test_a_minor_renumbered_takes_the_cover_its_new_version_and_the_report_rebuilt_from_both_sides_parts
+    old: '        cover = with_cover(_git("show", f"HEAD:{COVER}").stdout, target, date) if date else None'
+    new: '        cover = with_cover(_git("show", f"HEAD:{COVER}").stdout, old, date) if date else None'
+  - name: renumber takes main's date for the cover
+    file: scripts/renumber.py
+    caught_by: tests/test_renumber.py::test_a_minor_renumbered_takes_the_cover_its_new_version_and_the_report_rebuilt_from_both_sides_parts
+    old: '        date = cover_date(_git("show", f"REBASE_HEAD:{COVER}").stdout)'
+    new: '        date = cover_date(_git("show", f"HEAD:{COVER}").stdout)'
+  - name: renumber sets the cover but does not rebuild the report
+    file: scripts/renumber.py
+    caught_by: tests/test_renumber.py::test_a_minor_renumbered_takes_the_cover_its_new_version_and_the_report_rebuilt_from_both_sides_parts
+    old: '        rebuild_report(root)'
+    new: '        pass'
+  - name: renumber refuses a minor's conflicts in the cover and the report as another file's
+    file: scripts/renumber.py
+    caught_by: tests/test_renumber.py::test_a_minor_renumbered_takes_the_cover_its_new_version_and_the_report_rebuilt_from_both_sides_parts
+    old: '    own = {CHANGELOG, VERSION_FILE, DEMO} | (set(REPORT_FILES) if minor else set())'
+    new: '    own = {CHANGELOG, VERSION_FILE, DEMO}'
+  - name: renumber takes a patch to a minor
+    file: scripts/renumber.py
+    caught_by: tests/test_renumber.py::test_a_patch_renumbered_to_a_minor_is_refused_with_nothing_changed
+    old: '    if target and is_minor(target) != minor:'
+    new: '    if False:'
+  - name: renumber does not refuse a minor whose cover on main has no revision line
+    file: scripts/renumber.py
+    caught_by: tests/test_renumber.py::test_a_minor_whose_cover_on_main_has_no_revision_line_is_refused_with_nothing_changed
+    old: "        if cover is None:\n            raise Refusal(f\"{COVER}: no revision line"
+    new: "        if False:\n            raise Refusal(f\"{COVER}: no revision line"
+  - name: a report builder's output is read as bytes
+    file: scripts/version_files.py
+    caught_by: tests/test_version_commit.py::test_a_report_builder_that_fails_stops_it_at_the_report_naming_the_builder_with_nothing_committed
+    old: '                       encoding="utf-8", errors="replace")'
+    new: '                       )'
+  - name: a cover with no revision line comes back as it was
+    file: scripts/version_files.py
+    caught_by: tests/test_version_files.py::test_the_cover_keeps_every_character_but_its_first_revision_line_s_on_generated_covers
+    old: "    if not COVER_RE.search(text):\n        return None"
+    new: "    if False:\n        return None"

@@ -13,12 +13,12 @@ mutations:
   - name: a conflict in another file not refused
     file: scripts/renumber.py
     caught_by: tests/test_renumber.py::test_a_conflict_in_any_other_file_is_left_to_a_human
-    old: '    if others := sorted(conflicted - {CHANGELOG, VERSION_FILE, DEMO}):'
+    old: '    if others := sorted(conflicted - own):'
     new: '    if others := []:'
   - name: a file that drifted in the rebase not refused
     file: scripts/renumber.py
     caught_by: tests/test_renumber.py::test_a_file_whose_changes_differ_after_the_rebase_is_reported_before_anything_changes
-    old: '    if drifted := _drifted():'
+    old: '    if drifted := _drifted(own):'
     new: '    if drifted := []:'
   - name: the branch's row below main's
     file: scripts/renumber.py

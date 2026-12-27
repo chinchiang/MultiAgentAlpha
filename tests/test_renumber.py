@@ -279,3 +279,121 @@ def test_renumber_finishes_rebase_even_when_git_editor_is_set(tmp_path):
     res = subprocess.run([sys.executable, str(SCRIPT)], cwd=repo, env=env, capture_output=True, text=True)
     assert res.returncode == 0, res.stdout + res.stderr
     assert not _rebasing(repo) and _rows(repo)[0] == "v0.13.27 分支的修正。報告正文未變"
+
+
+REPORT = "docs/GSMD-RPT-2026-0908-01_多模型多代理資安審查.md"
+REPORT_HTML = "docs/GSMD-RPT-2026-0908-01_多模型多代理資安審查.html"
+COVER = "docs/parts/00_cover.md"
+# stand-ins for scripts/build_report.py (the parts, in name order) and scripts/build_html.py (the report, wrapped)
+REPORT_BUILDER = f'''import pathlib
+root = pathlib.Path(__file__).resolve().parents[1]
+parts = sorted((root / "docs/parts").glob("*.md"))
+(root / {REPORT!r}).write_text("\\n".join(p.read_text(encoding="utf-8") for p in parts), encoding="utf-8")
+'''
+HTML_BUILDER = f'''import pathlib
+root = pathlib.Path(__file__).resolve().parents[1]
+(root / {REPORT_HTML!r}).write_text("<p>" + (root / {REPORT!r}).read_text(encoding="utf-8") + "</p>", encoding="utf-8")
+'''
+
+
+def _cover(version: str, date: str) -> str:
+    return f"# 報告\n\n**版本：v{version}**　**日期：{date}**（報告修訂）\n"
+
+
+def _build(repo: Path) -> None:
+    for builder in ("scripts/build_report.py", "scripts/build_html.py"):
+        subprocess.run([sys.executable, builder], cwd=repo, check=True)
+
+
+def _repo_with_a_report(tmp_path: Path) -> Path:
+    """_repo with the report's parts at v0.13.0's cover, the stand-in builders and the report built from the parts."""
+    repo = _repo(tmp_path)
+    for rel, text in {COVER: _cover("0.13.0", "2026-10-01"), "docs/parts/01_a.md": "甲。\n", "docs/parts/02_b.md": "乙。\n",
+                      "scripts/build_report.py": REPORT_BUILDER, "scripts/build_html.py": HTML_BUILDER}.items():
+        _write(repo, rel, text)
+    _build(repo)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "the report")
+    return repo
+
+
+def _minor(repo: Path, part: str, sentence: str, version: str, date: str, row: str, message: str) -> None:
+    """A change of one part, committed, then a minor's version commit as scripts/version_commit.py makes it: the row,
+    the version, the demo, the cover at the version and the row's date, and the report rebuilt."""
+    _write(repo, part, sentence)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", f"change {part}")
+    _write(repo, COVER, _cover(version, date))
+    _build(repo)
+    _release(repo, version, row, message)
+
+
+def _collide_on_a_minor(repo: Path) -> None:
+    """The branch and main each take v0.14.0, a minor, on a change of a part of their own; the rebase stops on the
+    branch's version commit."""
+    _git(repo, "switch", "-q", "-c", "branch")
+    _minor(repo, "docs/parts/01_a.md", "甲，分支改的。\n", "0.14.0", "2026-10-28",
+           "| 2026-10-28 | v0.14.0 | 分支的正文。報告正文變更：甲 | t | 0 |\n", "v0.14.0: the branch's body")
+    _git(repo, "switch", "-q", "main")
+    _minor(repo, "docs/parts/02_b.md", "乙，main 改的。\n", "0.14.0", "2026-10-27",
+           "| 2026-10-27 | v0.14.0 | main 的正文。報告正文變更：乙 | t | 0 |\n", "v0.14.0: main's body")
+    _git(repo, "switch", "-q", "branch")
+    assert _git(repo, "rebase", "main", check=False).returncode != 0
+
+
+def test_a_minor_renumbered_takes_the_cover_its_new_version_and_the_report_rebuilt_from_both_sides_parts(tmp_path):
+    repo = _repo_with_a_report(tmp_path)
+    _collide_on_a_minor(repo)
+
+    res = _renumber(repo, "--to", "0.15.0")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert not _rebasing(repo)
+    assert (repo / COVER).read_text(encoding="utf-8") == _cover("0.15.0", "2026-10-28"), "the new version, the branch's date"
+    report = (repo / REPORT).read_text(encoding="utf-8")
+    assert "**版本：v0.15.0**" in report and "甲，分支改的。" in report and "乙，main 改的。" in report, report
+    assert (repo / REPORT_HTML).read_text(encoding="utf-8") == "<p>" + report + "</p>"
+    assert _rows(repo)[:2] == ["v0.15.0 分支的正文。報告正文變更：甲", "v0.14.0 main 的正文。報告正文變更：乙"]
+    assert _git(repo, "status", "--porcelain").stdout == ""
+
+
+def test_a_minor_renumbered_to_a_patch_is_refused_with_nothing_changed(tmp_path):
+    """The default is the next patch after main's version; a minor's version commit sets the cover, so it is refused."""
+    repo = _repo_with_a_report(tmp_path)
+    _collide_on_a_minor(repo)
+    before = (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8")
+
+    res = _renumber(repo)
+    assert res.returncode == 2, res.stdout + res.stderr
+    assert "v0.14.0 is a minor" in res.stderr and "--to" in res.stderr, res.stderr
+    assert _rebasing(repo) and (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8") == before
+
+
+def test_a_patch_renumbered_to_a_minor_is_refused_with_nothing_changed(tmp_path):
+    """A patch's version commit holds no cover; renumbered to a minor it would be a minor's without one."""
+    repo = _repo(tmp_path)
+    _collide_on_the_changelog(repo, {"src/mara/feature.py": "LIMIT = 4\n"}, "branch, v0.13.26")
+    before = (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8")
+
+    res = _renumber(repo, "--to", "0.14.0")
+    assert res.returncode == 2, res.stdout + res.stderr
+    assert "v0.13.26 is a patch and v0.14.0 is not" in res.stderr, res.stderr
+    assert _rebasing(repo) and (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8") == before
+
+
+def test_a_minor_whose_cover_on_main_has_no_revision_line_is_refused_with_nothing_changed(tmp_path):
+    repo = _repo_with_a_report(tmp_path)
+    _git(repo, "switch", "-q", "-c", "branch")
+    _minor(repo, "docs/parts/01_a.md", "甲，分支改的。\n", "0.14.0", "2026-10-28",
+           "| 2026-10-28 | v0.14.0 | 分支的正文。報告正文變更：甲 | t | 0 |\n", "v0.14.0: the branch's body")
+    _git(repo, "switch", "-q", "main")
+    _write(repo, COVER, "# 報告\n")
+    _build(repo)
+    _release(repo, "0.13.26", "| 2026-10-27 | v0.13.26 | main 的封面。報告正文未變 | t | 0 |\n", "main's cover, v0.13.26")
+    _git(repo, "switch", "-q", "branch")
+    assert _git(repo, "rebase", "main", check=False).returncode != 0
+    before = (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8")
+
+    res = _renumber(repo, "--to", "0.14.0")
+    assert res.returncode == 2, res.stdout + res.stderr
+    assert f"{COVER}: no revision line" in res.stderr, res.stderr
+    assert _rebasing(repo) and (repo / "docs/CHANGELOG.md").read_text(encoding="utf-8") == before
