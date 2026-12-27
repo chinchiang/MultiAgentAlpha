@@ -3,13 +3,13 @@ mutations:
   - name: the review runs a tool installed at another version
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_pins.py::test_a_review_does_not_run_a_tool_installed_at_another_version_than_the_lock
-    old: "        if not_pinned:\n            runs.append(ToolRun(tool=tool, ran=False, note=not_pinned))\n            continue\n"
-    new: ""
+    old: '    problem = pins.mismatch(tool, pins.locked_version(tool, lock), version) or installed_file_problem('
+    new: '    problem = installed_file_problem('
   - name: the review reads no lock and pins nothing
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_pins.py::test_a_review_does_not_run_a_tool_installed_at_another_version_than_the_lock
-    old: '        not_pinned = pins.mismatch(tool, locked.get(tool, ""), version)'
-    new: '        not_pinned = pins.mismatch(tool, version or "", version)'
+    old: 'pins.mismatch(tool, pins.locked_version(tool, lock), version)'
+    new: 'pins.mismatch(tool, version or "", version)'
   - name: a tool the lock does not pin is the pinned one
     file: src/mara/tools/pins.py
     caught_by: tests/test_tool_pins.py::test_an_installed_tool_is_the_pinned_one_only_at_the_locked_version

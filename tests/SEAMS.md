@@ -216,13 +216,14 @@ code that writes it, so it changes with that code:
 - `tests/review_facts.py`: review facts, policies and consensus rows for `mara.review_status` and what reads its
   results.
 - `tests/fake_panel.py`: the ballot round's fake panel, above.
-- `tests/tool_installs.py`: what `scripts/install_tools.py` leaves for `runner.run_all`, the workspace's lock and a
-  tool directory's manifest recording each tool at its locked version. A test faking a tool's binary gives the runner
-  these instead of patching `runner.installed_version`, so the pin check (`mara.tools.pins`) runs as in a review. A
-  `run_all` given a workspace reads the lock below that workspace's root (`lock_into(workspace.root)`), not below
-  MARA_HOME, and runs no tool for a workspace without one.
-  `test_tool_env.py`, `test_tool_target_config.py`, `test_base_ref_trivy_hf_token.py`, `test_tools_csp.py`,
-  `test_install_tools.py`.
+- `tests/tool_installs.py`: what `scripts/install_tools.py` leaves for the runner's install checks
+  (`runner.install_check`, which `run_all` and `scripts/calibration_run.py` make), the workspace's lock and a tool
+  directory's manifest recording each tool at its locked version. A test faking a tool's binary gives the runner these
+  instead of patching `runner.installed_version`, so the pin check (`mara.tools.pins`) runs as in a review. A `run_all`
+  given a workspace reads the lock below that workspace's root (`lock_into(workspace.root)`), not below MARA_HOME, and
+  runs no tool for a workspace without one. `test_tool_env.py`, `test_tool_target_config.py`,
+  `test_base_ref_trivy_hf_token.py`, `test_tools_csp.py`, `test_install_tools.py`; `test_calibration_run.py` writes only
+  the manifest, against this checkout's own lock.
 ## The repository's working tree (`tests/repo_state.py`)
 
 `tests/conftest.py` loads `tests/repo_state.py` as a pytest plugin (`pytest_plugins`), so a session whose tests add,
@@ -284,7 +285,7 @@ with `-p tests.locked_tools` on a test file of its own, so no conftest of this r
   base)`, the root a relative path lies below. `test_workspace_anchors.py`, `test_workspace.py`.
 - The tool runner reads the tool directory of a workspace passed as the required keyword `workspace=`, and a call that
   leaves it out raises TypeError (`test_tool_env.py`): `mara.tools.runner.tools_dir`, `tool_path`,
-  `installed_manifest_entry`, `installed_version` and `run_all`; `mara.tools.trivy_db.cache_dir`,
+  `installed_manifest_entry`, `installed_version`, `install_check` and `run_all`; `mara.tools.trivy_db.cache_dir`,
   `mara.tools.osv_db.cache_dir`, `mara.tools.csp_eval.driver_path` and `run_csp_eval`,
   `mara.tools.semgrep_rules.rules_dir`, `installed_rule_paths` and `default_configs`, `mara.web.env.trivy`;
   `mara.mlbom.cosign_verify_blob_cmd` and `cosign_sign_blob_cmd` take the tool directory itself. A test that sets
@@ -464,54 +465,59 @@ the scripts with `scripts/` put on the import path.
 
 ## The Evidence record (`src/mara/evidence.py`)
 
-`test_evidence_record.py` reads `mara.evidence` at its interface: `Header` (made by `Header.from_json` and `Header.from_front_matter`),
-`standing` and `header_fields`, always at a fixed `today`, never at the real date. `mara.policy.p8_unsupervised_reject` takes
-the same `today` and a `Workspace`, and reads `calib/latest.json` below the workspace's root: a test of it writes the
-file below `tmp_path` and passes `Workspace(tmp_path)` (the MARA workspace, above). `governance_check` is a script, not a package: the tests put `scripts/` on the import
-path and call `check_g8`, `check_g9` and `check_g14`, which take `today` and a config path; `check_g14` also loads the
-config, and `test_governance_g14.py` writes one below `tmp_path` and passes `Workspace(tmp_path)`. `check_g9` and
-`check_g14` take a calibration report by one reader, `_calibration_reports`, and `check_g14` judges the `admission`
-measurements of its front matter by `mara.panel_admission`, which `test_panel_admission.py` tests apart, at its
-interface (`judge`, `shared_hosts`, `from_record`, `to_record` and `describe`'s words). A record's mode is `live` in lower case or
-the record is not live; the writers write `live`, `mock` or `dry-run`, and a test that writes a record by hand writes one of
-those. The round trips in `test_evidence_record.py` run the real writers (`scripts/calibrate.py`'s `main`, `front_matter`
-and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what they wrote to the real readers; they patch
-`load_runs` and `training_requirement` of `scripts/calibrate.py` as module names and nothing of the readers. A test that
-reads the front matter of a Markdown report reads it through `mara.evidence.read_front_matter`, which `mara.govdocs`
-imports by name. `test_calibration.py` reads section 7 of the calibration report through `render` of
-`scripts/calibrate.py`, called by keyword, and cuts it at its headings `## 7.` and `## 8.` and at `本次結果`, where its
-result line begins; section 2.2, the panel admission threshold, cut at `### 2.2 ` and the next `\n## `, a table it
-reads by its header row; and section 5, the weights, cut at `## 5.` and `## 6.`, where it reads each family's F1 interval as
-`[lo, hi]` with two decimals, a computed weight not suggested as `<weight>（不建議）`, a suggested weight as `**<weight>**` and
-the reason as `suggest_weights` wrote it. `suggest_weights` of `scripts/calibrate.py` is called by keyword with a
-`panel` (a `MaraConfig`) or none, and read by the keys `weight`, `f1_interval`, `suggested`, `suggested_weight` and
-`not_suggested_because`, whose P4 reason is `mara.policy.p4_gate_bounds`'s (`judge family <f> alone`), and through
-`suggestion_reason(weights)`, which returns that reason; `audit_rates` is read
-by its `invalid_rate` and `<role>_invalid_rate` keys; `main` reads the panel through `load_panel` from `--config`.
-`test_pooled_alpha.py` reads the pooled alpha (#700) through `alpha_pool(runs)` of `scripts/calibrate.py`, given runs
-of `(sample, report, labels)` whose report holds `bias_audit`, `findings` (each an `id`) and `votes` (each a
-`JudgeVote` as a dict), from `tests/fixtures/pooled-alpha-2026-12-24.json` or built by hand; it reads `pooled`,
-`mean`, `pairable`, `agreeing` and each of `samples` by `sample`, `alpha`, `pairable` and `agreeing`. `render` takes
-the pool as `pool`, in place of an alpha, and every test of `render` passes one by keyword (`alpha_pool([])` where the
-test is not about it). `test_pooled_alpha.py` reads its section 3, cut at `## 3.` and `## 4.`, where it finds `合併 α`
-and reads the table of the samples by rows whose first cell is a sample's name or `合計`; and its section 8, cut at `##
-8.` and `## 9.`, for the difference with the last row of the exchange version holding `pooled_alpha`, the warning's
-`下降超過 0.1`, the sentences that say no row of the version, or none holding `pooled_alpha`, stands, and the row of the
-pairwise agreement's table, `| <pair> | <now> | <before> | <difference> |`, against the last row of the version.
-`append_history` and `latest_record` are called with `pooled_alpha` by keyword, and the rows `load_history` reads back
-are compared whole. `mara.scoring.jury.alpha_units(finding_ids, votes)`, the one rule a review's alpha and the pooled
-alpha share, is called with finding ids and `JudgeVote`s.
-The evaluation invocations of a config are read in `test_model_eval.py` through `mara.model_eval.invocations(targets, settings, out_dir,
-datasets)`, with targets built by keyword or from a shipped config and a `ModelEvalConfig` built by keyword (`_plan_of`, `_invocation`):
-each invocation's argv, key variables and files (`_generator_options`), and the plan's skips. `mara.model_eval.prepare(invocation, environ)` is
-given an `environ` the test holds and returns the argv and the environment `run` executes: this interpreter, the shim and the keys; one test
-builds an `EvalInvocation` by hand whose module is a package below `tmp_path`, to read what the child receives.
-`mara.model_eval.shell_line(invocation, relative_to)` is given an `EvalInvocation` built by hand and returns the one line `plan` and
-`run` print and the reports record; `mara.model_eval.shown` gives its command line with the key placeholders shown. `plan`, `run`
-and `report` are read through the command line, `run` with the script's call that starts a child process replaced, recording the
-argv and the environment each command is given. `_lines_of` collects the line each of them shows, and one test runs each in `bash`
-with a `python3` on PATH that says what it was given. The command builders behind them
-(`_garak_command`, `_cyberseceval_commands`, `_through_shim`) have no test of their own.
+`test_evidence_record.py` reads `mara.evidence` at its interface: `Header` (made by `Header.from_json` and
+`Header.from_front_matter`), `standing` and `header_fields`, always at a fixed `today`, never at the real date.
+`mara.policy.p8_unsupervised_reject` takes the same `today` and a `Workspace`, and reads `calib/latest.json` below the
+workspace's root: a test of it writes the file below `tmp_path` and passes `Workspace(tmp_path)` (the MARA workspace,
+above). `governance_check` is a script, not a package: the tests put `scripts/` on the import path and call `check_g8`,
+`check_g9` and `check_g14`, which take `today` and a config path; `check_g14` also loads the config, and
+`test_governance_g14.py` writes one below `tmp_path` and passes `Workspace(tmp_path)`. `check_g9` and `check_g14` take a
+calibration report by one reader, `_calibration_reports`, and `check_g14` judges the `admission` measurements of its
+front matter by `mara.panel_admission`, which `test_panel_admission.py` tests apart, at its interface (`judge`,
+`shared_hosts`, `from_record`, `to_record` and `describe`'s words). A record's mode is `live` in lower case or the
+record is not live; the writers write `live`, `mock` or `dry-run`, and a test that writes a record by hand writes one of
+those. The round trips in `test_evidence_record.py` run the real writers (`scripts/calibrate.py`'s `main`,
+`front_matter` and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what they wrote to the real
+readers; they patch `load_runs` and `training_requirement` of `scripts/calibrate.py` as module names and nothing of the
+readers. The tests of what `--mode live` refuses in `test_calibration.py` patch `load_runs` the same way, with reports
+of their own (`_live_run`, `_calibrate_live`); a live run that is to be taken names a family whose reviewer was called
+(`reviewer_calls[<family>]` in its `bias_audit`) or a finding's finder family, as `family_metrics` counts the families,
+or it is refused as a result with no family. A test that reads the front matter of a Markdown report reads it through
+`mara.evidence.read_front_matter`, which `mara.govdocs` imports by name. `test_calibration.py` reads section 7 of the
+calibration report through `render` of `scripts/calibrate.py`, called by keyword, and cuts it at its headings `## 7.`
+and `## 8.` and at `本次結果`, where its result line begins; section 2.2, the panel admission threshold, cut at `### 2.2 `
+and the next `\n## `, a table it reads by its header row; and section 5, the weights, cut at `## 5.` and `## 6.`, where
+it reads each family's F1 interval as `[lo, hi]` with two decimals, a computed weight not suggested as `<weight>（不建議）`,
+a suggested weight as `**<weight>**` and the reason as `suggest_weights` wrote it. `suggest_weights` of
+`scripts/calibrate.py` is called by keyword with a `panel` (a `MaraConfig`) or none, and read by the keys `weight`,
+`f1_interval`, `suggested`, `suggested_weight` and `not_suggested_because`, whose P4 reason is
+`mara.policy.p4_gate_bounds`'s (`judge family <f> alone`), and through `suggestion_reason(weights)`, which returns that
+reason; `audit_rates` is read by its `invalid_rate` and `<role>_invalid_rate` keys; `main` reads the panel through
+`load_panel` from `--config`. `test_pooled_alpha.py` reads the pooled alpha (#700) through `alpha_pool(runs)` of
+`scripts/calibrate.py`, given runs of `(sample, report, labels)` whose report holds `bias_audit`, `findings` (each an
+`id`) and `votes` (each a `JudgeVote` as a dict), from `tests/fixtures/pooled-alpha-2026-12-24.json` or built by hand;
+it reads `pooled`, `mean`, `pairable`, `agreeing` and each of `samples` by `sample`, `alpha`, `pairable` and `agreeing`.
+`render` takes the pool as `pool`, in place of an alpha, and every test of `render` passes one by keyword
+(`alpha_pool([])` where the test is not about it). `test_pooled_alpha.py` reads its section 3, cut at `## 3.` and `##
+4.`, where it finds `合併 α` and reads the table of the samples by rows whose first cell is a sample's name or `合計`; and
+its section 8, cut at `## 8.` and `## 9.`, for the difference with the last row of the exchange version holding
+`pooled_alpha`, the warning's `下降超過 0.1`, the sentences that say no row of the version, or none holding `pooled_alpha`,
+stands, and the row of the pairwise agreement's table, `| <pair> | <now> | <before> | <difference> |`, against the last
+row of the version. `append_history` and `latest_record` are called with `pooled_alpha` by keyword, and the rows
+`load_history` reads back are compared whole. `mara.scoring.jury.alpha_units(finding_ids, votes)`, the one rule a
+review's alpha and the pooled alpha share, is called with finding ids and `JudgeVote`s. The evaluation invocations of a
+config are read in `test_model_eval.py` through `mara.model_eval.invocations(targets, settings, out_dir, datasets)`,
+with targets built by keyword or from a shipped config and a `ModelEvalConfig` built by keyword (`_plan_of`,
+`_invocation`): each invocation's argv, key variables and files (`_generator_options`), and the plan's skips.
+`mara.model_eval.prepare(invocation, environ)` is given an `environ` the test holds and returns the argv and the
+environment `run` executes: this interpreter, the shim and the keys; one test builds an `EvalInvocation` by hand whose
+module is a package below `tmp_path`, to read what the child receives. `mara.model_eval.shell_line(invocation,
+relative_to)` is given an `EvalInvocation` built by hand and returns the one line `plan` and `run` print and the reports
+record; `mara.model_eval.shown` gives its command line with the key placeholders shown. `plan`, `run` and `report` are
+read through the command line, `run` with the script's call that starts a child process replaced, recording the argv and
+the environment each command is given. `_lines_of` collects the line each of them shows, and one test runs each in
+`bash` with a `python3` on PATH that says what it was given. The command builders behind them (`_garak_command`,
+`_cyberseceval_commands`, `_through_shim`) have no test of their own.
 
 The CA file `run` writes for a family whose target or whose CyberSecEval judge sits behind an internal CA is read in `test_model_eval.py`
 through `prepare` on the garak invocation of a target (`_tls_of`: the SSL_CERT_FILE of the returned environment and the file at that path,
@@ -676,11 +682,18 @@ the Endpoint check through the `smoke` of that name, so no test of the runner bu
 itself (`from live_smoke import smoke`) would leave the real one in place, and the live tests would reach the real
 providers of the models of `config/mara.yaml`. `_live` runs `main` in `--mode live` on that config, with boto3.Session
 replaced so that the AWS credential chain resolves, and `_models` reads the names of its models, in order, from the
-config itself. `calibration_run.sample_line` is called directly with a `bias_audit` of its own; the line `main` prints
-is compared with it, its duration replaced. The test of a pipe starts the signal test's driver (RUNNER_DRIVER there)
-with `tests/child_signals.py`'s `start_driver`, its review replaced by a child that writes its pid and sleeps, and reads
-the driver's stdout: the `9/9 policies pass` its check-config stand-in returns, then `main`'s `+ …` line before the
-review.
+config itself. A live run checks the workspace's gitleaks before the first sample through
+`mara.tools.runner.install_check`, called by that module's name, unpatched: `_live` and the Bedrock expiry test set
+MARA_TOOLS_DIR to a tool directory below `tmp_path` (`_tools_dir`) holding a gitleaks script and a manifest
+`tests/tool_installs.py`'s `manifest` writes at the version the repository's lock pins, with its SHA-256, so the check
+runs as in a review against the lock below the workspace, this checkout's root (`_tools_dir` sets MARA_HOME there when a
+test has not, so the check does not depend on where pytest runs). The test of a gitleaks that would not run gives the
+manifest another version, or sets MARA_HOME to a directory below `tmp_path` with no `tools/versions.lock`, and reads the
+reason `install_check` gives in the `ERROR:` line. `calibration_run.sample_line` is called directly with a `bias_audit`
+of its own; the line `main` prints is compared with it, its duration replaced. The test of a pipe starts the signal
+test's driver (RUNNER_DRIVER there) with `tests/child_signals.py`'s `start_driver`, its review replaced by a child that
+writes its pid and sleeps, and reads the driver's stdout: the `9/9 policies pass` its check-config stand-in returns,
+then `main`'s `+ …` line before the review.
 
 A child stopped with its process group is tested on real processes, since pytest's own process takes no signal a test
 sends: `tests/child_signals.py`'s `start_driver` starts a driver program with this checkout's `src/` first on
@@ -698,14 +711,15 @@ The tests of `scripts/model_eval.py run` that read the commands it runs replace 
 `run_child` answers without starting anything, beside subprocess.run for that check.
 
 Its tests of a sample's report.json (`_reviews_write`) have a `run` of their own that records each command it is given,
-telling calibrate.py by the name of its second argument, and, for `review`, writes a report.json with a `bias_audit` and
-a `provider_manifest` into the directory after `--out`, naming the sample by the target after `review`: it relies on
-that argv. It also patches `mara.tools.runner.run_all`, which `calibration_run.main` imports inside itself, after the
-reviews, so a patch made before `main` runs reaches it; an import of `run_all` at the top of the script would leave the
-real one in place, and the test would start the locked tools. The stand-in binds each call to the real `run_all`'s
-signature (inspect.signature) before it records it, so a call that does not fit it (a required argument left out, an
-unknown keyword, a positional too many) fails the test there: a change of `run_all`'s signature reaches these tests
-without a change of theirs. The runner's steps after the reviews also run for real, in mock mode, in
+telling calibrate.py by the name of its second argument, and, for `review`, writes a report.json with a `bias_audit`, a
+`provider_manifest` and the `incomplete_reasons` it is given into the directory after `--out`, naming the sample by the
+target after `review`: it relies on that argv. It also patches `mara.tools.runner.run_all`, which `calibration_run.main`
+calls after the reviews through the module's name `runner`, so a patch made before `main` runs reaches it; an import of
+`run_all` itself (`from mara.tools.runner import run_all`) at the top of the script would leave the real one in place,
+and the test would start the locked tools. The stand-in binds each call to the real `run_all`'s signature
+(inspect.signature) before it records it, so a call that does not fit it (a required argument left out, an unknown
+keyword, a positional too many) fails the test there: a change of `run_all`'s signature reaches these tests without a
+change of theirs. The runner's steps after the reviews also run for real, in mock mode, in
 `test_calibration_run_in_mock_mode_reaches_calibrate_and_writes_its_report` (`tests/test_calibration.py`), whose tool
 directory is the empty one `tests/conftest.py`'s isolate_mara_tools_dir names in MARA_TOOLS_DIR, which the subprocess
 inherits, so each tool is reported and skipped.

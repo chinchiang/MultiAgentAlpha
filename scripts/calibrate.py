@@ -28,13 +28,17 @@ calib/samples/<sample>/labels.json and produces docs/calibration-<date>.md with:
     (--config, else the workspace's config/mara.yaml; no lone judge family decides, docs/adr/0015-lone-judge-family.md),
     and otherwise every family is suggested 1.0, as when that config cannot be read (suggest_weights)
 
-It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs write calib/latest.json and update
-calib/history.json when an alpha is available. Commit the evidence files that changed together with the report,
-since policy P8 verifies calib/latest.json from the repository.
---mode live requires the same config_hash across samples so standby and production reviews stay separate.
-It refuses any review holding a failed call (GLOSSARY.md, **Failed call**; mara.audit.failed_calls): its
-role's findings, context view, skeptic verdicts, red-team probes or votes are missing, so the metrics, the weights and
-alpha would measure an outage, not the panel.
+It never edits config/mara.yaml: the suggested weights are for a human to adopt. Live runs write calib/latest.json and
+update calib/history.json when an alpha is available. Commit the evidence files that changed together with the report,
+since policy P8 verifies calib/latest.json from the repository. --mode live refuses, before it writes anything, reviews
+made in another provider mode (a mock run can never be labelled live), with missing or non-live provider provenance,
+made with different configurations (their config_hash, so standby and production reviews stay separate), or whose
+reviewed bundle held the answer key labels.json. It refuses any review holding a failed call (GLOSSARY.md, **Failed
+call**; mara.audit.failed_calls): its role's findings, context view, skeptic verdicts, red-team probes or votes are
+missing, so the metrics, the weights and alpha would measure an outage, not the panel. It refuses, naming each sample,
+any review whose source egress the secret preflight blocked (mara.review_status.egress_blocked), which no model saw; and
+then a result with no family (no family's reviewer called, none named a finder), which would leave calib/latest.json
+recording none.
 """
 
 from __future__ import annotations
@@ -61,6 +65,7 @@ from mara.evidence import header_fields  # noqa: E402
 from mara.identity import NEAR_LINES, norm_path, same_place  # noqa: E402
 from mara.panel_admission import Measurement  # noqa: E402
 from mara.policy import MIN_JUDGE_WEIGHT, PolicyResult, p4_gate_bounds  # noqa: E402
+from mara.review_status import egress_blocked  # noqa: E402
 from mara.reviewed_content import ReviewedContent  # noqa: E402
 from mara.schemas import ConsensusResult, JudgeVote  # noqa: E402
 from mara.scoring.consensus import krippendorff_alpha_nominal  # noqa: E402
@@ -1021,7 +1026,17 @@ def main() -> int:
         if failed:
             raise SystemExit("--mode live refused: these reviews hold failed calls; make every family's endpoint "
                              "reachable and re-run the reviews (scripts/calibration_run.py):\n  " + "\n  ".join(failed))
+        # a review whose source the secret preflight kept on the host (mara.review_status.secret_preflight) was seen by
+        # no model: it measures no family, and a calibration of it would write an Evidence record of nothing
+        blocked = sorted(s for s, rep, _ in runs if egress_blocked(rep))
+        if blocked:
+            raise SystemExit(f"--mode live refused: the secret preflight blocked source egress in the reviews of {blocked}: read the "
+                             "gitleaks run in each one's report.json tool_health (it did not run, or found a secret the answer key "
+                             "does not declare), then re-run the reviews (scripts/calibration_run.py)")
     stats, families = family_metrics(runs)
+    if args.mode == "live" and not families:
+        raise SystemExit("--mode live refused: no family's reviewer was called and no family found anything in these reviews; "
+                         "there is no family to record in calib/latest.json")
     rates = audit_rates(runs, families)
     measured = admission_measurements(runs, families)
     refuted = refutation_rates(runs, families)
