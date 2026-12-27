@@ -1,0 +1,17 @@
+focused: [tests/test_cloud_providers.py, tests/test_governance_templates.py]
+mutations:
+  - name: strict_schema is taken on any provider
+    file: src/mara/config.py
+    caught_by: tests/test_cloud_providers.py::test_the_fields_refused_on_another_provider_are_the_openai_compatible_only_fields
+    old: '        for field in OPENAI_COMPATIBLE_ONLY_FIELDS:'
+    new: '        for field in (f for f in OPENAI_COMPATIBLE_ONLY_FIELDS if f != "strict_schema"):'
+  - name: a field only openai_compatible reads is left out of OPENAI_COMPATIBLE_ONLY_FIELDS
+    file: src/mara/config.py
+    caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
+    old: 'OPENAI_COMPATIBLE_ONLY_FIELDS = ("strict_schema", "timeout_seconds", "max_attempts", "output_limit_param", "send_temperature")'
+    new: 'OPENAI_COMPATIBLE_ONLY_FIELDS = ("strict_schema", "timeout_seconds", "max_attempts", "output_limit_param")'
+  - name: the mock copy of a standby keeps every field of OPENAI_COMPATIBLE_ONLY_FIELDS
+    file: scripts/model_swap_drill.py
+    caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
+    old: '        for k in ("base_url", "api_key_env", "data_residency", *OPENAI_COMPATIBLE_ONLY_FIELDS):'
+    new: '        for k in ("base_url", "api_key_env", "data_residency"):'

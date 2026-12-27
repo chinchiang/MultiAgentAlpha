@@ -1137,4 +1137,9 @@ where the family does not matter; `provider: openai_compatible`, OpenAI's API ho
 4", P5, and P7's naming of the self-hosted models), `self_hosted_models(cfg)` by its models' names, and the evidence of
 `check_g7(root, config_path, workspace=…)` of `scripts/governance_check.py`. `test_cloud_providers.py` holds
 `output_limit_param` and `send_temperature` refused on another provider by the error's words, `<field> is only valid
-with provider openai_compatible`, as it holds `timeout_seconds` and `max_attempts`.
+with provider openai_compatible`, as it holds `timeout_seconds` and `max_attempts`. Its test of the refused fields sets
+each field of `mara.config.ModelSpec` off its default on a bedrock model, the value made from the field's annotation and
+default in `model_fields` (a bool, a number, a Literal of strings; provider, family and data_residency, and fields of
+other types, skipped), and compares the fields refused by those words with `mara.config.OPENAI_COMPATIBLE_ONLY_FIELDS`.
+`test_governance_templates.py`'s test of the drill's mock copy sets every field of that name off its default on the
+standby's openai_compatible model, and asserts it sets each one, so a field added to the name is added there too.

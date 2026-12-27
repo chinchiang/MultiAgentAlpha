@@ -22,6 +22,10 @@ if TYPE_CHECKING:
 # the spec; mara.providers.openai_compatible.MAX_ATTEMPTS, the Gemini adapter's fixed count, is the second one.
 OPENAI_COMPATIBLE_TIMEOUT_SECONDS = 600.0
 OPENAI_COMPATIBLE_MAX_ATTEMPTS = 3
+# the ModelSpec fields refused on another provider when set off their default, since only the openai_compatible provider
+# reads them (ModelSpec._secure_endpoint); the model swap drill's mock copy of a standby drops them
+# (scripts/model_swap_drill.py)
+OPENAI_COMPATIBLE_ONLY_FIELDS = ("strict_schema", "timeout_seconds", "max_attempts", "output_limit_param", "send_temperature")
 
 
 class ModelSpec(BaseModel):
@@ -77,12 +81,9 @@ class ModelSpec(BaseModel):
 
     @model_validator(mode="after")
     def _secure_endpoint(self):
-        if not self.strict_schema and self.provider != "openai_compatible":
-            raise ValueError(f"model {self.name}: strict_schema is only valid with provider openai_compatible")
-        # by value, as strict_schema: a config dumped and validated again carries the defaults, and they change nothing
-        for field, default in (("timeout_seconds", OPENAI_COMPATIBLE_TIMEOUT_SECONDS), ("max_attempts", OPENAI_COMPATIBLE_MAX_ATTEMPTS),
-                               ("output_limit_param", "max_tokens"), ("send_temperature", True)):
-            if getattr(self, field) != default and self.provider != "openai_compatible":
+        # by value: a config dumped and validated again carries the defaults, and they change nothing
+        for field in OPENAI_COMPATIBLE_ONLY_FIELDS:
+            if getattr(self, field) != type(self).model_fields[field].default and self.provider != "openai_compatible":
                 raise ValueError(f"model {self.name}: {field} is only valid with provider openai_compatible")
         if self.provider == "bedrock" and not self.region:
             raise ValueError(f"model {self.name}: provider bedrock needs region (e.g. ap-southeast-1)")

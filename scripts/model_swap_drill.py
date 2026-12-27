@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from mara import govdocs  # noqa: E402
-from mara.config import MaraConfig, load_config  # noqa: E402
+from mara.config import OPENAI_COMPATIBLE_ONLY_FIELDS, MaraConfig, load_config  # noqa: E402
 from mara.workspace import Workspace  # noqa: E402
 
 DRILLS = ROOT / "ops" / "model-swap-drills.yaml"
@@ -50,9 +50,10 @@ def _mockify(cfg_path: Path) -> Path:
     for m in raw["models"]:
         m["provider"] = "mock"
         m["model"] = f"mock-{m['family']}"
-        # and what only an openai_compatible model takes, which the mock provider refuses (mara.config.ModelSpec)
-        for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts", "output_limit_param",
-                  "send_temperature"):
+        # and what the openai_compatible model brought: its endpoint and residency (base_url, api_key_env, data_residency),
+        # which the mock copy does not use, and the fields mara.config.OPENAI_COMPATIBLE_ONLY_FIELDS names, which
+        # ModelSpec refuses on the mock provider when set off their default
+        for k in ("base_url", "api_key_env", "data_residency", *OPENAI_COMPATIBLE_ONLY_FIELDS):
             m.pop(k, None)
     tmp = Path(tempfile.mkdtemp(prefix="mara-rehearsal-")) / "standby.mock.yaml"
     tmp.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
