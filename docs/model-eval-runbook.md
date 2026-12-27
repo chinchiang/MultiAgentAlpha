@@ -163,9 +163,46 @@ python3 scripts/calibration_run.py --mode live --config config/local/mara.yaml -
 
 Use a fresh `--out-dir` for each panel. See `scripts/calibrate.py` for the live config hash check.
 `--out-dir` isolates only the per-sample outputs. For standby experiments, use a separate `MARA_HOME`
-with its own calibration files and an explicit `--report` path. The default report path depends on the
+holding what the list below names and an explicit `--report` path. The default report path depends on the
 checkout and date. Scoring writes `calib/latest.json` in the workspace and updates `calib/history.json`
 when alpha is available. A separate sample directory alone leaves the production evidence at risk.
+
+What a calibration reads below a separate `MARA_HOME`, copied from the checkout unless the item says otherwise:
+
+- `calib/samples/`: the samples `scripts/calibration_run.py` reviews. A sample elsewhere is not a calibration sample
+  (the `--calibration-sample` paragraph below), and its seeded secrets block live egress.
+- `tools/versions.lock`: the tool runner (`mara.tools.runner`) runs a tool only at the version the workspace's lock
+  pins. Without it no tool runs, gitleaks included, and no sample's source reaches a model in a live run. The lock stays
+  below the workspace when `MARA_TOOLS_DIR` moves the tools (`GLOSSARY.md`, **MARA workspace**).
+- `.mara-tools/`, or the tool directory `MARA_TOOLS_DIR` names (`GLOSSARY.md`, **MARA workspace**), such as the
+  checkout's. Without one every tool is not installed, with the same result.
+- `config/mara.yaml`: a copy of the config given to `--config`. `scripts/calibrate.py`, which
+  `scripts/calibration_run.py` starts without `--config`, reads it for policy P4 (`load_panel`) and the training
+  requirement (`training_requirement`). Without it the computed weights are not suggested, and training stays required
+  whatever the config given says.
+- `training/records.yaml` (the config's `training.register_file`): the training register the review and
+  `calibrate.py` read to tell a **Usable decision** (`GLOSSARY.md`). Without it, while training is required, no
+  decision is usable.
+- `calib/decisions/`: the human decisions the review applies (`Pipeline`), `calibrate.py` takes as labels (`load_runs`)
+  and the Alternative Annotator Test compares, and the human-queue backlog (`calib/decisions/backlog.json`, the config's
+  `human_queue.backlog_file`) the review's queue tightening reads. Without it none is applied, and the test has none
+  (n=0). Without the backlog file the human queue is not tightened.
+- `calib/history.json`: production's copy, so that the report's section 8 compares with the last production calibration.
+  A live run with an alpha adds its row to the workspace's copy (`append_history`), never the checkout's. Without it the
+  report's section 8 has no earlier calibration to compare with.
+- `calib/latest.json`: the Evidence record, which a live run writes in the workspace, never in the checkout. Policy P8
+  reads it as the config's `gate.unsupervised_reject_allowed` asks (`README.md`'s policy table); a config whose P8 fails
+  on the workspace's record is refused when `scripts/calibration_run.py` loads it, before the first sample.
+- `calib/model-eval-<date>.json`, when there is one: G-8's verdicts, which `calibrate.py` reads for the weight penalty
+  and the review records in its `model_eval`. Without it each family is `none`.
+- `sbom/ml-bom.cdx.json` (the config's `ml_bom.path`) and, when `ml_bom.require_signature`, its signature bundle
+  (`ml_bom.bundle`): the ML-BOM that policy P7 (`README.md`'s policy table) and the review's `ml_bom` read. Without it
+  each self-hosted model is `no-bom`, and a config whose P7 then fails is refused when `scripts/calibration_run.py`
+  loads it.
+- `calib/tool-triage.yaml` (the config's `tool_triage.file`), when the config sets `tool_triage.enabled`: the rulings
+  the review applies to tool alerts (`mara.tool_triage`). Without it no alert is triaged.
+- `tools/osv-db.yaml`, for an in-country site only: the freshness bound of osv-scanner's offline database
+  (`mara.tools.osv_db.max_age_hours`), its default without it.
 
 For Bedrock, refresh the selected SSO profile with `aws sso login` before a long run if needed.
 The credential check before each sample in `scripts/calibration_run.py` resolves deferred AWS credentials.
