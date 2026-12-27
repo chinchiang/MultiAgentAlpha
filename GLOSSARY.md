@@ -555,3 +555,8 @@ _Avoid_: ticket (the issue is the ticket; the brief is one comment on it); a `ca
 **Handoff**:
 The living file in `scratch/` (never in git) for one piece of work, `scratch/handoff-<issue>.md` for an issue's, that a session reads at its start and folds its own work into at its end: the state of the repository, the decisions, the open work, the way of working. A new session starts from it, not from the chat. How it marks how each fact of the state it passes on was established, and what else it is held to, is in `docs/agents/issue-tracker.md`, "A rule a document already states".
 _Avoid_: notes, summary, status file (the progress record is a review's, not a session's)
+
+**Dated record**:
+A file or a row that records what held on its date, and is not edited after it, such as a calibration report, an assessment, a governance check or a CHANGELOG row. It is not reworded when a rule or a term changes, nor held to a rule written after it; a search for a wording lists it apart, as what held on its date (`docs/agents/issue-tracker.md`, "Every place a rule or a concept is described"). Which paths are dated records is `scripts/wording_search.py`'s docstring.
+_中文_: 日期紀錄
+_Avoid_: snapshot (a dated record keeps what held on its date; it is not a copy of the current state made to be refreshed), history (`calib/history.json` is a living file a calibration appends to)

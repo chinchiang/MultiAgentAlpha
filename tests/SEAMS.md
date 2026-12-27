@@ -1108,3 +1108,15 @@ calls `count` and `main(parts, threshold)` directly (so CLI argument parsing liv
 intact), and runs `scripts/build_html.py` and `scripts/count_words.py` as child processes for `--help` and unknown
 flags. The report tests also call `build_html.build` with `build_html.OUT` pointing to a temporary file and, for the navigation,
 `build_html.SRC` pointing to a sample cover. They read the returned path and compare the rebuilt page with the committed HTML.
+
+## The wording search (`scripts/wording_search.py`)
+
+`test_wording_search.py` imports `scripts/wording_search.py` and calls `find(text, path, wording)`, which returns the
+1-based lines matches start on, `apart(text, path, wording)`, which returns the first lines of the joined units the
+words are apart in, and `group_of(path, line=None)`, compared with `wording_search.LIVING`, `wording_search.DATED`,
+`wording_search.ADR` and `wording_search.BUILT`; each takes a file's path as git lists it from the repository's root,
+and `find` and `apart` read a path ending `.py` as Python. It drives `main(argv)` five times: in this checkout, where it
+reads the lines a wording prints under by their shapes, `== <wording>`, `<group> (<count>)` and
+`  <path>:<line>: <text>`, and relies on the split 「影」|「子階段」 of `tests/test_governance_workspace.py`; with no wording,
+expecting argparse's exit 2; and three times in git repositories of its own below `tmp_path`, one run from a
+subdirectory.

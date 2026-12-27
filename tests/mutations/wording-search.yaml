@@ -1,0 +1,102 @@
+focused: [tests/test_wording_search.py]
+mutations:
+  - name: a wording split across adjacent string literals is not found
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_wording_split_across_adjacent_python_string_literals_is_found_at_the_line_it_starts_on
+    old: '    literal = f"(?:{_LITERAL})" if python else "(?!)"'
+    new: '    literal = "(?!)"'
+  - name: a wording wrapped onto a quoted or commented line is not found
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_wording_wrapped_in_a_paragraph_a_comment_or_a_quote_is_found_and_its_words_keep_a_space_between_them
+    old: '_BREAK = r"[ \t]*\n[ \t]*(?:(?:>|#+|//|\*)[ \t]*)*"'
+    new: '_BREAK = r"[ \t]*\n[ \t]*"'
+  - name: the words of an English wording need no space between them
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_wording_wrapped_in_a_paragraph_a_comment_or_a_quote_is_found_and_its_words_keep_a_space_between_them
+    old: '    space = f"(?:{literal})*(?:[ \\t]+|{_BREAK})(?:[ \\t]|{literal})*"'
+    new: '    space = f"(?:[ \\t]|{_BREAK}|{literal})*"'
+  - name: a match's line is counted from 0
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_wording_split_across_adjacent_python_string_literals_is_found_at_the_line_it_starts_on
+    old: '    return [text.count("\n", 0, m.start()) + 1 for m in _pattern(wording, path.endswith(".py")).finditer(text)]'
+    new: '    return [text.count("\n", 0, m.start()) for m in _pattern(wording, path.endswith(".py")).finditer(text)]'
+  - name: a CHANGELOG line is a dated record whatever it is
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_path_is_grouped_by_the_path_alone_and_the_changelog_by_whether_the_line_is_a_version_row
+    old: '        return DATED if line is not None and _VERSION_ROW.match(line) else LIVING'
+    new: '        return DATED'
+  - name: a dated file anywhere, not only below docs/, is a dated record
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_path_is_grouped_by_the_path_alone_and_the_changelog_by_whether_the_line_is_a_version_row
+    old: '    if path.startswith("docs/") and _DATE.search(pure.name):'
+    new: '    if _DATE.search(pure.name):'
+  - name: the single-file report is not a built file
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_path_is_grouped_by_the_path_alone_and_the_changelog_by_whether_the_line_is_a_version_row
+    old: '_BUILT = ("docs/GSMD-RPT-*.md", "docs/GSMD-RPT-*.html", "docs/workbench/index.html")'
+    new: '_BUILT = ("docs/workbench/index.html",)'
+  - name: the units of words apart include the one holding the whole wording
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_words_apart_are_listed_by_the_unit_that_holds_every_word_and_not_where_the_whole_wording_is
+    old: '    return [start for start, unit in units(text, path) if all(w.search(unit) for w in words) and not whole.search(unit)]'
+    new: '    return [start for start, unit in units(text, path) if all(w.search(unit) for w in words)]'
+  - name: comments on lines apart are joined into one unit
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_words_apart_are_listed_by_the_unit_that_holds_every_word_and_not_where_the_whole_wording_is
+    old: '        joins = run and run[-1][0] == kind and (kind == tokenize.STRING or start[0] == run[-1][2][0] + 1)'
+    new: '        joins = run and run[-1][0] == kind'
+  - name: a Markdown file's units are its lines, not its paragraphs
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_words_apart_are_listed_by_the_unit_that_holds_every_word_and_not_where_the_whole_wording_is
+    old: '    if path.endswith(".md"):'
+    new: '    if path.endswith(".mdx"):'
+  - name: a line is listed once for each match on it
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_lists_a_line_once_however_many_times_the_wording_occurs_on_it
+    old: '            for n in sorted(set(find(text, path, wording))):'
+    new: '            for n in find(text, path, wording):'
+  - name: the dated records print before the living files
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_lists_each_place_on_this_repository_under_its_group_the_living_files_first
+    old: 'GROUPS = (LIVING, DATED, ADR, BUILT)  # the order they print in'
+    new: 'GROUPS = (DATED, LIVING, ADR, BUILT)  # the order they print in'
+  - name: adjacent string literals are joined in any file, not only in Python
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_string_literal_boundary_joins_without_a_space_and_only_in_python_and_an_english_word_is_not_split_by_a_break
+    old: '    literal = f"(?:{_LITERAL})" if python else "(?!)"'
+    new: '    literal = f"(?:{_LITERAL})"'
+  - name: a line break inside an English word is taken for a wrap
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_string_literal_boundary_joins_without_a_space_and_only_in_python_and_an_english_word_is_not_split_by_a_break
+    old: '    within = f"(?:{literal})?"'
+    new: '    within = f"(?:{_BREAK}|{literal})?"'
+  - name: a literal boundary between two English words is taken for a space
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_string_literal_boundary_joins_without_a_space_and_only_in_python_and_an_english_word_is_not_split_by_a_break
+    old: '    space = f"(?:{literal})*(?:[ \\t]+|{_BREAK})(?:[ \\t]|{literal})*"'
+    new: '    space = f"(?:[ \\t]|{_BREAK}|{literal})+"'
+  - name: an f-string is not a joined unit
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_an_f_string_is_a_joined_unit_and_chinese_words_apart_are_the_parts_the_caller_gives
+    old: '            if tok.type == _FSTRING_START:'
+    new: '            if tok.type == -1:'
+  - name: the spaces of a Chinese wording are asked of the text
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_an_f_string_is_a_joined_unit_and_chinese_words_apart_are_the_parts_the_caller_gives
+    old: '            out.append((f"[ \\t]*{wide_gap}[ \\t]*" if both_wide else space) if spaced'
+    new: '            out.append(space if spaced'
+  - name: the files are listed from the working directory, not from the repository's root
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_below_the_root_reads_every_tracked_file_by_its_path_from_the_root
+    old: '    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout'
+    new: '    listed = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True).stdout'
+  - name: a line is listed among the words apart once for each unit that starts on it
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_lists_a_line_once_among_the_words_apart_however_many_units_start_on_it
+    old: '                words_apart += [_place(path, n, lines) for n in sorted(set(apart(text, path, wording)))]'
+    new: '                words_apart += [_place(path, n, lines) for n in apart(text, path, wording)]'
+  - name: the words of a wording are matched across a blank line
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_a_string_literal_boundary_joins_without_a_space_and_only_in_python_and_an_english_word_is_not_split_by_a_break
+    old: '    space = f"(?:{literal})*(?:[ \\t]+|{_BREAK})(?:[ \\t]|{literal})*"'
+    new: '    space = f"(?:{literal})*(?:[ \\t]+|{_BREAK})(?:[ \\t]|{_BREAK}|{literal})*"'
