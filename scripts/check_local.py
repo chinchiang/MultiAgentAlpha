@@ -46,9 +46,11 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
                   to any file over the merge base with --base, untracked files included (its scan_worktree says what it
                   reads and what a hit asks); the commit scan gitleaks still runs at step 4
   pytest-worktree tests/test_mutation_lists.py (its docstring says what it checks), tests/test_seams.py (every pointer
-                  of tests/SEAMS.md names something that is there) and tests/test_subprocess_encoding.py (a call that
-                  reads a child process as text reads it as UTF-8)
-  pytest-worktree-311  the same three files under CPython 3.11, as CI's 3.11 job runs them (3.11's tokenizer refuses what
+                  of tests/SEAMS.md names something that is there), tests/test_subprocess_encoding.py (a call that
+                  reads a child process as text reads it as UTF-8) and tests/test_report_scripts.py (the single-file
+                  report is what the parts build, its HTML edition what scripts/build_html.py builds from it, and
+                  scripts/check_citations.py passes)
+  pytest-worktree-311  the same files under CPython 3.11, as CI's 3.11 job runs them (3.11's tokenizer refuses what
                   3.12 accepts: an f-string reusing its quotes), with the interpreter of .venv-py311, built from the 3.11
                   one found (--python311, else python3.11 on PATH, else the one `uv python find 3.11` prints) with
                   tools/dev-requirements.txt, and again whenever that file changes; a `skip` line naming how to give one
@@ -194,7 +196,8 @@ def _osv(name: str) -> Check:
 
 
 # pytest-worktree's, under both interpreters
-WORKTREE_TEST_FILES = ("tests/test_mutation_lists.py", "tests/test_seams.py", "tests/test_subprocess_encoding.py")
+WORKTREE_TEST_FILES = ("tests/test_mutation_lists.py", "tests/test_seams.py", "tests/test_subprocess_encoding.py",
+                       "tests/test_report_scripts.py")
 SEMGREP_TIMEOUT = 30  # seconds the semgrep check below gives semgrep on a rule for one file (the docstring says why)
 CHECKS: dict[str, Check] = {
     "ruff": lambda a: ([sys.executable, "-m", "ruff", "check", *RUFF_PATHS], {}, None),

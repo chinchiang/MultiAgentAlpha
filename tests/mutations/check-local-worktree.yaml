@@ -43,8 +43,8 @@ mutations:
   - name: pytest-worktree leaves the UTF-8 rule out
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_the_worktree_tests_include_the_rule_that_a_child_process_is_read_as_utf8
-    old: '"tests/test_seams.py", "tests/test_subprocess_encoding.py")'
-    new: '"tests/test_seams.py")'
+    old: '"tests/test_seams.py", "tests/test_subprocess_encoding.py",'
+    new: '"tests/test_seams.py",'
   - name: the worktree group leaves semgrep out
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
@@ -55,3 +55,8 @@ mutations:
     caught_by: tests/test_check_local.py::test_only_worktree_runs_the_seven_checks_of_the_working_tree
     old: 'width = max(8, *map(len, a.only))'
     new: 'width = 8'
+  - name: the worktree tests leave out the report built from its parts and its citations
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_the_worktree_tests_include_the_report_built_from_its_parts_and_its_citations
+    old: "WORKTREE_TEST_FILES = (\"tests/test_mutation_lists.py\", \"tests/test_seams.py\", \"tests/test_subprocess_encoding.py\",\n                       \"tests/test_report_scripts.py\")"
+    new: "WORKTREE_TEST_FILES = (\"tests/test_mutation_lists.py\", \"tests/test_seams.py\", \"tests/test_subprocess_encoding.py\")"
