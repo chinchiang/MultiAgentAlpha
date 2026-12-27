@@ -1,7 +1,8 @@
 focused: [tests/test_mutate.py]
 # scripts/mutate.py --lists-for BASE prints the mutation lists the change since BASE touches (#356): changed_paths reads
 # the change from git, committed or not, untracked files included; lists_for names a list that holds one of those paths
-# as itself, a mutation's file or a focused test file. Each mutation drops one of those, or one of main's refusals.
+# as itself, a mutation's file or a focused test file, and with --through-tests (#761) only a focused test file. Each
+# mutation drops one of those, or one of main's refusals.
 mutations:
   - name: the untracked files are not part of the change
     file: scripts/mutate.py
@@ -16,18 +17,18 @@ mutations:
   - name: a focused test named with its test is not matched to its file
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_lists_for_names_each_list_a_change_touches_and_no_other
-    old: '*(t.split("::")[0] for t in focused if isinstance(t, str))'
-    new: '*(t for t in focused if isinstance(t, str))'
+    old: '        tests = {t.split("::")[0] for t in focused if isinstance(t, str)}'
+    new: '        tests = {t for t in focused if isinstance(t, str)}'
   - name: a list is not touched by a change to itself
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_lists_for_names_each_list_a_change_touches_and_no_other
-    old: '        reads = {name, *(m["file"]'
-    new: '        reads = {*(m["file"]'
+    old: 'else {name, *files, *tests}'
+    new: 'else {*files, *tests}'
   - name: a list is not touched through the file of a mutation
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_lists_for_names_each_list_a_change_touches_and_no_other
-    old: '        reads = {name, *(m["file"] for m in mutations if isinstance(m, dict) and isinstance(m.get("file"), str)),'
-    new: '        reads = {name,'
+    old: 'else {name, *files, *tests}'
+    new: 'else {name, *tests}'
   - name: every list is named whatever the change touches
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_lists_for_names_each_list_a_change_touches_and_no_other
@@ -55,3 +56,19 @@ mutations:
     error: AttributeError
     old: "        data = data if isinstance(data, dict) else {}\n"
     new: ""
+  - name: --through-tests names the lists touched by their own file or a mutation's file too
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_lists_for_through_tests_names_only_the_lists_the_change_touches_through_a_focused_test_file
+    old: '        reads = tests if through_tests else'
+    new: '        reads = tests if False else'
+  - name: --through-tests is not handed to lists_for
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_lists_for_through_tests_names_only_the_lists_the_change_touches_through_a_focused_test_file
+    old: 'lists_for(a.lists_for, root, through_tests=a.through_tests)'
+    new: 'lists_for(a.lists_for, root)'
+  - name: --through-tests without --lists-for is ignored, not refused
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_through_tests_is_given_only_beside_lists_for
+    error: Failed
+    old: '    if a.through_tests and a.lists_for is None:'
+    new: '    if False:'

@@ -31,7 +31,8 @@ A change that becomes a pull request goes through these steps in order. Each end
 3. **Make it green, review it, then commit it.** Green in the working tree, nothing committed yet: the code, its
    `tests/mutations/<name>.yaml` and `tests/SEAMS.md`; the version, its CHANGELOG row and the demo page wait for the
    version commit below, which makes all three. Rewrap a paragraph of Markdown or a Python docstring an edit left ragged
-   with `scripts/reflow.py` (its docstring says how). Run `scripts/check_local.py --only worktree` beside the tests
+   with `scripts/reflow.py` (its docstring says how); an insertion into a long paragraph takes `--lines`, the lines it
+   left ragged (its docstring says what stays as it was). Run `scripts/check_local.py --only worktree` beside the tests
    (about two minutes, more when it builds `.venv-py311` (the first time, and after tools/dev-requirements.txt
    changes)): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
    `scripts/line_width.py` lists (`lines-worktree`) and the control characters of those it adds to any text file
@@ -46,13 +47,15 @@ A change that becomes a pull request goes through these steps in order. Each end
    with the `HOME` `AGENTS.md` gives it) after `--only worktree` and before the review, as many tests read those files
    through the seeded review; a failure is fixed before the review. For every other change, the whole suite waits for
    step 4; mypy, and gitleaks over the commits, always wait for step 4. Then run each mutation list the change adds or
-   edits once, `scripts/mutate.py <list> --focused-only`, one after the other and after `--only worktree` has ended (a
-   mutation edits the files the checks read), and read each `CAUGHT` line as step 4 says: where it failed, and its mark.
+   edits, and each one it touches through one of its focused test files (`scripts/mutate.py --lists-for origin/main
+   --through-tests` names those; step 4 says why), once, `scripts/mutate.py <list> --focused-only`, one after the other
+   and after `--only worktree` has ended (a mutation edits the files the checks read), and read each `CAUGHT` line as
+   step 4 says: where it failed, and its mark.
    The run ends on the line of totals `scripts/mutate.py`'s docstring gives, its marks counted there. A `caught_by` that
    misses its mutant, or a name that is not the fault its `new` makes, is fixed now, before the review, and not by a
-   rebuild after step 4; step 4 says what the end of an `(expected …)` mark asks. The lists the change touches but does
-   not add or edit wait for step 4. A list refused for the Python it needs (`needs Python <specifier>`, exit 2) runs
-   with an interpreter it takes, as step 4 says. Review that tree before the first commit, so a finding costs an edit
+   rebuild after step 4; step 4 says what the end of an `(expected …)` mark asks. The other lists the change touches
+   wait for step 4. A list refused for the Python it needs (`needs Python <specifier>`, exit 2) runs with an
+   interpreter it takes, as step 4 says. Review that tree before the first commit, so a finding costs an edit
    and not a rebuild: `mattpocock-skills:code-review` with `origin/main` as the fixed point, where the sub-agents read
    `git -C <main checkout> diff origin/main` (two dots: the skill's three-dot form reads commits only; run `git add
    -N <new file>` first, or the diff leaves new files out), the two axes reported apart. What the prompts say every time

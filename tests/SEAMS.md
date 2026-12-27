@@ -985,7 +985,7 @@ E line pytest writes, at the `-q` the runs pass, for two sequences that differ a
 committed (`_git_repo`) and run real git status in it; those give no `--runs`, so the run's own directory is inside the
 root, as it is in this checkout. The tests of `--lists-for` build on `_git_repo` a repository with a list per way a
 change touches one, committed and tagged `base` (`_touching_repo`), change it the way each list's name says, and run
-real git (merge-base, diff, ls-files) through `main`; they read what it prints, one list per line. The tests of `--base`
+real git (merge-base, diff, ls-files) through `main` (`--through-tests` too); they read what it prints, one list per line. The tests of `--base`
 build their own repository whose lists load (`_base_repo`: a catch whose `caught_by` names another test, one with no
 traceback, a miss, a test that leaves a file), commit their changes before running `--base` (which refuses uncommitted
 or untracked non-ignored work and runs in a detached git worktree under `<root>/scratch/`, linking `.mara-tools` when
