@@ -3,7 +3,8 @@ NIM, SGLang) for the weights that run inside the organisation's perimeter (GLM, 
 API for an OpenAI model, a vendor host policy P5 holds to `vendor_api_hosts`. Plain httpx; no vendor SDK required.
 
 The output limit is sent in the field the model's `output_limit_param` names: `max_tokens`, as every self-hosted server
-reads it, by default, or `max_completion_tokens`, which OpenAI's API reads for its newer models.
+reads it, by default, or `max_completion_tokens`, which OpenAI's API reads for its newer models. The request carries
+`temperature` 0.0, unless the model's `send_temperature` is false: an OpenAI reasoning model may refuse a custom one.
 
 Structured output is requested via `response_format: json_schema` where the server
 supports it; the returned text is always re-validated by the caller. String `maxLength` is not
@@ -176,6 +177,8 @@ class OpenAICompatibleProvider(Provider):
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "mara", "schema": wire_schema(schema), "strict": self.spec.strict_schema}},
         }
+        if not self.spec.send_temperature:
+            del body["temperature"]
         for attempt in range(1, self.max_attempts + 1):
             last = attempt == self.max_attempts
             try:

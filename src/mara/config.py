@@ -48,6 +48,8 @@ class ModelSpec(BaseModel):
     output_limit_param: Literal["max_tokens", "max_completion_tokens"] = Field(
         default="max_tokens", description="openai_compatible: the request field the endpoint reads the output limit from: "
         "max_tokens (self-hosted servers, the default), or max_completion_tokens (OpenAI's API for its newer models)")
+    send_temperature: bool = Field(default=True, description="openai_compatible: send temperature 0.0 (the default); false sends "
+                                   "no temperature, for a model whose API may refuse a custom one (an OpenAI reasoning model)")
     timeout_seconds: float = Field(default=OPENAI_COMPATIBLE_TIMEOUT_SECONDS, ge=1, le=7200,
                                    description="openai_compatible: seconds each other phase of one HTTP request (write, read, pool) "
                                    "may wait before it is a transient failure, connecting waiting at most 10 s "
@@ -79,7 +81,7 @@ class ModelSpec(BaseModel):
             raise ValueError(f"model {self.name}: strict_schema is only valid with provider openai_compatible")
         # by value, as strict_schema: a config dumped and validated again carries the defaults, and they change nothing
         for field, default in (("timeout_seconds", OPENAI_COMPATIBLE_TIMEOUT_SECONDS), ("max_attempts", OPENAI_COMPATIBLE_MAX_ATTEMPTS),
-                               ("output_limit_param", "max_tokens")):
+                               ("output_limit_param", "max_tokens"), ("send_temperature", True)):
             if getattr(self, field) != default and self.provider != "openai_compatible":
                 raise ValueError(f"model {self.name}: {field} is only valid with provider openai_compatible")
         if self.provider == "bedrock" and not self.region:

@@ -54,15 +54,15 @@ mutations:
   - name: the mock copy of a standby keeps strict_schema
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts"):'
-    new: 'for k in ("base_url", "api_key_env", "data_residency", "timeout_seconds", "max_attempts"):'
+    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts", "output_limit_param",'
+    new: 'for k in ("base_url", "api_key_env", "data_residency", "timeout_seconds", "max_attempts", "output_limit_param",'
   - name: the mock copy of a standby keeps timeout_seconds
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts"):'
-    new: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "max_attempts"):'
+    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts", "output_limit_param",'
+    new: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "max_attempts", "output_limit_param",'
   - name: the mock copy of a standby keeps max_attempts
     file: scripts/model_swap_drill.py
     caught_by: tests/test_governance_templates.py::test_drill_cli_rehearses_a_standby_whose_openai_compatible_model_sets_the_fields_only_that_provider_takes
-    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts"):'
-    new: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds"):'
+    old: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "max_attempts", "output_limit_param",'
+    new: 'for k in ("base_url", "api_key_env", "data_residency", "strict_schema", "timeout_seconds", "output_limit_param",'
