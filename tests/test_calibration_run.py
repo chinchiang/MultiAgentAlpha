@@ -331,3 +331,32 @@ def test_each_sample_whose_review_holds_no_failed_call_prints_its_line_and_one_t
     _reviews_write(monkeypatch, {"skeptic_errors": 1, "skeptic_errors[glm]": 1}, {"provider_connection_failed": 1})
     assert _calibrate(tmp_path / "again", monkeypatch, "s1") == 1
     assert not [line for line in capsys.readouterr().out.splitlines() if line.startswith("s1:")]
+
+
+# the review the runner starts, for the test below: it writes its pid where the driver says, then sleeps until stopped
+SLEEPING_REVIEW = "import os, sys, time; open(sys.argv[1], 'w').write(str(os.getpid())); time.sleep(30)"
+
+
+@needs_proc
+def test_the_config_check_and_review_lines_reach_a_pipe_while_the_first_review_runs(tmp_path):
+    """Its stdout a pipe, which like the file of `nohup … > log` is block-buffered unless the runner says otherwise: the
+    config check's line and the first review's `+ …` line reach the reader while that review runs, not when the runner
+    ends (#750). The review is replaced by a child that sleeps once it has written its pid; a SIGTERM then stops it and
+    the runner, as the runner's handler does."""
+    import threading
+
+    from tests.child_signals import start_driver, wait_gone
+
+    (tmp_path / "samples" / "s1").mkdir(parents=True)
+    driver, (review,) = start_driver(tmp_path, RUNNER_DRIVER, str(ROOT), SLEEPING_REVIEW, str(tmp_path / "samples"))
+    try:
+        got: list[str] = []
+        reader = threading.Thread(target=lambda: got.extend([driver.stdout.readline(), driver.stdout.readline()]), daemon=True)
+        reader.start()
+        reader.join(timeout=8)
+        assert len(got) == 2 and driver.poll() is None, f"the lines did not reach the pipe while the review ran: {got}"
+        assert got[0].strip() == "9/9 policies pass" and got[1].startswith("+ ") and " review " in got[1], got
+    finally:
+        driver.terminate()
+        driver.wait(timeout=30)
+    assert wait_gone([review]) == [], "the review outlived the runner"

@@ -21,6 +21,9 @@ any `<role>_errors`, mara.audit.failed_calls), naming each role, family and prov
 review: no tool runs, and no report, calib/history.json or calib/latest.json is written; the reviews already made stay
 under calib-out/. Run it again from the first sample.
 
+Every line it prints to stdout reaches it as it is printed, whether stdout is a terminal, a pipe or a file, so a run's
+log shows each sample as it ends; so does each line to stderr, which Python writes a line at a time.
+
 Each child (check-config, each review, calibrate.py) runs in a process group of its own (mara.process_group.run_child):
 a SIGTERM or SIGINT to the runner stops the child running then with its group, and ends the runner, exit 1, naming the
 signal and the child; no further child starts.
@@ -92,6 +95,8 @@ def sample_line(name: str, seconds: float, bias_audit: dict) -> str:
 
 
 def main() -> int:
+    # a line at a time whatever stdout is, so a log it is redirected to (nohup … > log) shows each line as it is printed
+    sys.stdout.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--mode", choices=["mock", "live"], required=True)
     ap.add_argument("--config", type=Path, default=None, help="default: config/mara.mock.yaml for mock, config/mara.yaml for live")

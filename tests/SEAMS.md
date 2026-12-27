@@ -677,7 +677,10 @@ itself (`from live_smoke import smoke`) would leave the real one in place, and t
 providers of the models of `config/mara.yaml`. `_live` runs `main` in `--mode live` on that config, with boto3.Session
 replaced so that the AWS credential chain resolves, and `_models` reads the names of its models, in order, from the
 config itself. `calibration_run.sample_line` is called directly with a `bias_audit` of its own; the line `main` prints
-is compared with it, its duration replaced.
+is compared with it, its duration replaced. The test of a pipe starts the signal test's driver (RUNNER_DRIVER there)
+with `tests/child_signals.py`'s `start_driver`, its review replaced by a child that writes its pid and sleeps, and reads
+the driver's stdout: the `9/9 policies pass` its check-config stand-in returns, then `main`'s `+ …` line before the
+review.
 
 A child stopped with its process group is tested on real processes, since pytest's own process takes no signal a test
 sends: `tests/child_signals.py`'s `start_driver` starts a driver program with this checkout's `src/` first on
