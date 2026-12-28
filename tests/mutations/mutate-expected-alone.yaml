@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_mutation_s_caught_by_runs_first_alone_so_an_earlier_test_of_its_file_does_not_catch_it_first, tests/test_mutate.py::test_a_catch_by_another_test_than_the_one_caught_by_names_is_marked_and_still_a_catch, tests/test_mutate.py::test_a_caught_by_that_fails_alone_without_a_mutation_stops_the_run_before_any_mutation]
 # a mutation's caught_by runs first, alone against the mutant (its alone run, scripts/mutate.py, #434 and #442): a
 # failing alone run is the catch, where alone, its output the catch's, its log listed; one that catches nothing leaves
 # the mutant to the focused tests and ends the mark with what it gave; a caught_by that fails alone without a mutation

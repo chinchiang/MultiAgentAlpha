@@ -1,5 +1,8 @@
 focused:
-  - tests/test_mutate.py
+  - tests/test_mutate.py::test_a_mutation_a_test_catches_and_one_none_does_are_told_apart_and_the_source_is_restored
+  - tests/test_mutate.py::test_a_mutant_left_by_a_killed_run_is_restored_before_the_next_run
+  - tests/test_mutate.py::test_a_file_changed_since_a_killed_run_left_it_is_not_restored_and_no_run_starts
+  - tests/test_mutate.py::test_the_copies_of_a_run_still_going_are_left_to_it_and_no_run_starts
 mutations:
   - name: the copies stay after the file is restored
     file: scripts/mutate.py

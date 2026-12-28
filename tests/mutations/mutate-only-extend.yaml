@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_repeated_only_runs_every_name_it_gives]
 mutations:
   - name: a repeated --only keeps the last
     file: scripts/mutate.py
