@@ -60,7 +60,12 @@ A change that becomes a pull request goes through these steps in order. Each end
    `git -C <main checkout> diff origin/main` (two dots: the skill's three-dot form reads commits only; run `git add
    -N <new file>` first, or the diff leaves new files out), the two axes reported apart. What the prompts say every time
    is in `docs/agents/self-review.md`. A review you did not run is said so in the body. Then commit, each commit
-   passing. Product code in its own commit; its mutation list and `tests/SEAMS.md` beside it. The version, its CHANGELOG
+   passing the pre-commit hook (`scripts/hooks/pre-commit`, whose comment says what it runs), the version commit's
+   and a rebuild's commits included. `scripts/renumber.py`'s `git rebase --continue` runs no pre-commit hook; its `git
+   commit --amend` of the subject does, and when a check fails it stops with a traceback, the rebase done and the
+   commit under its old subject: fix it, then `git commit --amend`. `git commit --no-verify` skips the hook only for a
+   commit that changes no file the checks read, and the body says so. Product code in its own commit; its mutation
+   list and `tests/SEAMS.md` beside it. The version, its CHANGELOG
    row and the demo page go in **the version commit** (`GLOSSARY.md`, which says what else a minor's holds), the
    branch's last commit, which may hold nothing else and which `scripts/version_commit.py` makes (its docstring gives
    its arguments and what it refuses):
@@ -109,7 +114,7 @@ A change that becomes a pull request goes through these steps in order. Each end
    number) after a post-review fix that triggers a spec-only look (`docs/agents/self-review.md`), or the body says the
    review was not run; each mutation of the lists the change adds or edits was caught by its `caught_by` at the
    assertion its name gives in the run above; every finding of the review is fixed or answered in the body; and the
-   work is committed.
+   work is committed, each commit through the pre-commit hook.
 4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it; then `scripts/mutate.py
    --base origin/main`, whose tests hold no credential whatever environment it is run in (`tests/SEAMS.md`, "The
    credential guard"). Run it in the background, its output to `scratch/mutate-<name>.log`: a change of a file many

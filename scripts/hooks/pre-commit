@@ -1,0 +1,22 @@
+#!/bin/sh
+# The pre-commit hook of this repository (#765), installed as AGENTS.md says: every commit runs
+# scripts/check_local.py --only worktree on the working tree of the checkout it is made in, not only on what is staged,
+# with the HOME AGENTS.md gives the checks, and is refused when a check fails. A linked worktree with no executable
+# .venv/bin/python takes the interpreter, scratch/empty-home and, unless MARA_TOOLS_DIR is set, the tool directory
+# .mara-tools from the main checkout, the parent of the repository's common git directory; its first commit builds its
+# own .venv-py311 for pytest-worktree-311. git hands a linked worktree's hook GIT_DIR as an absolute path, which would
+# make the checks' own git commands (semgrep_ci.py's of its rules) read this repository: the checks run with GIT_DIR and
+# GIT_INDEX_FILE unset. docs/agents/pr-flow.md step 3 says when `git commit --no-verify` may skip it.
+root=$(git rev-parse --show-toplevel) || exit 1
+base=$root
+if [ ! -x "$base/.venv/bin/python" ]; then
+  common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+  base=$(dirname "$common")
+  if [ -z "${MARA_TOOLS_DIR-}" ]; then
+    MARA_TOOLS_DIR="$base/.mara-tools"
+    export MARA_TOOLS_DIR
+  fi
+fi
+cd "$root" || exit 1
+unset GIT_DIR GIT_INDEX_FILE
+HOME="$base/scratch/empty-home" exec "$base/.venv/bin/python" scripts/check_local.py --only worktree

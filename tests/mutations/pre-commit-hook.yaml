@@ -1,0 +1,45 @@
+focused: [tests/test_pre_commit_hook.py]
+# scripts/hooks/pre-commit (#765) runs scripts/check_local.py --only worktree in the checkout of the commit, with the
+# checks' HOME, from the main checkout's .venv, scratch/ and .mara-tools when a linked worktree has no interpreter,
+# with GIT_DIR and GIT_INDEX_FILE unset, and its exit is the commit's. Each mutation breaks one of those.
+mutations:
+  - name: a commit whose checks fail is made
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_whose_checks_fail_is_refused_and_one_whose_checks_pass_is_made
+    old: 'HOME="$base/scratch/empty-home" exec "$base/.venv/bin/python" scripts/check_local.py --only worktree'
+    new: 'HOME="$base/scratch/empty-home" "$base/.venv/bin/python" scripts/check_local.py --only worktree; exit 0'
+  - name: the checks run with the developer's HOME
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_runs_the_worktree_checks_with_the_checks_home
+    old: 'HOME="$base/scratch/empty-home" exec'
+    new: 'exec'
+  - name: the hook runs other checks than the worktree ones
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_runs_the_worktree_checks_with_the_checks_home
+    old: 'python" scripts/check_local.py --only worktree'
+    new: 'python" scripts/check_local.py --only ruff'
+  - name: a linked worktree's commit looks for an interpreter it does not have
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_in_a_linked_worktree_runs_the_main_checkouts_interpreter_on_the_worktree
+    old: '  base=$(dirname "$common")'
+    new: '  base=$root'
+  - name: a linked worktree's commit checks the main checkout
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_in_a_linked_worktree_runs_the_main_checkouts_interpreter_on_the_worktree
+    old: 'cd "$root" || exit 1'
+    new: 'cd "$base" || exit 1'
+  - name: a linked worktree's commit looks for the tools in the worktree
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_in_a_linked_worktree_runs_the_main_checkouts_interpreter_on_the_worktree
+    old: '    MARA_TOOLS_DIR="$base/.mara-tools"'
+    new: '    MARA_TOOLS_DIR="$root/.mara-tools"'
+  - name: the main checkout's tool directory is not handed to the checks
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_in_a_linked_worktree_runs_the_main_checkouts_interpreter_on_the_worktree
+    old: '    export MARA_TOOLS_DIR'
+    new: '    :'
+  - name: a linked worktree's checks run with the GIT_DIR git hands the hook
+    file: scripts/hooks/pre-commit
+    caught_by: tests/test_pre_commit_hook.py::test_a_commit_in_a_linked_worktree_runs_the_main_checkouts_interpreter_on_the_worktree
+    old: 'unset GIT_DIR GIT_INDEX_FILE'
+    new: ':'
