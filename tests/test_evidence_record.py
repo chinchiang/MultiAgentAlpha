@@ -28,6 +28,7 @@ from tests.aat_records import (
     rejected_row,
     trained_register,
 )
+from tests.live_reports import live_report
 from tests.reply_records import extraction
 from tests.test_governance_config import _config, _models
 
@@ -192,12 +193,11 @@ def _front_matter_of(text: str, tmp_path: Path) -> dict:
     return read_front_matter(path)[0]
 
 
-def _live_run(families):
+def _loaded_live_report(families):
     audit = Audit()
     for family in families:
         audit.record(extraction("reviewer", family))
-    return ("s9", {"provider_mode": "live", "provider_manifest": [{"type": "bedrock"}], "config_hash": "h", "revision": "r",
-                   "coverage": {}, "findings": [], "votes": [], "consensus": [], "bias_audit": dict(audit)}, [])
+    return ("s9", live_report(families[0], "bedrock", bias_audit=dict(audit)), [])
 
 
 def _passing_aat():
@@ -282,7 +282,7 @@ def test_a_live_calibration_leaves_a_latest_json_and_a_report_that_say_what_it_c
     report = root / "docs" / "calibration-2026-09-05.md"
     report.parent.mkdir()
     (root / "calib").mkdir()
-    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [_live_run(["deepseek", "anthropic"])])
+    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [_loaded_live_report(["deepseek", "anthropic"])])
     monkeypatch.setattr(calibrate, "training_requirement", lambda *_: trained_register())
     monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--date", "2026-09-05", "--report", str(report),
                                       "--out-dir", str(root / "calib-out")])

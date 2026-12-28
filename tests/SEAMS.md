@@ -479,10 +479,13 @@ record is not live; the writers write `live`, `mock` or `dry-run`, and a test th
 those. The round trips in `test_evidence_record.py` run the real writers (`scripts/calibrate.py`'s `main`,
 `front_matter` and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what they wrote to the real
 readers; they patch `load_runs` and `training_requirement` of `scripts/calibrate.py` as module names and nothing of the
-readers. The tests of what `--mode live` refuses in `test_calibration.py` patch `load_runs` the same way, with reports
-of their own (`_live_run`, `_calibrate_live`); a live run that is to be taken names a family whose reviewer was called
-(`reviewer_calls[<family>]` in its `bias_audit`) or a finding's finder family, as `family_metrics` counts the families,
-or it is refused as a result with no family. A test that reads the front matter of a Markdown report reads it through
+readers. The tests of what `--mode live` takes and refuses, in `test_calibration.py` and `test_security_regressions.py`,
+patch `load_runs` the same way through `tests/live_reports.py`'s `calibrate_live`, but for `…mixed_configurations…`,
+which writes its reports as report.json under out/<sample>/; each report is one `live_report` builds, a report
+calibrate.py takes, which a test overrides only in what it tests, as those round trips' is. A report that is to be
+taken names a family whose reviewer was called (`reviewer_calls[<family>]` in its `bias_audit`) or a finding's finder
+family, as `family_metrics` counts the families, or it is refused as a result with no family. A test that reads the
+front matter of a Markdown report reads it through
 `mara.evidence.read_front_matter`, which `mara.govdocs` imports by name. `test_calibration.py` reads section 7 of the
 calibration report through `render` of `scripts/calibrate.py`, called by keyword, and cuts it at its headings `## 7.`
 and `## 8.` and at `本次結果`, where its result line begins; section 2.2, the panel admission threshold, cut at `### 2.2 `

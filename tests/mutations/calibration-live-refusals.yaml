@@ -1,0 +1,17 @@
+focused: [tests/test_calibration.py, tests/test_security_regressions.py]
+# The refusals of scripts/calibrate.py --mode live that no other list holds: the answer key in a reviewed bundle, and a
+# provider that is not live. Their tests start from tests/live_reports.py's live_report (#762), so each fails only for
+# the refusal its mutation removes.
+mutations:
+  - name: a live calibration takes reviews whose bundle held the answer key
+    file: scripts/calibrate.py
+    caught_by: tests/test_calibration.py::test_live_calibration_refuses_runs_that_bundled_the_answer_key
+    error: Failed
+    old: '        if leaked:'
+    new: '        if False:'
+  - name: a live calibration takes a review whose provider is mock
+    file: scripts/calibrate.py
+    caught_by: tests/test_security_regressions.py::test_live_calibration_rejects_a_forged_mock_mode_label
+    error: Failed
+    old: 'p.get("type") not in {"anthropic", "bedrock", "gemini", "openai_compatible"}'
+    new: 'p.get("type") not in {"anthropic", "bedrock", "gemini", "openai_compatible", "mock"}'
