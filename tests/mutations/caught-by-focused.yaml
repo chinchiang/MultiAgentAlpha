@@ -1,0 +1,54 @@
+focused: [tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named,
+          tests/test_mutation_lists.py::test_each_list_focuses_on_the_tests_its_mutations_are_caught_by]
+# A list's focused covers each of its caught_by (#771): uncovered_caught_by names a list with a caught_by that no focused
+# entry covers, an entry covering it when it is the caught_by's file, the caught_by, or the caught_by with its parameters
+# taken off (covers). Each mutation makes covers take one entry it should not or leave one it should, makes
+# uncovered_caught_by read one mutation alone, name a caught_by twice, need every entry to cover it or name no list, or
+# takes a covering entry away from a list. All but the last mutate tests/test_mutation_lists.py itself, so the list
+# focuses on its two tests (self_focused).
+mutations:
+  - name: a focused file does not cover a caught_by of it
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: '    return entry in (caught_by.split("::")[0], caught_by, caught_by.split("[")[0])'
+    new: '    return entry in (caught_by, caught_by.split("[")[0])'
+  - name: a focused node does not cover a caught_by of it with parameters
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: '    return entry in (caught_by.split("::")[0], caught_by, caught_by.split("[")[0])'
+    new: '    return entry in (caught_by.split("::")[0], caught_by)'
+  - name: a focused node with parameters covers the bare node
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: '    return entry in (caught_by.split("::")[0], caught_by, caught_by.split("[")[0])'
+    new: '    return entry.split("[")[0] in (caught_by.split("::")[0], caught_by, caught_by.split("[")[0])'
+  - name: a focused node covers every node of its file
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: '    return entry in (caught_by.split("::")[0], caught_by, caught_by.split("[")[0])'
+    new: '    return entry.split("::")[0] in (caught_by.split("::")[0], caught_by, caught_by.split("[")[0])'
+  - name: only the first mutation of a list is read
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: 'lacking = [m["caught_by"] for m in mutations if'
+    new: 'lacking = [m["caught_by"] for m in mutations[:1] if'
+  - name: a caught_by two mutations share is named twice
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: "{', '.join(dict.fromkeys(lacking))}"
+    new: "{', '.join(lacking)}"
+  - name: a caught_by is covered only when every focused entry covers it
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: "and not any(covers(entry, m[\"caught_by\"]) for entry in focused"
+    new: "and not all(covers(entry, m[\"caught_by\"]) for entry in focused"
+  - name: a list with an uncovered caught_by is not named
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_its_focused_does_not_cover_is_named
+    old: "        if lacking:\n            found.append(f\"{path.relative_to(root).as_posix()}: {', '.join(dict.fromkeys(lacking))}\")"
+    new: "        if False:\n            found.append(f\"{path.relative_to(root).as_posix()}: {', '.join(dict.fromkeys(lacking))}\")"
+  - name: claim-identity.yaml does not focus on the file two of its mutations are caught by
+    file: tests/mutations/claim-identity.yaml
+    caught_by: tests/test_mutation_lists.py::test_each_list_focuses_on_the_tests_its_mutations_are_caught_by
+    old: "tests/test_jury_quorum.py, tests/test_human_queue.py]"
+    new: "tests/test_jury_quorum.py]"

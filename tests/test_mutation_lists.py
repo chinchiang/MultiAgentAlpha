@@ -1,9 +1,10 @@
 """tests/mutations/: every mutation list loads and names, for each mutation, the test meant to catch it (`caught_by`), no
 two lists make the same mutant (shared_mutants), a list that mutates this file focuses on a node of it (self_focused),
-and each mutant of a Python file parses on the oldest Python its list runs on (unparsable_mutants), so a change that
-makes an `old` stale, adds a mutation without its test, copies a mutant another list holds, writes a list its own load
-test would catch first, writes a `new` in a newer Python's syntax, or writes a sequence item at column 0 (flush_left_items),
-goes red in the commit that makes it."""
+each list's focused covers every caught_by of it (uncovered_caught_by), and each mutant of a Python file parses on the
+oldest Python its list runs on (unparsable_mutants), so a change that makes an `old` stale, adds a mutation without its
+test, copies a mutant another list holds, writes a list its own load test would catch first, gives a mutation a
+caught_by its list does not focus on, writes a `new` in a newer Python's syntax, or writes a sequence item at column 0
+(flush_left_items), goes red in the commit that makes it."""
 
 from __future__ import annotations
 
@@ -222,6 +223,59 @@ def test_a_list_that_mutates_this_file_and_focuses_on_all_of_it_is_named(tmp_pat
     other = write("other.yaml", "src/window.py", THIS)
     assert self_focused([whole, node, other], tmp_path) == "whole.yaml"
     assert self_focused([node, other], tmp_path) == ""
+
+
+def covers(entry: str, caught_by: str) -> bool:
+    """Whether the focused `entry` is the file of `caught_by`, `caught_by` itself, or `caught_by` with its parameters
+    (`[...]`) taken off. A node with parameters does not cover the bare node."""
+    return entry in (caught_by.split("::")[0], caught_by, caught_by.split("[")[0])
+
+
+def uncovered_caught_by(paths: list[Path], root: Path) -> str:
+    """Each of `paths` with a mutation whose `caught_by` no focused entry covers (covers), as its path relative to `root`
+    and those caught_by, each once, in the order of the list; empty when every list covers its own. Read as YAML, not
+    loaded: a mutation with no str caught_by is left to test_a_mutation_list_loads."""
+    found = []
+    for path in paths:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        mutations, focused = data.get("mutations") or [], data.get("focused") or []
+        lacking = [m["caught_by"] for m in mutations if isinstance(m, dict) and isinstance(m.get("caught_by"), str)
+                   and not any(covers(entry, m["caught_by"]) for entry in focused if isinstance(entry, str))]
+        if lacking:
+            found.append(f"{path.relative_to(root).as_posix()}: {', '.join(dict.fromkeys(lacking))}")
+    return "; ".join(found)
+
+
+def test_each_list_focuses_on_the_tests_its_mutations_are_caught_by():
+    found = uncovered_caught_by(LISTS, ROOT)
+    assert found == "", (f"a caught_by no focused entry covers: {found}. scripts/mutate.py --lists-for names a list by its "
+                         f"focused test files, not by a caught_by's, so a change that weakens that test does not run the "
+                         f"list; add the caught_by's file, or its node, to the list's focused")
+
+
+def test_a_list_whose_caught_by_its_focused_does_not_cover_is_named(tmp_path):
+    """A caught_by is covered by its focused file, by its focused node, and by that node with its parameters taken off;
+    not by a node of another file, by another node of a focused node's file, or by its node with parameters."""
+    def write(name: str, focused: list[str], *caught_by: str) -> Path:
+        path = tmp_path / name
+        mutations = [{"name": f"{name} {n}", "file": "src/window.py", "caught_by": c, "old": "a", "new": "b"}
+                     for n, c in enumerate(caught_by)]
+        path.write_text(json.dumps({"focused": focused, "mutations": mutations}), encoding="utf-8")
+        return path
+
+    covered = [write("file.yaml", ["tests/test_window.py"], "tests/test_window.py::test_limit"),
+               write("node.yaml", ["tests/test_window.py::test_limit"], "tests/test_window.py::test_limit"),
+               write("params.yaml", ["tests/test_window.py::test_limit"], "tests/test_window.py::test_limit[wide]"),
+               write("two.yaml", ["tests/test_a.py", "tests/test_window.py::test_limit"],
+                     "tests/test_a.py::test_x", "tests/test_window.py::test_limit")]
+    other_file = write("other-file.yaml", ["tests/test_a.py"], "tests/test_a.py::test_x", "tests/test_window.py::test_limit",
+                       "tests/test_window.py::test_limit")
+    other_node = write("other-node.yaml", ["tests/test_window.py::test_limit"], "tests/test_window.py::test_width")
+    narrower = write("narrower.yaml", ["tests/test_window.py::test_limit[wide]"], "tests/test_window.py::test_limit")
+    assert uncovered_caught_by([*covered, other_file, other_node, narrower], tmp_path) == (
+        "other-file.yaml: tests/test_window.py::test_limit; other-node.yaml: tests/test_window.py::test_width; "
+        "narrower.yaml: tests/test_window.py::test_limit")
+    assert uncovered_caught_by(covered, tmp_path) == ""
 
 
 def oldest_python(requires_python: str) -> tuple[int, int]:
