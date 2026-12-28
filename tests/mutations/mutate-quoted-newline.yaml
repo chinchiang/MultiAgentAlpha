@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_an_old_held_back_by_single_quotes_says_to_use_double_quotes_and_no_other_does]
 # mutate.load says when an `old` occurs nowhere only because single quotes kept its \n (#364): _quoted_newline gives the
 # hint when reading each backslash-n as a newline makes the `old` occur once, and no other time. Each mutation drops the
 # hint or gives it where it does not apply. Its check that the `old` holds a backslash-n has no mutation: without it, an

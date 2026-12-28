@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_mutation_of_several_lines_is_applied_to_a_file_with_crlf_endings_and_the_file_is_restored_byte_for_byte]
 mutations:
   - name: a mutation of several lines is not applied to a file with CRLF endings
     file: scripts/mutate.py

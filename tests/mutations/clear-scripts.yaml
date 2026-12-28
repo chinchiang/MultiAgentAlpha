@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_mutation_in_scripts_runs_as_its_source_not_as_bytecode_cached_before_it]
 mutations:
   - name: scripts is not cleared of bytecode
     file: scripts/mutate.py

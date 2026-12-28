@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_catch_at_a_list_comparison_says_the_first_item_that_differs_and_one_at_another_assertion_does_not]
 # a catch at a comparison of two sequences says the first item that differs, pytest's `At index <n> diff:` line, in
 # results.json (first_diff) and on its CAUGHT line, and a catch at another assertion does not (scripts/mutate.py, #449);
 # each mutation breaks one of those

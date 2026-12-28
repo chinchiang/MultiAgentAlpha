@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_run_of_one_list_ends_on_the_line_of_totals_its_marks_included, tests/test_mutate.py::test_a_run_of_one_list_with_a_miss_and_no_mark_ends_on_its_totals_all_the_same, tests/test_mutate.py::test_a_run_of_one_list_whose_baseline_fails_ends_on_totals_of_none_and_a_refused_one_prints_no_totals]
 # scripts/mutate.py <list>, a run of one list, ends on the line of totals --base ends on, for that one list (#466); a list
 # whose baseline failed counts among the lists and adds no mutation, and a run refused before its baseline prints none.
 # Each mutation drops that line, miscounts it, or prints it where none is due.

@@ -2,7 +2,7 @@
 # the interpreter --python gives, when that one takes it; one that does not give its version is a usage error. Each
 # mutation puts back one thing the option rules out. The tests give a stand-in interpreter (_stand_in_python): a shell
 # script that says a version when asked and hands every other run to the interpreter running the tests, logging it.
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_runs_its_pytest_under_the_python_given_when_that_one_satisfies_it, tests/test_mutate.py::test_a_list_this_python_satisfies_runs_under_it_whatever_python_is_given, tests/test_mutate.py::test_a_python_given_that_does_not_run_is_a_usage_error_before_any_file_is_touched, tests/test_mutate.py::test_a_python_given_that_prints_no_version_is_a_usage_error_before_any_file_is_touched, tests/test_mutate.py::test_python_is_refused_beside_lists_for_and_realign_which_run_no_pytest, tests/test_mutate.py::test_base_runs_a_list_this_python_does_not_satisfy_under_the_python_given_and_skips_none]
 mutations:
   - name: a list --python takes runs its pytest under the interpreter running mutate.py
     file: scripts/mutate.py

@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_lists_for_names_each_list_a_change_touches_and_no_other, tests/test_mutate.py::test_a_list_or_lists_for_is_given_and_lists_for_alone_runs_no_mutation, tests/test_mutate.py::test_lists_for_a_base_git_does_not_know_says_what_git_said, tests/test_mutate.py::test_lists_for_names_a_list_that_is_not_yaml_and_reads_one_that_is_not_a_mapping_as_naming_only_itself, tests/test_mutate.py::test_lists_for_through_tests_names_only_the_lists_the_change_touches_through_a_focused_test_file, tests/test_mutate.py::test_through_tests_is_given_only_beside_lists_for]
 # scripts/mutate.py --lists-for BASE prints the mutation lists the change since BASE touches (#356): changed_paths reads
 # the change from git, committed or not, untracked files included; lists_for names a list that holds one of those paths
 # as itself, a mutation's file or a focused test file, and with --through-tests (#761) only a focused test file. Each

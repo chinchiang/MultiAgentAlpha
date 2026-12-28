@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_the_output_of_the_focused_tests_is_kept_for_each_mutation_and_listed_in_the_results, tests/test_mutate.py::test_a_mutation_name_with_characters_a_file_name_cannot_have_still_gets_its_logs]
 mutations:
   - name: the focused tests' output is not kept
     file: scripts/mutate.py

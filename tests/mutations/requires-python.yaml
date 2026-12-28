@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py, tests/test_mutation_lists.py::test_a_requires_python_that_is_not_a_specifier_does_not_load_and_one_that_is_does]
+focused: [tests/test_mutate.py::test_a_list_this_python_does_not_satisfy_is_refused_before_any_file_is_touched_and_one_it_satisfies_runs, tests/test_mutate.py::test_base_skips_a_list_this_python_does_not_satisfy_says_so_in_the_summary_and_the_skip_fails_nothing, tests/test_mutation_lists.py::test_a_requires_python_that_is_not_a_specifier_does_not_load_and_one_that_is_does]
 # a list says the Python it needs (requires-python, #369): load refuses a value that is no specifier, a list run alone
 # under an interpreter the specifier does not take is refused before any file is touched, and --base skips it, says so
 # in its summary and does not fail for it. Each mutation drops one of those.

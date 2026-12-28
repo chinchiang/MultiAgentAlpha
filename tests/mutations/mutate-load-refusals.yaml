@@ -1,4 +1,4 @@
-focused: [tests/test_mutate.py]
+focused: [tests/test_mutate.py::test_a_list_with_a_mutation_that_changes_nothing_or_two_that_make_the_same_mutant_is_refused, tests/test_mutate.py::test_a_list_that_is_not_yaml_or_not_a_mapping_is_refused_naming_where, tests/test_mutate.py::test_base_names_the_list_that_is_not_yaml]
 mutations:
   - name: a mutation that changes nothing is not refused
     file: scripts/mutate.py
