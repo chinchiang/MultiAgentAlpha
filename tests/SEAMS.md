@@ -234,6 +234,11 @@ the session too. `test_repo_state.py` calls `snapshot(root)`, a dict of path to 
 over such a repository, whose conftest puts this checkout on sys.path and loads tests/repo_state.py alone, to see a
 session fail or pass.
 
+That guard sees only what a test writes as it passes. A test of `scripts/calibrate.py` that relies on one of its
+refusals to write nothing would write into the checkout under a mutant of that refusal, as a run of that mutant shows
+(`scripts/mutate.py`'s LEFT lines); `test_calibrate_main_isolated.py` reads each test file's syntax tree instead. Its
+docstring gives the rule, and what the scan does not see.
+
 ## The locked-tool marker (`tests/locked_tools.py`)
 
 A plugin `tests/conftest.py` loads through `pytest_plugins`, as it does `tests/repo_state.py`. A test that needs a tool

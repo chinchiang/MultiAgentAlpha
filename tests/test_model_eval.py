@@ -506,6 +506,7 @@ def test_calibration_penalty_front_matter_and_live_guard(tmp_path, monkeypatch):
     report = Pipeline(load_config(ROOT / "config" / "mara.mock.yaml", Workspace(ROOT)), out_dir=out).run(
         ROOT / "calib" / "samples" / "s1-fastapi-inventory", sarif_dir=no_sarif, provider_mode="mock")
     out.joinpath("report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    monkeypatch.setenv("MARA_HOME", str(tmp_path))
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "calibrate.py"), "--mode", "live", "--out-dir", str(tmp_path / "calib-out"),
                         "--report", str(tmp_path / "c.md")], capture_output=True, text=True)
     assert r.returncode != 0 and "cannot be labelled live" in (r.stdout + r.stderr)
