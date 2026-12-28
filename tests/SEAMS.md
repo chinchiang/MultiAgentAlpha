@@ -946,6 +946,19 @@ for a text with no version or revision line, and on `rebuild_demo` running the b
 root, and raising CalledProcessError when the builder fails. `scripts/renumber.py` imports those names by name, so a
 test that patched one would patch it in `renumber`, where it is looked up; none does.
 
+## The pre-commit hook (`scripts/hooks/pre-commit`)
+
+`test_pre_commit_hook.py` commits in a repository below `tmp_path`, under an empty git config (GIT_CONFIG_GLOBAL at the
+null device, GIT_CONFIG_NOSYSTEM), its core.hooksPath this checkout's `scripts/hooks`, so the hook under test is the
+checkout's. The hook runs `<checkout>/.venv/bin/python scripts/check_local.py --only worktree`, the main checkout's
+interpreter in a linked worktree, so the repository's `.venv/bin/python` is a shell stand-in: it writes the HOME, the
+working directory, MARA_TOOLS_DIR, GIT_DIR and the arguments it is given to said.txt, and exits with the number exit.txt
+holds, both at the repository's root, beside `.venv/`. The tests run git with no MARA_TOOLS_DIR, which they inherit when
+a linked worktree's commit runs them under the hook, so the one the hook hands a linked worktree's checks is read alone.
+A hook that ran another interpreter would not reach the stand-in: the throwaway repository has no
+`scripts/check_local.py`, so its commits fail, and the tests with them. The worktree test adds a linked worktree with
+`git worktree add --detach`, which has no `.venv`.
+
 ## The counts of a change (`scripts/change_counts.py`)
 
 `test_change_counts.py` imports `scripts/change_counts.py` as a module (`import change_counts`, never
