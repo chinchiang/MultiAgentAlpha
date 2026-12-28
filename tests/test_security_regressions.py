@@ -26,6 +26,7 @@ from mara.tools.runner import ToolRun, run_all
 from mara.tools.sarif import ToolResult
 from mara.workspace import Workspace  # noqa: E402
 from tests.fake_panel import REFUSAL, Panel
+from tests.live_reports import calibrate_live, live_report
 from tests.scored_rows import MOCK, found_by, policy, score, tool_corroborated
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -957,9 +958,7 @@ def test_osv_partial_scan_with_only_suppressions_cannot_pass(tmp_path, monkeypat
 
 def test_live_calibration_rejects_a_forged_mock_mode_label(tmp_path, monkeypatch):
     import calibrate
-    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path)])
-    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", {"provider_mode": "live", "provider_manifest": [
-        {"type": "mock", "family": "anthropic", "model": "mock"}], "config_hash": "hash", "revision": "rev"}, [])])
+    calibrate_live(tmp_path, monkeypatch, [("s1", live_report("anthropic", "mock"), [])])
     with pytest.raises(SystemExit, match="provenance"):
         calibrate.main()
 

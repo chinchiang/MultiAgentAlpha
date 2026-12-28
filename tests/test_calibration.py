@@ -23,6 +23,7 @@ from tests.aat_records import (  # noqa: E402
     rejected_row,
     trained_register,
 )
+from tests.live_reports import calibrate_live, live_report  # noqa: E402
 
 
 def test_label_driven_mock_and_calibrate(root, tmp_path):
@@ -123,10 +124,8 @@ def test_calibration_answer_key_is_excluded_from_the_bundle(root, tmp_path):
 def test_live_calibration_refuses_runs_that_bundled_the_answer_key(tmp_path, monkeypatch):
     import calibrate
 
-    run = {"provider_mode": "live", "provider_manifest": [{"type": "anthropic", "family": "anthropic", "model": "claude-opus-5"}],
-           "config_hash": "hash", "revision": "rev", "coverage": {"included": ["main.py", "labels.json"]}}
-    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path)])
-    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", run, [])])
+    run = live_report(coverage={"included": ["main.py", "labels.json"]})
+    calibrate_live(tmp_path, monkeypatch, [("s1", run, [])])
     import pytest
     with pytest.raises(SystemExit, match="answer key labels.json was in the reviewed bundle of \\['s1'\\]"):
         calibrate.main()
@@ -574,39 +573,14 @@ def test_live_calibration_refuses_runs_whose_review_holds_failed_calls_and_mock_
     import calibrate
     import pytest
 
-    run = {"provider_mode": "live", "provider_manifest": [{"type": "openai_compatible", "family": "glm", "model": "glm",
-                                                           "error_codes": {"provider_connection_failed": 2}}],
-           "config_hash": "hash", "revision": "rev", "coverage": {"included": ["main.py"]},
-           "bias_audit": {"reviewer_calls[glm]": 1, "judge_errors": 2, "judge_errors[glm]": 2}, "findings": [], "votes": [],
-           "consensus": []}
-    monkeypatch.setenv("MARA_HOME", str(tmp_path))
-    (tmp_path / "calib").mkdir()
-    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", run, []), ("s2", {**run, "bias_audit": {}}, [])])
-    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
+    run = live_report(audit={"judge_errors": 2, "judge_errors[glm]": 2}, error_codes={"provider_connection_failed": 2})
+    calibrate_live(tmp_path, monkeypatch, [("s1", run, []), ("s2", live_report(), [])])
     with pytest.raises(SystemExit, match=r"(?s)--mode live refused: .*s1: judge × glm: 2 failed call\(s\); provider codes of glm: "
                                          r"provider_connection_failed ×2") as refused:
         calibrate.main()
     assert "s2" not in str(refused.value)
     monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "mock", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
     assert calibrate.main() == 0
-
-
-def _live_run(**over) -> dict:
-    """A live review's report.json as calibrate.py reads it: GLM's reviewer called once, no failed call."""
-    return {"provider_mode": "live", "provider_manifest": [{"type": "openai_compatible", "family": "glm", "model": "glm", "error_codes": {}}],
-            "config_hash": "hash", "revision": "rev", "coverage": {"included": ["main.py"]},
-            "bias_audit": {"reviewer_calls[glm]": 1}, "findings": [], "votes": [], "consensus": [], **over}
-
-
-def _calibrate_live(tmp_path: Path, monkeypatch, runs: list) -> Path:
-    """calibrate.py --mode live on `runs` in a workspace at tmp_path; returns the workspace's calib/."""
-    import calibrate
-
-    monkeypatch.setenv("MARA_HOME", str(tmp_path))
-    (tmp_path / "calib").mkdir(exist_ok=True)
-    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: runs)
-    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
-    return tmp_path / "calib"
 
 
 def test_live_calibration_refuses_reviews_whose_source_egress_was_blocked_and_writes_nothing(tmp_path, monkeypatch):
@@ -618,8 +592,8 @@ def test_live_calibration_refuses_reviews_whose_source_egress_was_blocked_and_wr
 
     from mara.review_status import SOURCE_EGRESS_BLOCKED
 
-    blocked = _live_run(review_status="incomplete", incomplete_reasons=[SOURCE_EGRESS_BLOCKED])
-    calib = _calibrate_live(tmp_path, monkeypatch, [("s1", _live_run(), []), ("s2", blocked, [])])
+    blocked = live_report(review_status="incomplete", incomplete_reasons=[SOURCE_EGRESS_BLOCKED])
+    calib = calibrate_live(tmp_path, monkeypatch, [("s1", live_report(), []), ("s2", blocked, [])])
     with pytest.raises(SystemExit, match=r"--mode live refused: .*secret preflight") as refused:
         calibrate.main()
     assert "s2" in str(refused.value) and "s1" not in str(refused.value)
@@ -632,7 +606,7 @@ def test_live_calibration_refuses_a_result_with_no_family_and_writes_nothing(tmp
     import calibrate
     import pytest
 
-    calib = _calibrate_live(tmp_path, monkeypatch, [("s1", _live_run(bias_audit={}), [])])
+    calib = calibrate_live(tmp_path, monkeypatch, [("s1", live_report(bias_audit={}), [])])
     with pytest.raises(SystemExit, match=r"--mode live refused: no family"):
         calibrate.main()
     assert sorted(p.name for p in calib.iterdir()) == [] and not (tmp_path / "r.md").exists()
@@ -642,16 +616,9 @@ def test_live_calibration_takes_runs_whose_replies_were_refused_or_truncated_and
     """Refusals and truncations are what a calibration measures of a model, not failed calls."""
     import calibrate
 
-    run = {"provider_mode": "live", "provider_manifest": [{"type": "gemini", "family": "gemini", "model": "gemini-3.8-flash",
-                                                           "error_codes": {}}],
-           "config_hash": "hash", "revision": "rev", "coverage": {"included": ["main.py"]},
-           "bias_audit": {"reviewer_calls[gemini]": 55, "reviewer_refusals": 11, "reviewer_refusals[gemini]": 11, "judge_truncations[gemini]": 2,
-                          "canary_echoes[gemini]": 1, "reviewer_errors[gemini]": 0},
-           "findings": [], "votes": [], "consensus": []}
-    monkeypatch.setenv("MARA_HOME", str(tmp_path))
-    (tmp_path / "calib").mkdir()
-    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [("s1", run, [])])
-    monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--out-dir", str(tmp_path), "--report", str(tmp_path / "r.md")])
+    run = live_report("gemini", "gemini", audit={"reviewer_calls[gemini]": 55, "reviewer_refusals": 11, "reviewer_refusals[gemini]": 11,
+                                              "judge_truncations[gemini]": 2, "canary_echoes[gemini]": 1, "reviewer_errors[gemini]": 0})
+    calibrate_live(tmp_path, monkeypatch, [("s1", run, [])])
     assert calibrate.main() == 0
 
 
@@ -671,9 +638,7 @@ def test_live_calibration_refuses_mixed_configurations_before_writing_evidence(t
         (samples / sample).mkdir(parents=True)
         (samples / sample / "labels.json").write_text('{"labels": []}', encoding="utf-8")
         (out / sample).mkdir(parents=True)
-        run = {"provider_mode": "live", "provider_manifest": [{"type": "gemini", "family": "gemini", "model": "test"}],
-               "config_hash": digest, "revision": sample, "findings": [], "votes": [], "consensus": [],
-               "bias_audit": {"reviewer_calls[gemini]": 1}}
+        run = live_report(config_hash=digest, revision=sample)
         (out / sample / "report.json").write_text(json.dumps(run), encoding="utf-8")
     (tmp_path / "calib").mkdir()
     report = tmp_path / "r.md"
