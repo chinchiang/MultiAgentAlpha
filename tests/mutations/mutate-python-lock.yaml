@@ -1,0 +1,47 @@
+focused: [tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched]
+# scripts/mutate.py refuses a --python interpreter whose installed distributions are not the pins of the lock for its
+# Python version (#774): lock_of names tools/dev-requirements-py<major><minor>.txt, unpinned lists each pin installed at
+# another version or not installed, names compared as packaging normalises them and the first of two of a name taken,
+# and refuses a lock that pins nothing; main refuses the interpreter, exit 2, before any file is touched, when that
+# lock is there. Each mutation drops one of those, or reads another lock.
+mutations:
+  - name: a pin installed at another version is not named
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: '                     for name, pin in pins if installed.get(canonicalize_name(name)) != pin)'
+    new: '                     for name, pin in pins if canonicalize_name(name) not in installed)'
+  - name: a pin not installed is not named
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: '                     for name, pin in pins if installed.get(canonicalize_name(name)) != pin)'
+    new: '                     for name, pin in pins if canonicalize_name(name) in installed and installed[canonicalize_name(name)] != pin)'
+  - name: an installed name is compared as written
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: '            installed.setdefault(canonicalize_name(m[1]), m[2])'
+    new: '            installed.setdefault(m[1], m[2])'
+  - name: of two distributions of a name the last is taken
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: '            installed.setdefault(canonicalize_name(m[1]), m[2])'
+    new: '            installed[canonicalize_name(m[1])] = m[2]'
+  - name: a lock that holds no pin passes the interpreter
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: "    if not pins:\n        raise ValueError("
+    new: "    if False:\n        raise ValueError("
+  - name: the lock of the major version alone is read
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: '    return root / "tools" / f"dev-requirements-py{major}{minor}.txt"'
+    new: '    return root / "tools" / f"dev-requirements-py{major}.txt"'
+  - name: a version with no lock is refused
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: '            off_lock = unpinned(path, lock) if lock.is_file() else ""'
+    new: '            off_lock = unpinned(path, lock) if lock.is_file() else "no lock"'
+  - name: an interpreter off its lock runs the list
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched
+    old: "        if off_lock:\n            print(f\"ERROR: --python {a.python}: its packages"
+    new: "        if False:\n            print(f\"ERROR: --python {a.python}: its packages"

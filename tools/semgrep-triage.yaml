@@ -47,6 +47,7 @@ accepted:
       - d779caaedd570b7f24ff305d2ae9fc05c94b9316137fac2a81784b4e1bd205e0  # scripts/model_eval.py
       - 6d8d44ed6de789f7c305b721271897ee5e4ee1633d1e2ca2def8f0768e5995c4  # scripts/mutate.py
       - 9425376df65998e274228d6bd33148ebe94df686f3a2990406408e520a2a7d9f  # scripts/mutate.py
+      - e5c51e6ad7e69c89c49f593018647fa301ccbd550cf028a96a210d383ffc1894  # scripts/mutate.py
       - 8e1b15661975b129a8fee7d364f59dd8ac0284db35dd9c2d4d159b8b4e1dd52b  # scripts/osv_ci.py
       - cc5bfa3c8b3b45910ff288a9eb187b88758f9eaa6bfd8bf3035b12e38dab6d0f  # scripts/osv_watch.py
       - 20d044046ca598d12406d4433f581e4102ed604fc8aab000abd9ef6830a64da2  # scripts/pilot_poller.py
