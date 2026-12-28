@@ -1,0 +1,49 @@
+focused: [tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named,
+          tests/test_mutation_lists.py::test_no_mutation_is_caught_by_a_test_that_fails_without_a_trace]
+# No mutation is caught by a test that fails without a trace (#775): traceless_caught_by names a list whose caught_by
+# test calls pytest.fail with pytrace=False (fails_without_a_trace), whose catch scripts/mutate.py gives no `at:`. Each
+# mutation makes fails_without_a_trace take a call it should not, or makes traceless_caught_by read one mutation alone,
+# miss a test in a class or one given with parameters, name a caught_by twice, or name no list; the last makes a
+# caught_by test of another list fail without a trace. All but the last mutate tests/test_mutation_lists.py itself, so
+# the list focuses on its two tests (self_focused).
+mutations:
+  - name: pytest.fail with pytrace=True fails without a trace
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named
+    old: 'and any(k.arg == "pytrace" and isinstance(k.value, ast.Constant) and k.value.value is False for k in c.keywords)'
+    new: 'and any(k.arg == "pytrace" for k in c.keywords)'
+  - name: every pytest.fail fails without a trace
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named
+    old: 'and any(k.arg == "pytrace" and isinstance(k.value, ast.Constant) and k.value.value is False for k in c.keywords)'
+    new: 'and True'
+  - name: only the first mutation of a list is read for its trace
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named
+    old: '        for m in data.get("mutations") or []:'
+    new: '        for m in (data.get("mutations") or [])[:1]:'
+  - name: a caught_by test in a class is not found
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named
+    old: '            name = node.split("::")[-1]'
+    new: '            name = node'
+  - name: a caught_by given with parameters is not found
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named
+    old: '            file, _, node = caught_by.split("[")[0].partition("::")'
+    new: '            file, _, node = caught_by.partition("::")'
+  - name: a traceless caught_by two mutations share is named twice
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named
+    old: ': " + ", ".join(dict.fromkeys(traceless)))'
+    new: ': " + ", ".join(traceless))'
+  - name: a list with a traceless caught_by is not named
+    file: tests/test_mutation_lists.py
+    caught_by: tests/test_mutation_lists.py::test_a_list_whose_caught_by_fails_without_a_trace_is_named
+    old: "                traceless.append(caught_by)\n        if traceless:"
+    new: "                traceless.append(caught_by)\n        if False:"
+  - name: a caught_by test of another list fails without a trace
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_mutation_lists.py::test_no_mutation_is_caught_by_a_test_that_fails_without_a_trace
+    old: '    assert _unisolated(source) == found'
+    new: '    pytest.fail(str(_unisolated(source)), pytrace=False)'

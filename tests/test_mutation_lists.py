@@ -1,10 +1,11 @@
-"""tests/mutations/: every mutation list loads and names, for each mutation, the test meant to catch it (`caught_by`), no
-two lists make the same mutant (shared_mutants), a list that mutates this file focuses on a node of it (self_focused),
-each list's focused covers every caught_by of it (uncovered_caught_by), and each mutant of a Python file parses on the
-oldest Python its list runs on (unparsable_mutants), so a change that makes an `old` stale, adds a mutation without its
-test, copies a mutant another list holds, writes a list its own load test would catch first, gives a mutation a
-caught_by its list does not focus on, writes a `new` in a newer Python's syntax, or writes a sequence item at column 0
-(flush_left_items), goes red in the commit that makes it."""
+"""tests/mutations/: every mutation list loads and names, for each mutation, the test meant to catch it (`caught_by`),
+no two lists make the same mutant (shared_mutants), a list that mutates this file focuses on a node of it
+(self_focused), each list's focused covers every caught_by of it (uncovered_caught_by), and each mutant of a Python file
+parses on the oldest Python its list runs on (unparsable_mutants), and no mutation is caught by a test that fails
+without a trace (traceless_caught_by), so a change that makes an `old` stale, adds a mutation without its test, copies a
+mutant another list holds, writes a list its own load test would catch first, gives a mutation a caught_by its list does
+not focus on, writes a `new` in a newer Python's syntax, names a caught_by that fails by pytest.fail with pytrace=False,
+or writes a sequence item at column 0 (flush_left_items), goes red in the commit that makes it."""
 
 from __future__ import annotations
 
@@ -276,6 +277,77 @@ def test_a_list_whose_caught_by_its_focused_does_not_cover_is_named(tmp_path):
         "other-file.yaml: tests/test_window.py::test_limit; other-node.yaml: tests/test_window.py::test_width; "
         "narrower.yaml: tests/test_window.py::test_limit")
     assert uncovered_caught_by(covered, tmp_path) == ""
+
+
+def fails_without_a_trace(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Whether the test `fn`, anywhere in it (its nested functions included), calls `pytest.fail`, by that name, with
+    `pytrace=False` as the constant False, which prints no source line for scripts/mutate.py to read an `at:` from."""
+    return any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "fail"
+               and isinstance(c.func.value, ast.Name) and c.func.value.id == "pytest"
+               and any(k.arg == "pytrace" and isinstance(k.value, ast.Constant) and k.value.value is False for k in c.keywords)
+               for c in ast.walk(fn))
+
+
+def traceless_caught_by(paths: list[Path], root: Path) -> str:
+    """Each of `paths` with a mutation whose `caught_by` names a test that fails without a trace
+    (fails_without_a_trace), as its path relative to `root` and those caught_by, each once, in the order of the list;
+    empty when none does. The test is the `def` of the caught_by's last part after `::` (parameters aside) anywhere in
+    its file; a caught_by that names a whole file is not read; one whose file or test is not there is left to
+    test_a_mutation_list_loads. Read as YAML, not loaded."""
+    found, trees = [], {}
+    for path in paths:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        traceless = []
+        for m in data.get("mutations") or []:
+            caught_by = m.get("caught_by") if isinstance(m, dict) else None
+            if not isinstance(caught_by, str) or "::" not in caught_by:
+                continue
+            file, _, node = caught_by.split("[")[0].partition("::")
+            if file not in trees:
+                trees[file] = ast.parse((root / file).read_text(encoding="utf-8")) if (root / file).is_file() else None
+            name = node.split("::")[-1]
+            if trees[file] is not None and any(isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name == name
+                                               and fails_without_a_trace(fn) for fn in ast.walk(trees[file])):
+                traceless.append(caught_by)
+        if traceless:
+            found.append(f"{path.relative_to(root).as_posix()}: " + ", ".join(dict.fromkeys(traceless)))
+    return "; ".join(found)
+
+
+def test_no_mutation_is_caught_by_a_test_that_fails_without_a_trace():
+    found = traceless_caught_by(LISTS, ROOT)
+    assert found == "", (f"a caught_by that fails by pytest.fail(..., pytrace=False): {found}. pytest prints no source "
+                         f"line for it, so scripts/mutate.py gives its catch no `at:`; fail it at an assert, whose line "
+                         f"pytest marks, with the message as the assert's")
+
+
+def test_a_list_whose_caught_by_fails_without_a_trace_is_named(tmp_path):
+    """A caught_by test that asserts, or calls pytest.fail with a trace, is not named, nor a caught_by that names a whole
+    file; one that calls pytest.fail with pytrace=False is, in a class too and with its parameters."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_window.py").write_text(
+        "import pytest\n\n\n"
+        "def test_asserts():\n    assert 1 == 2, 'why'\n\n\n"
+        "def test_fails_with_a_trace():\n    pytest.fail('why')\n\n\n"
+        "def test_fails_with_pytrace_true():\n    pytest.fail('why', pytrace=True)\n\n\n"
+        "def test_fails_without_a_trace():\n    pytest.fail('why', pytrace=False)\n\n\n"
+        "class TestWindow:\n    def test_limit(self):\n        if True:\n            pytest.fail('why', pytrace=False)\n",
+        encoding="utf-8")
+
+    def write(name: str, *tests: str) -> Path:
+        path = tmp_path / name
+        mutations = [{"name": f"{name} {n}", "file": "src/window.py", "caught_by": f"tests/test_window.py{t}", "old": "a",
+                      "new": "b"} for n, t in enumerate(tests)]
+        path.write_text(json.dumps({"focused": ["tests/test_window.py"], "mutations": mutations}), encoding="utf-8")
+        return path
+
+    traced = write("traced.yaml", "::test_asserts", "::test_fails_with_a_trace", "::test_fails_with_pytrace_true", "")
+    second = write("second.yaml", "::test_asserts", "::test_fails_without_a_trace", "::test_fails_without_a_trace")
+    in_class = write("in-class.yaml", "::TestWindow::test_limit[wide]")
+    assert traceless_caught_by([traced, second, in_class], tmp_path) == (
+        "second.yaml: tests/test_window.py::test_fails_without_a_trace; "
+        "in-class.yaml: tests/test_window.py::TestWindow::test_limit[wide]")
+    assert traceless_caught_by([traced], tmp_path) == ""
 
 
 def oldest_python(requires_python: str) -> tuple[int, int]:
