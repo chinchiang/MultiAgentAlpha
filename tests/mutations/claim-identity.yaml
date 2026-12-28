@@ -1,5 +1,5 @@
 focused: [tests/test_claim_identity.py, tests/test_finder_families.py, tests/test_queue_key.py, tests/test_decisions.py, tests/test_human_queue_rules.py,
-          tests/test_reviewer_round.py, tests/test_finder_corroboration.py, tests/test_jury_quorum.py]
+          tests/test_reviewer_round.py, tests/test_finder_corroboration.py, tests/test_jury_quorum.py, tests/test_human_queue.py]
 mutations:
   - name: the queue key without the dimension
     file: src/mara/human_queue.py
