@@ -1,0 +1,50 @@
+focused: [tests/test_calibrate_main_isolated.py]
+# tests/test_calibrate_main_isolated.py (#767) names each test that runs scripts/calibrate.py with no workspace or no
+# report path of its own. Each mutation makes the scan miss one of those or name a test that has both, or takes a
+# workspace away from a test it accepts.
+mutations:
+  - name: any variable set counts as a workspace
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_the_scan_names_each_test_that_runs_calibrate_py_without_a_workspace_or_a_report_of_its_own
+    old: '            and call.args[0].value == "MARA_HOME")'
+    new: '            and True)'
+  - name: a test that changes the working directory has no workspace of its own
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_the_scan_names_each_test_that_runs_calibrate_py_without_a_workspace_or_a_report_of_its_own
+    old: '    if _callee_in(call, "calibrate_live", "chdir"):'
+    new: '    if _callee_in(call, "calibrate_live"):'
+  - name: a subprocess given MARA_HOME in its env has no workspace of its own
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_the_scan_names_each_test_that_runs_calibrate_py_without_a_workspace_or_a_report_of_its_own
+    old: '    if _is_script(call) and any(k.arg == "env" and "MARA_HOME" in _strings(k.value) for k in call.keywords):'
+    new: '    if False:'
+  - name: calibrate_live gives no report path
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_the_scan_names_each_test_that_runs_calibrate_py_without_a_workspace_or_a_report_of_its_own
+    old: '"--report" in _strings(fn) or any(_callee_in(c, "calibrate_live") for c in calls)'
+    new: '"--report" in _strings(fn)'
+  - name: another option is taken for the report path
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_the_scan_names_each_test_that_runs_calibrate_py_without_a_workspace_or_a_report_of_its_own
+    old: '"--report" in _strings(fn)'
+    new: '"--out-dir" in _strings(fn)'
+  - name: no call is read as calibrate.main()
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_the_scan_names_each_test_that_runs_calibrate_py_without_a_workspace_or_a_report_of_its_own
+    old: 'f.attr == "main" and isinstance(f.value, ast.Name)'
+    new: 'f.attr == "main!" and isinstance(f.value, ast.Name)'
+  - name: a subprocess of calibrate.py is not read as running it
+    file: tests/test_calibrate_main_isolated.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_the_scan_names_each_test_that_runs_calibrate_py_without_a_workspace_or_a_report_of_its_own
+    old: 'any(s.endswith("calibrate.py") for arg in call.args for s in _strings(arg))'
+    new: 'any(s.endswith("calibrate.py!") for arg in call.args for s in _strings(arg))'
+  - name: the date test runs calibrate.main in the checkout's workspace
+    file: tests/test_governance_check.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_every_test_that_runs_calibrate_py_gives_it_a_workspace_and_a_report_of_its_own
+    old: "    run = (\"s1\", {\"provider_mode\": \"mock\", \"findings\": [], \"bias_audit\": {}}, [])\n    monkeypatch.setenv(\"MARA_HOME\", str(tmp_path))\n"
+    new: "    run = (\"s1\", {\"provider_mode\": \"mock\", \"findings\": [], \"bias_audit\": {}}, [])\n"
+  - name: the model evaluation's live guard runs calibrate.py in the checkout's workspace
+    file: tests/test_model_eval.py
+    caught_by: tests/test_calibrate_main_isolated.py::test_every_test_that_runs_calibrate_py_gives_it_a_workspace_and_a_report_of_its_own
+    old: "    monkeypatch.setenv(\"MARA_HOME\", str(tmp_path))\n    r = subprocess.run([sys.executable, str(ROOT / \"scripts\" / \"calibrate.py\"), \"--mode\", \"live\""
+    new: "    r = subprocess.run([sys.executable, str(ROOT / \"scripts\" / \"calibrate.py\"), \"--mode\", \"live\""

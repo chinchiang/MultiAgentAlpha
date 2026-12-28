@@ -1,6 +1,7 @@
 """The calibration loop runs end to end on a labelled sample with label-driven mock families."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -46,7 +47,7 @@ def test_label_driven_mock_and_calibrate(root, tmp_path):
     cp = subprocess.run(
         [sys.executable, str(root / "scripts" / "calibrate.py"), "--out-dir", str(tmp_path / "calib-out"),
          "--samples-dir", str(root / "calib" / "samples"), "--report", str(rep_md)],
-        capture_output=True, text=True, cwd=root,
+        capture_output=True, text=True, cwd=root, env={**os.environ, "MARA_HOME": str(tmp_path)},
     )
     assert cp.returncode == 0, cp.stderr
     text = rep_md.read_text(encoding="utf-8")

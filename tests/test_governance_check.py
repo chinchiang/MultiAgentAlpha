@@ -177,6 +177,7 @@ def test_calibrate_refuses_a_future_or_malformed_date(tmp_path, monkeypatch):
     import calibrate
 
     run = ("s1", {"provider_mode": "mock", "findings": [], "bias_audit": {}}, [])
+    monkeypatch.setenv("MARA_HOME", str(tmp_path))
     monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [run])
     # a week ahead, so that it is still in the future when the day changes before calibrate.main() takes its own
     ahead = (dt.date.today() + dt.timedelta(days=7)).isoformat()
