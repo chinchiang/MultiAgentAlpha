@@ -683,15 +683,19 @@ def test_a_list_this_python_does_not_satisfy_is_refused_before_any_file_is_touch
     assert untouched, "the refused list touched no file and made no run directory"
 
 
-def _stand_in_python(tmp_path: Path, version: str) -> tuple[Path, Path]:
+def _stand_in_python(tmp_path: Path, version: str, packages: list[str] | None = None) -> tuple[Path, Path]:
     """An interpreter for --python: asked its version (a -c that reads platform.python_version), it says `version`;
-    any other run it logs, its arguments on a line, and hands to the interpreter that runs these tests."""
+    asked its installed distributions (a -c that reads importlib.metadata's distributions), it says `packages`, one
+    `name==version` a line, when they are given; any other run it logs, its arguments on a line, and hands to the
+    interpreter that runs these tests."""
     log = tmp_path / "stand-in.log"
     script = tmp_path / "stand-in-python"
+    listed = "\n".join(packages or [])
+    distributions = f"  *distributions*) printf '%s\\n' '{listed}'; exit 0 ;;\n" if packages is not None else ""
     script.write_text(f"""#!/bin/sh
 case "$*" in
   *python_version*) echo {version}; exit 0 ;;
-esac
+{distributions}esac
 echo "$*" >> {log}
 exec {sys.executable} "$@"
 """, encoding="utf-8")
@@ -745,6 +749,39 @@ def test_a_python_given_that_prints_no_version_is_a_usage_error_before_any_file_
     code = mutate.main([str(path), "--root", str(root), "--runs", str(tmp_path / "runs"), "--python", str(python)])
     assert code == 2 and capsys.readouterr().err == f"ERROR: --python {python}: it prints no version: 'not-a-version'\n"
     assert not (tmp_path / "runs").exists(), "no run directory made"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a stand-in interpreter is a shell script")
+def test_a_python_given_whose_packages_are_not_its_locks_pins_is_refused_before_any_file_is_touched(tmp_path, capsys):
+    """The stand-in says 99.0.0, so the lock is tools/dev-requirements-py990.txt; with no such file its packages are not
+    checked, and one that holds no pin refuses it. A pin installed at another version and one not installed are named,
+    in the lock's order; names compare as packaging normalises them, of two distributions of a name the first counts,
+    and an installed distribution the lock does not pin is not named. Once its packages are the pins, the list runs."""
+    root = _repo(tmp_path)
+    path = _list(tmp_path, [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 4"}],
+                 ["tests/test_window.py"])
+    python, _ = _stand_in_python(tmp_path, "99.0.0", ["anthropic==1.12.0"])
+    argv = [str(path), "--root", str(root), "--focused-only", "--python", str(python)]
+    assert mutate.main([*argv, "--runs", str(tmp_path / "unchecked")]) == 0, "no lock of its version: not checked"
+    assert "1 of 1 caught" in capsys.readouterr().out
+    argv += ["--runs", str(tmp_path / "runs")]
+    (root / "tools").mkdir()
+    (root / "tools" / "dev-requirements-py990.txt").write_text("# a lock that pins nothing\n", encoding="utf-8")
+    assert mutate.main(argv) == 2 and capsys.readouterr().err == (
+        f"ERROR: --python {python}: dev-requirements-py990.txt holds no `name==version` pin\n")
+    (root / "tools" / "dev-requirements-py990.txt").write_text(
+        "# a lock\nanthropic==1.17.0 \\\n    --hash=sha256:aa\nAnnotated_Types==0.8.0 \\\n    --hash=sha256:bb\n"
+        "missing-pkg==2.0 \\\n    --hash=sha256:cc\n", encoding="utf-8")
+    _stand_in_python(tmp_path, "99.0.0", ["anthropic==1.12.0", "Annotated.Types==0.8.0", "extra==1.0", "anthropic==1.17.0"])
+    code = mutate.main(argv)
+    assert code == 2 and capsys.readouterr().err == (
+        f"ERROR: --python {python}: its packages are not the ones tools/dev-requirements-py990.txt pins: anthropic "
+        f"1.12.0, pinned 1.17.0; missing-pkg not installed, pinned 2.0. Rebuild it as docs/agents/pr-flow.md step 4 "
+        f"says\n")
+    untouched = (root / "src" / "window.py").read_text(encoding="utf-8") == SOURCE and not (tmp_path / "runs").exists()
+    assert untouched, "no file touched and no run directory made"
+    _stand_in_python(tmp_path, "99.0.0", ["anthropic==1.17.0", "Annotated.Types==0.8.0", "missing-pkg==2.0"])
+    assert mutate.main(argv) == 0 and "1 of 1 caught" in capsys.readouterr().out
 
 
 def test_python_is_refused_beside_lists_for_and_realign_which_run_no_pytest(tmp_path, capsys):

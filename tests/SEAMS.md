@@ -1028,17 +1028,20 @@ gives one that passes only after another test's setup, and reads the run's last 
 the suite, so they give the specifiers `<3`, which none takes, and `>=3`, which every one does, and read the version the
 refusal names from the start of sys.version. The tests of `--python` that run a list give a stand-in interpreter
 (`_stand_in_python`, a shell script, so they skip on Windows): it says the version it is made with when its arguments
-hold `python_version`, as `mutate.VERSION_QUERY` does, and hands every other run to the interpreter running the suite,
+hold `python_version`, as `mutate.VERSION_QUERY` does, and, made with packages, says those when they hold
+`distributions`, as `mutate.DISTRIBUTIONS_QUERY` does; it hands every other run to the interpreter running the suite,
 logging its arguments, a line a run. They give `>=99`, which only the stand-in's `99.0.0` takes, `>=3`, which the
 interpreter running the suite takes, and `<3`, which neither does, and read the log's `-m pytest` lines, counted: a
 focused run with a `caught_by` makes three. The test of an interpreter that does not run gives a path that is not there;
-the one of no version, a stand-in made with `not-a-version`. The tests of `--realign` build on `_git_repo` a repository
-with a list under `tests/mutations/` written by hand (`_realign_repo`; most give it MOVED_LIST, in single quotes, double
-quotes and a block, with comments, or a variant of it), committed; they move or delete the code with real git or by
-writing files left untracked, run `main`, and compare the list's text, byte for byte, with the list they gave, changed
-in the `file:` lines they expect moved alone, and what it prints, line by line. The test of a stale mutation calls
-`stale(root, m)` with a mapping of `file` and `old` alone, and compares the text it returns, the words `load` gives
-after `<name>: `, word for word; it relies on `stale` returning an empty string for a mutation that is not stale.
+the one of no version, a stand-in made with `not-a-version`. The test of packages that are not the lock's pins writes,
+under the repository it builds, the lock `mutate.lock_of` names for the stand-in's 99.0.0. The tests of `--realign`
+build on `_git_repo` a repository with a list under `tests/mutations/` written by hand (`_realign_repo`; most give it
+MOVED_LIST, in single quotes, double quotes and a block, with comments, or a variant of it), committed; they move or
+delete the code with real git or by writing files left untracked, run `main`, and compare the list's text, byte for
+byte, with the list they gave, changed in the `file:` lines they expect moved alone, and what it prints, line by line.
+The test of a stale mutation calls `stale(root, m)` with a mapping of `file` and `old` alone, and compares the text it
+returns, the words `load` gives after `<name>: `, word for word; it relies on `stale` returning an empty string for a
+mutation that is not stale.
 
 `test_mutation_lists.py` calls the `load` of `scripts/mutate.py` on lists it writes into `tmp_path`, and compares the
 problems `list_problems` returns, the text `load` gives included (`` `old` occurs 0 times in <file> ``), word for word:

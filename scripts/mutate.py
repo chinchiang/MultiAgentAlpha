@@ -29,8 +29,11 @@ takes it (interpreter); else, run alone, it is refused, `ERROR: <list> needs Pyt
 the version of the last interpreter asked, exit 2, before any file is touched. For >=3.13 that interpreter is a venv of
 tools/dev-requirements-py313.txt, installed as CI's 3.13 job installs it (docs/agents/pr-flow.md, step 4). An
 interpreter --python gives that does not run, exits otherwise than 0 or prints no version when asked it is refused,
-`ERROR: --python <interpreter>: <why>`, exit 2, before any file is touched. A pre-release is compared as PEP 440
-orders it: 3.14.0rc1 is taken by >=3.13, and not by >=3.14.
+`ERROR: --python <interpreter>: <why>`, exit 2, before any file is touched. So is one (unpinned) whose installed
+distributions miss a pin of tools/dev-requirements-py<major><minor>.txt for its version, or hold another version of one,
+each named, when that lock is there (a venv built from it before the lock changed no longer matches it), or that does
+not list its distributions when asked, or whose lock holds no pin. A pre-release is compared as PEP 440 orders it:
+3.14.0rc1 is taken by >=3.13, and not by >=3.14.
 
 Quote every value with a ` #` in it: YAML ends an unquoted value at ` #` and reads the rest as a comment, so
 `name: the PR #141 rule` loads as "the PR".
@@ -158,6 +161,7 @@ from typing import NamedTuple
 
 import yaml
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -323,6 +327,45 @@ def python_version(path: str) -> str:
     except InvalidVersion:
         raise ValueError(f"it prints no version: {version!r}") from None
     return version
+
+
+DISTRIBUTIONS_QUERY = ("import importlib.metadata as m; "
+                       "print('\\n'.join(f\"{d.metadata['Name']}=={d.version}\" for d in m.distributions()))")
+PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)")  # a `name==version` line of a hash-pinned lock, or of
+# DISTRIBUTIONS_QUERY's answer
+
+
+def lock_of(root: Path, version: str) -> Path:
+    """The lock a venv of Python `version` is built from: tools/dev-requirements-py<major><minor>.txt under `root`, the
+    minor 0 when `version` gives none."""
+    major, minor = (*Version(version).release, 0)[:2]
+    return root / "tools" / f"dev-requirements-py{major}{minor}.txt"
+
+
+def unpinned(path: str, lock: Path) -> str:
+    """What the interpreter at `path` has installed otherwise than `lock` pins, as `<name> <version>, pinned <pin>` or
+    `<name> not installed, pinned <pin>`, in the lock's order, parted by `; `; empty when it has every pin. Names
+    compare as packaging normalises them, and of two distributions of one name the first
+    importlib.metadata.distributions() yields is taken: in sys.path order, and within one directory in the order it
+    lists them; a distribution the lock does not pin is not named. ValueError, naming why, when the interpreter does not
+    answer (DISTRIBUTIONS_QUERY) or the lock holds no `name==version` line."""
+    try:
+        cp = subprocess.run([path, "-c", DISTRIBUTIONS_QUERY], capture_output=True, text=True, encoding="utf-8",
+                            errors="replace", timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ValueError(f"it does not list its packages ({e})") from e
+    if cp.returncode != 0:
+        raise ValueError(f"it exits {cp.returncode} when asked its packages: {cp.stderr.strip()[-200:]!r}")
+    installed: dict[str, str] = {}
+    for line in cp.stdout.splitlines():
+        if m := PIN.match(line.strip()):
+            installed.setdefault(canonicalize_name(m[1]), m[2])
+    pins = [(m[1], m[2]) for line in lock.read_text(encoding="utf-8").splitlines() if (m := PIN.match(line))]
+    if not pins:
+        raise ValueError(f"{lock.name} holds no `name==version` pin")
+    return "; ".join(f"{name} {installed[canonicalize_name(name)]}, pinned {pin}" if canonicalize_name(name) in installed
+                     else f"{name} not installed, pinned {pin}"
+                     for name, pin in pins if installed.get(canonicalize_name(name)) != pin)
 
 
 def interpreter(requires_python: str | None, given: Interpreter | None) -> tuple[str, str]:
@@ -928,8 +971,14 @@ def main(argv: list[str] | None = None) -> int:
         path = os.path.abspath(a.python)
         try:
             given = Interpreter(path, python_version(path))
+            lock = lock_of(a.root.resolve(), given.version)
+            off_lock = unpinned(path, lock) if lock.is_file() else ""
         except ValueError as e:
             print(f"ERROR: --python {a.python}: {e}", file=sys.stderr)
+            return 2
+        if off_lock:
+            print(f"ERROR: --python {a.python}: its packages are not the ones {lock.relative_to(a.root.resolve()).as_posix()} "
+                  f"pins: {off_lock}. Rebuild it as docs/agents/pr-flow.md step 4 says", file=sys.stderr)
             return 2
     if a.base is not None:
         root = a.root.resolve()
