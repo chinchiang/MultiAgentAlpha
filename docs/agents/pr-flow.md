@@ -115,22 +115,20 @@ A change that becomes a pull request goes through these steps in order. Each end
    review was not run; each mutation of the lists the change adds or edits was caught by its `caught_by` at the
    assertion its name gives in the run above; every finding of the review is fixed or answered in the body; and the
    work is committed, each commit through the pre-commit hook.
-4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it, and in a linked worktree
-   with the main checkout's `.venv/bin/python` and `HOME` set to that checkout's `scratch/empty-home`
-   (`scripts/check_local.py` links the main checkout's `.mara-tools` into it itself: its docstring says how); then
-   `scripts/mutate.py --base origin/main`, whose tests hold no credential whatever environment it is run in
-   (`tests/SEAMS.md`, "The credential guard"). Run it in the background, its output to `scratch/mutate-<name>.log`: a
-   change of a file many lists touch runs them all, past a foreground command's limit. It refuses uncommitted or
-   untracked non-ignored work, then runs in a throwaway git worktree of `HEAD` under `scratch/` (linking `.mara-tools`
-   when present and removing the worktree afterwards, so the main checkout is not edited while it runs), focused and one
-   after the other, each mutation list the committed change touches: the list itself, the file of one of its mutations,
-   or one of its focused test files (`--lists-for origin/main` prints the lists the working tree touches and runs
-   nothing). It ends on a `summary`: each list's last line, then the marked catches, the catches with no `at:` and the
-   `LEFT` lines of all of them, then the line of totals its docstring gives: the run's numbers the body states as this
-   step's, beside the counts of the change's tests and mutations `scripts/change_counts.py` gives (step 3). Re-run one
-   list alone with `scripts/mutate.py <list> --focused-only`. A `SKIP` line of the summary is a list that needs another
-   Python, and `--python` runs it (`scripts/mutate.py`'s docstring says how). The 3.13 one is a venv built once at
-   `scratch/venv313` as CI's `tests-py313` job (`.github/workflows/mara-review.yml`) installs it:
+4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it, in a main checkout or a
+   linked worktree; then `scripts/mutate.py --base origin/main`, whose tests hold no credential whatever environment it
+   is run in (`tests/SEAMS.md`, "The credential guard"). Run it in the background, its output to
+   `scratch/mutate-<name>.log`: a change of a file many lists touch runs them all, past a foreground command's limit. It
+   refuses uncommitted or untracked non-ignored work, then runs in a throwaway git worktree of `HEAD` under `scratch/`
+   (linking `.mara-tools` when present and removing the worktree afterwards, so the main checkout is not edited while it
+   runs), focused and one after the other, each mutation list the committed change touches: the list itself, the file of
+   one of its mutations, or one of its focused test files (`--lists-for origin/main` prints the lists the working tree
+   touches and runs nothing). It ends on a `summary`: each list's last line, then the marked catches, the catches with
+   no `at:` and the `LEFT` lines of all of them, then the line of totals its docstring gives: the run's numbers the body
+   states as this step's, beside the counts of the change's tests and mutations `scripts/change_counts.py` gives (step
+   3). Re-run one list alone with `scripts/mutate.py <list> --focused-only`. A `SKIP` line of the summary is a list that
+   needs another Python, and `--python` runs it (`scripts/mutate.py`'s docstring says how). The 3.13 one is a venv built
+   once at `scratch/venv313` as CI's `tests-py313` job (`.github/workflows/mara-review.yml`) installs it:
 
    ```sh
    python3.13 -m venv scratch/venv313
