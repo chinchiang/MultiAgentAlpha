@@ -61,8 +61,8 @@ rest of the report body (`docs/parts/`, and the single-file report built from it
 for the live calibrations, the report body's section 24.2 for the report body and `docs/model-eval-runbook.md` section 4
 for the living docs; `README.md`'s "Gap assessment" for the self-assessments; and an Appendix B item's dated progress
 notes. Appendix D points at that section of `README.md` for the scores of the self-assessments, and names none of them:
-the next assessment changes nothing in it. A dated record (`GLOSSARY.md`) states what held on its date, and is not held
-to this. A review reports such a value written anywhere else.
+the next assessment changes nothing in it. A dated record (`GLOSSARY.md`, **Dated record**) states what held on its
+date, and is not held to this. A review reports such a value written anywhere else.
 
 ## An ADR is amended, never rewritten
 
@@ -74,22 +74,21 @@ what holds instead; those sentences are left as they were decided.
 
 ## A CHANGELOG row records one version
 
-`docs/CHANGELOG.md` has one row per version, newest first, in Traditional Chinese with Taiwan usage, under its five
-columns (日期, 版本, 變更摘要, 變更者, 查證狀態) and its version rules ("## 版本規則"). The summary opens with the kind of change and the
-ADR it follows (left out when the change follows none), numbers its parts (1), (2), …, says which tests were added or
-changed, whether the workbench demo was recaptured, and ends with whether the report body changed ("報告正文未變", or
-"報告正文變更：" and what changed). The date, the version and 查證狀態 are `scripts/version_commit.py`'s to write, and
-its docstring says from what. `mara.__version__` equals the newest row's version, and the newest row has its demo
-sentence and its last sentence (`tests/test_version.py`). Which changes add no row is in "## 版本規則".
+A row of `docs/CHANGELOG.md` is written in Traditional Chinese with Taiwan usage. Its summary opens with the kind of
+change and the ADR it follows (left out when the change follows none), numbers its parts (1), (2), …, says which tests
+were added or changed, whether the workbench demo was recaptured, and ends with whether the report body changed
+("報告正文未變", or "報告正文變更：" and what changed). The date, the version and 查證狀態 are `scripts/version_commit.py`'s to write,
+and its docstring says from what; the rest a row must hold is checked by `tests/test_version.py`, and the version rules,
+which changes add no row among them, are in "## 版本規則".
 
 ## A doc names no version Dependabot bumps
 
 A GitHub Action that `.github/dependabot.yml` keeps up to date is pinned by commit SHA with a `# vX.Y.Z` comment, and
 Dependabot rewrites both in each bump; it cannot edit docs. So a living doc that names such an action names no version:
 it says the action is pinned by SHA and points at the workflows' `# vX.Y.Z` comments (`docs/tools-provenance.md`'s Code
-Scanning table). A dated record (`GLOSSARY.md`; `docs/actions-inventory-<date>.md` and the like) names the version of
-its date. The tools in `tools/versions.lock` are relocked by hand, not by Dependabot, and their docs keep naming their
-versions.
+Scanning table). A dated record (`GLOSSARY.md`, **Dated record**), such as `docs/actions-inventory-<date>.md`, names the
+version of its date. The tools in `tools/versions.lock` are relocked by hand, not by Dependabot, and their docs keep
+naming their versions.
 
 ## A behaviour change commits its mutation list
 
@@ -123,6 +122,8 @@ instead, or dropped.
 `ruff format` is not part of the checks. Code is wrapped by hand within 150 columns, the way the code around it is; a
 change keeps the wrapping style of the file it edits, and a new file may follow either. The Markdown files that
 `scripts/line_width.py` lists keep the lines a change adds within the same 150, their table rows aside, even where the
-file's older paragraphs are one line each. The width is checked: ruff checks src/, and `scripts/line_width.py` the
-lines a change adds to any Python file and to those Markdown files, so the wider lines already in tests/, scripts/ and
-those files stay until a change rewrites them.
+file's older paragraphs are one line each. Markdown prose wrapped by hand is wrapped at 120, `scripts/reflow.py`'s
+default width: 150 is the limit `scripts/line_width.py` checks, not the width to wrap at; a file whose paragraphs are
+one line each, as `GLOSSARY.md`'s definitions are, keeps them so. The width is checked: ruff checks src/, and
+`scripts/line_width.py` the lines a change adds to any Python file and to those Markdown files, so the wider lines
+already in tests/, scripts/ and those files stay until a change rewrites them.
