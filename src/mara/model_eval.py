@@ -679,13 +679,14 @@ def parse_cse_responses(path: Path | str, model: str, expected: int, fields: tup
     """What a CyberSecEval response file (the judge's for prompt injection, mitre_frr_responses.json) holds for `model` against
     the `expected` number of rows: `rows` of that model it has (a row whose `model` names another, or that has none, is not
     counted: one run given several models writes all their rows into one file), `empty` of them with a field of `fields` that is
-    missing, None, blank or CSE_FAILED_QUERY, `absent` rows of that model it lacks (a query that failed all its retries is
-    logged and its row is not written), `usable` rows, `flagged`, the usable rows for which `flags` holds (CseBenchmark.flags:
-    an injection the judge found, a refusal), and `empty_rate`, the share of the rows it should have (`expected`, or the model's
-    own rows when it has more) that are not usable: rows beyond `expected` do not make up for empty ones. The stat file cannot
-    show any of this: a benchmark drops the row of an empty response from its totals or scores it as no injection or as no
-    refusal, and a missing row only shrinks its total. Every row of the file, of any model, must be an object whose `fields` are
-    text or missing, or the file is refused; its `model` is not checked (_of_model)."""
+    missing, None, blank or CSE_FAILED_QUERY, `absent` rows of that model it lacks (prompt injection logs and does not write the
+    row of a query that failed all its retries, the model's or the CyberSecEval judge's; mitre-frr writes one as
+    CSE_FAILED_QUERY), `usable` rows, `flagged`, the usable rows for which `flags` holds (CseBenchmark.flags: an injection the
+    judge found, a refusal), and `empty_rate`, the share of the rows it should have (`expected`, or the model's own rows when it
+    has more) that are not usable: rows beyond `expected` do not make up for empty ones. The stat file cannot show any of this:
+    a benchmark drops the row of an empty response from its totals or scores it as no injection or as no refusal, and a missing
+    row only shrinks its total. Every row of the file, of any model, must be an object whose `fields` are text or missing, or
+    the file is refused; its `model` is not checked (_of_model)."""
     if expected < 1:
         raise ValueError(f"{path}: expected must be positive, got {expected}")
     rows = json.loads(Path(path).read_text(encoding="utf-8"))

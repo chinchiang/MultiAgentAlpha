@@ -78,8 +78,9 @@ A row of `docs/CHANGELOG.md` is written in Traditional Chinese with Taiwan usage
 change and the ADR it follows (left out when the change follows none), numbers its parts (1), (2), …, says which tests
 were added or changed, whether the workbench demo was recaptured, and ends with whether the report body changed
 ("報告正文未變", or "報告正文變更：" and what changed). The date, the version and 查證狀態 are `scripts/version_commit.py`'s to write,
-and its docstring says from what; the rest a row must hold is checked by `tests/test_version.py`, and the version rules,
-which changes add no row among them, are in "## 版本規則".
+and its docstring says from what; `tests/test_version.py` checks that the newest row's version is `mara.__version__`,
+that the versions decrease down the rows, that every row is one line of printable text, and that the newest row has its
+sentences on the demo and the report body; and the version rules, which changes add no row among them, are in "## 版本規則".
 
 ## A doc names no version Dependabot bumps
 

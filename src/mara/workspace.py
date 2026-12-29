@@ -24,14 +24,15 @@ the trusted CA bundle of a model endpoint and the freshness bound of the trivy d
 environment's workspace (`root`). So does `mara.mlbom.verify_signature`, which is given a root but takes its tool
 directory from the environment's workspace (`Workspace.from_env()`).
 
-In src/mara, a parameter that holds the root is named `root` and one that holds a `Workspace` is named `workspace` (the
-maintenance scripts and some tests still name a root `workspace`). scripts/code_scanning_prep.py's `--workspace` option
-and its `workspace` parameters name the checkout of the repository being scanned, which the locations of a SARIF file
-are made relative to: not a MARA workspace, and the script reads none.
+In src/mara, a parameter that holds the root is named `root`, `resolve`'s `base` apart, and one that holds a `Workspace`
+is named `workspace` (the maintenance scripts and some tests still name a root `workspace`).
+scripts/code_scanning_prep.py's `--workspace` option and its `workspace` parameters name the checkout of the repository
+being scanned, which the locations of a SARIF file are made relative to: not a MARA workspace, and the script reads
+none.
 
-GLOSSARY.md terms: MARA workspace. It follows no ADR of its own. Not pure: `Workspace.from_env`, `root` and
-`resolve_user_path` read the environment and resolve against the file system, and `check_outside` resolves paths
-against it.
+GLOSSARY.md terms: MARA workspace, and the Pilot poller and the Sync record for the paths below the workspace that the
+poller writes. It follows no ADR of its own. Not pure: `Workspace.from_env`, `root` and `resolve_user_path` read the
+environment and resolve against the file system, and `check_outside` resolves paths against it.
 """
 
 from __future__ import annotations
