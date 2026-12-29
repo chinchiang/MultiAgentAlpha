@@ -301,13 +301,13 @@ mutations:
     file: scripts/reflow.py
     caught_by: 'tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused[a term written over lines]'
     error: Failed
-    old: '    if GLOSSARY_TERM.match(lines[lo][:indent] + joined.strip()):  # the line as NO_PARAGRAPH reads it'
+    old: '    if GLOSSARY_TERM.match(lines[lo][:indent] + joined(hi).strip()):  # the line as NO_PARAGRAPH reads it'
     new: '    if False:'
   - name: a docstring's paragraph is read with its indent and quotes when it joins into a glossary term
     file: scripts/reflow.py
     caught_by: "tests/test_reflow.py::test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks[a docstring's term written over lines]"
-    old: '    if GLOSSARY_TERM.match(lines[lo][:indent] + joined.strip()):  # the line as NO_PARAGRAPH reads it'
-    new: '    if GLOSSARY_TERM.match(first_prefix + joined.strip()):  # the line as NO_PARAGRAPH reads it'
+    old: '    if GLOSSARY_TERM.match(lines[lo][:indent] + joined(hi).strip()):  # the line as NO_PARAGRAPH reads it'
+    new: '    if GLOSSARY_TERM.match(first_prefix + joined(hi).strip()):  # the line as NO_PARAGRAPH reads it'
   - name: --help says --lines counts within the paragraph
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_lines_are_the_file_s_lines_as_help_says_not_the_paragraph_s

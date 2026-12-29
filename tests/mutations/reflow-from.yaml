@@ -1,0 +1,51 @@
+focused: [tests/test_reflow.py]
+# scripts/reflow.py --from <a> (#783) rewraps a paragraph from line a until a new line ends where an old line ended,
+# from the later of the phrase's line and the first line the rewrap changes, the old lines read as the rewrap writes
+# them, and leaves the rest; it is refused with --lines, below 1, outside the paragraph or after the phrase's line. Each
+# mutation drops one of those, or the mode's reach into a docstring.
+mutations:
+  - name: the rewrap runs to the paragraph's end though it meets an old line end before it
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_rewraps_until_a_new_line_ends_where_an_old_one_did_and_leaves_the_rest
+    old: "if (part := rewrap(h)) == whole[:len(part)])"
+    new: "if (part := rewrap(h)) == whole)"
+  - name: the rewrap stops at an old line end met before the phrase's line
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_rewraps_on_past_an_old_line_end_met_before_the_phrase_s_line
+    old: "        hi = next(h for h in range(max(at, min(first_change, end)), end + 1)"
+    new: "        hi = next(h for h in range(min(first_change, end), end + 1)"
+  - name: the rewrap stops on a line it does not change
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_rewraps_a_ragged_line_after_the_phrase_s_line_when_the_phrase_s_line_is_wrapped_already
+    old: "        hi = next(h for h in range(max(at, min(first_change, end)), end + 1)"
+    new: "        hi = next(h for h in range(at, end + 1)"
+  - name: --from goes with --lines
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_refusals_exit_2_with_exact_message_and_leave_the_file[with lines]
+    old: "    if from_line is not None and line_range is not None:"
+    new: "    if False:"
+  - name: a line after the phrase's line is taken
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_refusals_exit_2_with_exact_message_and_leave_the_file[after phrase]
+    old: "        if lo > at:"
+    new: "        if False:"
+  - name: a line below 1 is read as a line outside the paragraph
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_refusals_exit_2_with_exact_message_and_leave_the_file[zero]
+    old: "        if from_line < 1:"
+    new: "        if False:"
+  - name: a docstring is rewrapped as a whole paragraph
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_works_in_a_docstring_and_keeps_its_quotes
+    old: "open_prefix=open_prefix, close_suffix=close_suffix, from_line=from_line)"
+    new: "open_prefix=open_prefix, close_suffix=close_suffix)"
+  - name: a line before the paragraph is taken
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_refusals_exit_2_with_exact_message_and_leave_the_file[before start]
+    old: "        if not start <= lo <= end:"
+    new: "        if False:"
+  - name: the old lines are read without the prefixes the rewrap writes
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_from_in_a_docstring_goes_on_past_a_line_the_rewrap_leaves_as_it_was
+    old: "        old = [(first_prefix if n == lo else rest_prefix) + lines[n][indent:].rstrip() for n in range(lo, end + 1)]"
+    new: "        old = [lines[n].rstrip() for n in range(lo, end + 1)]"
