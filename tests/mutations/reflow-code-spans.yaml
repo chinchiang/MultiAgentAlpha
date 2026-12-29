@@ -1,0 +1,41 @@
+focused: [tests/test_reflow.py]
+# scripts/reflow.py holds an inline code span as one unit (#793): no line break parts a run of backticks and the text up
+# to the next run of as many, paired over the whole paragraph when a range is rewrapped; a backtick after an odd number
+# of backslashes opens none, and a run no such run follows opens none. Each mutation drops one of those, or misplaces
+# where the rewrap reads a space as inside a span.
+mutations:
+  - name: a space inside a code span is a place to break
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_code_span_is_no_place_to_break_so_a_command_in_backticks_stays_on_one_line
+    old: "        if len(gap) > 1 or in_span or _held("
+    new: "        if len(gap) > 1 or _held("
+  - name: a run of backticks of another length closes a code span
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_code_span_of_two_backticks_holds_a_single_one_and_is_kept_whole
+    old: "if runs[j][1] - runs[j][0] == end - start), None)"
+    new: "if runs[j][1] - runs[j][0] > 0), None)"
+  - name: a backtick a backslash escapes opens a code span
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_backtick_a_backslash_escapes_opens_no_code_span
+    old: '        start += (start - len(text[:start].rstrip("\\"))) % 2  # an escaped backtick is no part of the opening run'
+    new: '        start += 0'
+  - name: a backtick after an escaped backslash is read as escaped
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_backtick_after_an_escaped_backslash_opens_a_code_span
+    old: '        start += (start - len(text[:start].rstrip("\\"))) % 2'
+    new: '        start += (start - len(text[:start].rstrip("\\"))) > 0'
+  - name: a range's code spans are paired from its first line on, not over the whole paragraph
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_range_that_begins_inside_a_code_span_pairs_the_paragraph_s_backticks
+    old: '    spans = [(s - before, e - before) for s, e in _code_spans(" ".join(texts[start:end + 1]))]'
+    new: '    spans = _code_spans(" ".join(texts[lo:end + 1]))'
+  - name: a backtick no run of as many follows opens a code span to the paragraph's end
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_backtick_with_no_match_opens_no_code_span_and_its_words_are_cut_as_any
+    old: "        if start == end or close is None:  # a lone escaped backtick, or a run nothing closes\n            i += 1\n            continue\n"
+    new: "        if start == end:\n            i += 1\n            continue\n        if close is None:\n            spans.append((start, len(text)))\n            break\n"
+  - name: where a space lies is read without the spaces before it, so a space inside a span is read as outside it
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_code_span_after_several_words_is_found_where_it_lies
+    old: "        at += len(gap) + len(word)"
+    new: "        at += len(word)"

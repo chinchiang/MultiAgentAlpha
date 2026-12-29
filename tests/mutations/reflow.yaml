@@ -66,8 +66,8 @@ mutations:
   - name: two words parted by more than one space may be parted by a line break
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_a_run_of_spaces_is_no_place_to_break_so_a_second_run_changes_nothing
-    old: 'if len(gap) > 1 or _held('
-    new: 'if _held('
+    old: 'if len(gap) > 1 or in_span or _held('
+    new: 'if in_span or _held('
   - name: a run of spaces becomes one
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_a_run_of_spaces_between_two_words_on_one_line_is_kept

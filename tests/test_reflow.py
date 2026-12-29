@@ -4,6 +4,7 @@ reflow.reflow on text; those of the command line run main on a file in tmp_path.
 
 from __future__ import annotations
 
+import collections
 import random
 import re
 import sys
@@ -177,6 +178,56 @@ def test_a_paragraph_already_wrapped_greedily_at_the_width_is_unchanged():
     assert reflow.reflow(text, "five", 15).text == text
 
 
+def test_a_code_span_is_no_place_to_break_so_a_command_in_backticks_stays_on_one_line():
+    """A space inside an inline code span is no place for a line break, so a command in backticks can still be copied
+    from one line."""
+    text = "Run the check with `scripts/change_counts.py --base origin/main` before the commit, and read what it prints there.\n"
+    assert reflow.reflow(text, "Run the check", 60).text == (
+        "Run the check with\n`scripts/change_counts.py --base origin/main` before the\ncommit, and read what it prints there.\n")
+
+
+def test_a_code_span_after_several_words_is_found_where_it_lies():
+    """Where a space lies is read with every space and word before it, so a span after three words is still held."""
+    assert reflow.reflow("a b c `d e` f g\n", "a", 4).text == "a b\nc\n`d e`\nf g\n"
+
+def test_a_code_span_wider_than_the_width_stays_whole_on_its_own_line():
+    assert reflow.reflow("a `b c d e f` g\n", "a", 5).text == "a\n`b c d e f`\ng\n"
+
+
+def test_a_code_span_that_crosses_a_line_is_joined_onto_one():
+    assert reflow.reflow("x `y\nz` w\n", "x", 4).text == "x\n`y z`\nw\n"
+
+
+def test_a_backtick_with_no_match_opens_no_code_span_and_its_words_are_cut_as_any():
+    assert reflow.reflow("a `b c\n", "a", 3).text == "a\n`b\nc\n"
+
+
+def test_a_backtick_a_backslash_escapes_opens_no_code_span():
+    """`\\`` is a backtick, not the start of a code span, so the backtick after it opens none either."""
+    assert reflow.reflow("a \\`b c` d\n", "a", 3).text == "a\n\\`b\nc`\nd\n"
+
+
+def test_a_backtick_after_an_escaped_backslash_opens_a_code_span():
+    """`\\\\` is a backslash, so the backtick after it opens a code span, and the span is held."""
+    assert reflow.reflow("a \\\\`b c` d\n", "a", 3).text == "a\n\\\\`b c`\nd\n"
+
+
+@pytest.mark.parametrize("option", [{"from_line": 2}, {"lines": (2, 2)}], ids=["from", "lines"])
+def test_a_range_that_begins_inside_a_code_span_pairs_the_paragraph_s_backticks(option):
+    """A range that begins inside a code span crossing into it pairs the backticks of the whole paragraph, so the span
+    after it is read as one and held."""
+    text = "l1 `a b\nc` `e f` g h i j\n"
+    assert reflow.reflow(text, "c`", 5, **option).text == "l1 `a b\nc`\n`e f`\ng h i\nj\n"
+
+def test_a_code_span_of_two_backticks_holds_a_single_one_and_is_kept_whole():
+    assert reflow.reflow("a ``b ` c`` d\n", "a", 4).text == "a\n``b ` c``\nd\n"
+
+
+def test_a_code_span_in_a_docstring_is_no_place_to_break():
+    src = 'def f():\n    """Run `mara review --out x` here."""\n'
+    assert reflow.reflow_python(src, "Run", 20).text == 'def f():\n    """Run\n    `mara review --out x`\n    here."""\n'
+
+
 # How Markdown reads the start of a line, written apart from reflow's patterns, which hold more words to the one
 # before them (any word of `-`, `=`, `*` and `_` alone): a list item, a heading, a block quote, a table row, an HTML
 # line, a fence, a thematic break (three or more of `-`, `*` or `_`) or a setext underline; and, as GLOSSARY.md writes
@@ -185,12 +236,22 @@ MARKDOWN_BLOCK = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?: |$)|#{1,6}(?: |$)|[>|<]|`
                             r"|- *- *-[- ]*$|\* *\* *\*[* ]*$|_ *_ *_[_ ]*$|=+ *$|-+ *$"
                             r"|\*\*[^*]+\*\*:$|_[^_ ]+_:(?: |$)")
 # words of every kind the module's docstring names: plain, block-starting (`######` and `10.` among them), a fence's
-# marks, `-`, `=`, `*`, `_` alone, a backslash at the end, East Asian, a code span, two words parted by two spaces, a
-# glossary term or field's name of one word, and the words that open and close a term of two
+# marks, `-`, `=`, `*`, `_` alone, a backslash at the end, East Asian, code spans (one holding a space, one of two
+# backticks holding one), an escaped backtick, two words parted by two spaces, a glossary term or field's name of one
+# word, and the words that open and close a term of two
 GENERATED_WORDS = ["a", "bb", "ccc", "-", "*", "+", "1.", "10.", "2)", "#", "######", "###x", ">", ">=3", "|", "|a|",
                    "<b>", "```", "~~~x", "---", "===", "_", "**", "__", "***", "x\\", "中", "文字", "`c`", "q  r",
-                   "**T**:", "_Av_:", "**Re", "ro**:"]
+                   "**T**:", "_Av_:", "**Re", "ro**:", "`d e`", "``f ` g``", "\\`h"]
 GENERATED_MARKERS = ["", "   ", "- ", "10. ", "  - "]  # the paragraph's first line: plain, indented, a list item's
+
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)  # CommonMark's: a run of backticks to the next as long
+
+
+def _broken_code_spans(text: str) -> collections.Counter[str]:
+    """The code spans of `text` (CODE_SPAN, after the backticks a backslash escapes are taken out) that a line break
+    parts, each by its words."""
+    text = re.sub(r"(?<!\\)((?:\\\\)*)\\`", lambda m: m[1] + "\0", text)  # an escaped backtick opens nothing
+    return collections.Counter(" ".join(m.group(0).split()) for m in CODE_SPAN.finditer(text) if "\n" in m.group(2))
 
 
 def _east_asian(char: str) -> bool:
@@ -225,8 +286,9 @@ def _generated_paragraph(rng: random.Random) -> tuple[str, int]:
 def test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts_a_block_nor_is_one_of_its_own_and_a_second_run_changes_nothing():
     """The properties the module's docstring states for every paragraph, on 3,000 ragged paragraphs drawn from a fixed
     seed, none of which reflow refuses: its words and their order kept, no line but the first starting a block as
-    Markdown reads one, the first line no block of its own (a lone marker, a thematic break, a setext underline), and
-    a second run at the same width unchanged. That every call ends is shown by the test ending."""
+    Markdown reads one, the first line no block of its own (a lone marker, a thematic break, a setext underline), no
+    line break parting a code span, and a second run at the same width unchanged. That every call ends is shown by the
+    test ending."""
     rng = random.Random(465)
     for _ in range(3000):
         text, indent = _generated_paragraph(rng)
@@ -238,6 +300,7 @@ def test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts
         assert not any(MARKDOWN_BLOCK.match(line[indent:]) for line in rest), failure
         assert not rest or not re.fullmatch(r"(?:[-*+]|\d{1,9}[.)]|#{1,6}|[-=*_ ]+)", first[indent:]), failure
         assert reflow.reflow(out, "zq", width).text == out, failure
+        assert not _broken_code_spans(out), failure
 
 
 REFUSED = [
@@ -515,7 +578,8 @@ def test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks
 def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempotence():
     """Property test (fixed seed): --lines slices, --from runs and Python docstrings keep words/order, leave lines
     outside the range or docstring untouched byte for byte, keep opening/closing quotes, and --lines and docstrings are
-    unchanged on a second run; --from rewraps the lines it rewraps as the whole rest's rewrap begins."""
+    unchanged on a second run; --from rewraps the lines it rewraps as the whole rest's rewrap begins; and --lines and
+    --from part no code span the paragraph did not (one that crosses a line they keep may stay parted)."""
     rng = random.Random(477)
     for _ in range(500):
         para, indent = _generated_paragraph(rng)
@@ -533,6 +597,7 @@ def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempot
             if after_count:
                 assert out_lines[-after_count:] == plines[hi + 1:]
             assert res.text.split() == para.split()
+            assert _broken_code_spans(res.text) <= _broken_code_spans(para)  # one the lines kept part may stay parted
             new_hi = len(out_lines) - after_count
             assert reflow.reflow(res.text, "zq", width, lines=(lo + 1, new_hi)).text == res.text
             # test --from from a line at or before "zq": the lines before it, and those after the line it stops at,
@@ -541,6 +606,7 @@ def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempot
             res = reflow.reflow(para, "zq", width, from_line=a + 1)
             out_lines = res.text.rstrip("\n").split("\n")
             assert out_lines[:a] == plines[:a] and res.text.split() == para.split()
+            assert _broken_code_spans(res.text) <= _broken_code_spans(para)
             after_count = len(plines) - res.last
             assert out_lines[len(out_lines) - after_count:] == plines[res.last:]
             rest = reflow.reflow(para, "zq", width, lines=(a + 1, len(plines))).text.rstrip("\n").split("\n")[a:]
