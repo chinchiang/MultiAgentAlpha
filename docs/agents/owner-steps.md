@@ -29,6 +29,14 @@ then of the inputs, in this order.
    Take the step as done only on one of them; an owner's "done" with neither is not taken as done. Look for the result
    yourself first. When it is not there, the step did not run: say so, and ask the owner to run it again.
 
+   A wizard the agent writes for the owner to run in a terminal (`mattpocock-skills:wizard`) gives no `<bash-input>`
+   block. Its evidence is a file at its path: a script `scratch/wizard-<name>.sh` writes `scratch/wizard-<name>.log`,
+   the skill's library above the `STAGES` marker left as it is:
+   - each of its own stages writes the stage it reaches, and a `trap … EXIT` set in `run_wizard` the reason it stops
+     (a check that failed, a refusal, the owner's "no");
+   - for a login it needs, before the step that needs it, the result of the command whose exit says whether the login
+     holds (resolving the AWS chain for Bedrock, say), in place of the owner's word that it holds.
+
    Done when the evidence is in the conversation.
 3. **Before using what the step produced, check that it read the real inputs.** A `<bash-input>` block and an exit 0
    show that a command ran, not on what. `scripts/governance_weekly.py --dry-run`, for one:
