@@ -342,6 +342,89 @@ def test_lines_are_the_file_s_lines_as_help_says_not_the_paragraph_s(tmp_path, c
     assert path.read_text(encoding="utf-8") == "# Title\n\n3. **Step** one two\n   three four five\n   six\n"
 
 
+def test_from_rewraps_until_a_new_line_ends_where_an_old_one_did_and_leaves_the_rest():
+    """At width 20 the rewrap from line 1 ends its second line on "eight", where line 2 ended: lines 3 to 5 stay as
+    they were, the ragged ones too, which the whole paragraph's rewrap would have joined."""
+    text = "one two three four five six\nseven eight\nnine ten eleven\ntwelve\nthirteen\n"
+    out = reflow.reflow(text, "five", 20, from_line=1)
+    assert out.text == "one two three four\nfive six seven eight\nnine ten eleven\ntwelve\nthirteen\n"
+    assert (out.first, out.last) == (1, 2)
+
+
+def test_from_runs_to_the_paragraph_s_end_when_no_new_line_ends_where_an_old_one_did():
+    text = "one two three four five six\nseven\neight nine ten\neleven twelve\n\nafter\n"
+    out = reflow.reflow(text, "five", 20, from_line=1)
+    assert out.text == "one two three four\nfive six seven eight\nnine ten eleven\ntwelve\n\nafter\n"
+    assert (out.first, out.last) == (1, 4)
+
+
+def test_from_rewraps_on_past_an_old_line_end_met_before_the_phrase_s_line():
+    """The rewrap's second line ends on "eight", where line 2 ended, but the phrase is on line 3: the rewrap goes on to
+    its fourth line, which ends on "thirteen" where line 3 ended, and line 4 stays."""
+    text = "one two three four five\nsix seven eight\nnine ten eleven twelve thirteen\nfourteen\n"
+    out = reflow.reflow(text, "thirteen", 20, from_line=1)
+    assert out.text == "one two three four\nfive six seven eight\nnine ten eleven\ntwelve thirteen\nfourteen\n"
+    assert (out.first, out.last) == (1, 3)
+
+
+def test_from_rewraps_a_ragged_line_after_the_phrase_s_line_when_the_phrase_s_line_is_wrapped_already():
+    """Line 1 is as the rewrap would have it and ends where an old line ends; line 2, after it, is ragged: the rewrap
+    goes on past line 1 to where it changes, then to the next old line end it meets."""
+    text = "one two three four\nfive six\nseven eight nine ten\neleven\n"
+    out = reflow.reflow(text, "two", 20, from_line=1)
+    assert out.text == "one two three four\nfive six seven eight\nnine ten eleven\n"
+    assert (out.first, out.last) == (1, 4)
+
+
+def test_from_leaves_a_paragraph_the_rewrap_would_not_change():
+    text = "one two three four\nfive six seven eight\nnine\n"
+    assert reflow.reflow(text, "two", 20, from_line=1).text == text
+
+
+def test_from_in_a_docstring_goes_on_past_a_line_the_rewrap_leaves_as_it_was():
+    """The docstring's first line, its quotes and indent with it, is as the rewrap writes it; line 3 is ragged: the
+    rewrap reads the old lines as it writes them, so it goes on past line 2 to the paragraph's end."""
+    text = 'def f():\n    """one two three four\n    five six\n    seven eight nine ten\n    eleven"""\n'
+    out = reflow.reflow_python(text, "two", 25, from_line=2)
+    assert out.text == 'def f():\n    """one two three four\n    five six seven eight\n    nine ten eleven"""\n'
+    assert (out.first, out.last) == (2, 5)
+
+
+def test_from_and_lines_together_are_refused_by_the_function_too():
+    with pytest.raises(reflow.Refused, match="--from and --lines do not go together"):
+        reflow.reflow("one two\nthree four\n", "two", 20, lines=(1, 1), from_line=1)
+
+
+def test_from_works_in_a_docstring_and_keeps_its_quotes():
+    text = 'def f():\n    """one two three four five six\n    seven eight\n    nine ten eleven\n    twelve"""\n'
+    out = reflow.reflow_python(text, "five", 25, from_line=2)
+    assert out.text == ('def f():\n    """one two three four\n    five six seven eight\n    nine ten eleven\n'
+                        '    twelve"""\n')
+    assert (out.first, out.last) == (2, 3)
+
+
+@pytest.mark.parametrize("argv, why", [
+    (["--from", "3", "--lines", "3-4"], "--from and --lines do not go together"),
+    (["--from", "1"], "line 1 leaves the paragraph (lines 2-4)"),
+    (["--from", "4"], "line 4 comes after the phrase's line (line 3)"),
+    (["--from", "0"], "invalid line 0; expected a line from 1"),
+], ids=["with lines", "before start", "after phrase", "zero"])
+def test_from_refusals_exit_2_with_exact_message_and_leave_the_file(tmp_path, capsys, argv, why):
+    text = "\none two\nthree four\nfive six\n\nafter\n"
+    path = tmp_path / "doc.md"
+    path.write_text(text, encoding="utf-8")
+    assert reflow.main([str(path), "--containing", "three", *argv]) == 2
+    assert path.read_text(encoding="utf-8") == text
+    assert capsys.readouterr().err == f"ERROR: {path}: {why}\n"
+
+
+def test_from_on_the_command_line_says_which_lines_it_rewrapped(tmp_path, capsys):
+    path = tmp_path / "doc.md"
+    path.write_text("one two three four five six\nseven eight\nnine ten eleven\ntwelve thirteen\n", encoding="utf-8")
+    assert reflow.main([str(path), "--containing", "five", "--from", "1", "--width", "20"]) == 0
+    assert capsys.readouterr().out == f"{path}: lines 1-2 rewrapped\n"
+
+
 @pytest.mark.parametrize("spec, why", [
     ("1-3", "lines 1-3 leave the paragraph (lines 2-4)"),
     ("3-5", "lines 3-5 leave the paragraph (lines 2-4)"),
@@ -430,8 +513,9 @@ def test_python_refusals_reject_code_comments_non_docstrings_and_markdown_blocks
 
 
 def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempotence():
-    """Property test (fixed seed): --lines slices and Python docstrings keep words/order, leave lines outside the
-    range or docstring untouched byte for byte, keep opening/closing quotes, and are unchanged on a second run."""
+    """Property test (fixed seed): --lines slices, --from runs and Python docstrings keep words/order, leave lines
+    outside the range or docstring untouched byte for byte, keep opening/closing quotes, and --lines and docstrings are
+    unchanged on a second run; --from rewraps the lines it rewraps as the whole rest's rewrap begins."""
     rng = random.Random(477)
     for _ in range(500):
         para, indent = _generated_paragraph(rng)
@@ -451,6 +535,16 @@ def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempot
             assert res.text.split() == para.split()
             new_hi = len(out_lines) - after_count
             assert reflow.reflow(res.text, "zq", width, lines=(lo + 1, new_hi)).text == res.text
+            # test --from from a line at or before "zq": the lines before it, and those after the line it stops at,
+            # stay byte for byte; the lines it rewraps are how the rewrap of the whole rest begins; the words stay
+            a = rng.randint(0, zq_idx)
+            res = reflow.reflow(para, "zq", width, from_line=a + 1)
+            out_lines = res.text.rstrip("\n").split("\n")
+            assert out_lines[:a] == plines[:a] and res.text.split() == para.split()
+            after_count = len(plines) - res.last
+            assert out_lines[len(out_lines) - after_count:] == plines[res.last:]
+            rest = reflow.reflow(para, "zq", width, lines=(a + 1, len(plines))).text.rstrip("\n").split("\n")[a:]
+            assert out_lines[a:len(out_lines) - after_count] == rest[:len(out_lines) - after_count - a]
         # test inside a Python function docstring (plain words so quotes don't clash with markdown markers)
         words = [rng.choice(["alpha", "beta", "gamma", "delta", "eps"]) for _ in range(rng.randint(2, 10))]
         words.insert(rng.randint(0, len(words)), "zq")

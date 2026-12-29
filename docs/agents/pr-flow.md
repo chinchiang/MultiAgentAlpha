@@ -31,8 +31,8 @@ A change that becomes a pull request goes through these steps in order. Each end
 3. **Make it green, review it, then commit it.** Green in the working tree, nothing committed yet: the code, its
    `tests/mutations/<name>.yaml` and `tests/SEAMS.md`; the version, its CHANGELOG row and the demo page wait for the
    version commit below, which makes all three. Rewrap a paragraph of Markdown or a Python docstring an edit left ragged
-   with `scripts/reflow.py` (its docstring says how); an insertion into a long paragraph takes `--lines`, the lines it
-   left ragged (its docstring says what stays as it was). Run `scripts/check_local.py --only worktree` beside the tests
+   with `scripts/reflow.py` (its docstring says how); an insertion in a long paragraph takes `--from <its line>`, which
+   rewraps until a new line ends where an old line ended. Run `scripts/check_local.py --only worktree` beside the tests
    (about two minutes, more when it builds `.venv-py311` (the first time, and after tools/dev-requirements.txt
    changes)): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
    `scripts/line_width.py` lists (`lines-worktree`) and the control characters of those it adds to any text file

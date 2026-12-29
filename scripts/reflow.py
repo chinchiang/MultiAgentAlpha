@@ -1,6 +1,6 @@
 """Rewrap the one paragraph of a Markdown file or Python docstring that holds a phrase, greedily at a width, keeping its indent and its words.
 
-  .venv/bin/python scripts/reflow.py <file.md|file.py> --containing <phrase> [--lines <a>-<b>] [--width 120]
+  .venv/bin/python scripts/reflow.py <file.md|file.py> --containing <phrase> [--lines <a>-<b> | --from <a>] [--width 120]
 
 For a paragraph an edit left ragged (docs/agents/pr-flow.md, step 3): the repository wraps by hand (CODING_STANDARDS.md,
 "Lines are wrapped by hand"), and this rewraps one paragraph (or a slice of it), not a whole file.
@@ -26,12 +26,19 @@ range is refused if `a` or `b` leaves the paragraph, if it does not hold the phr
 whole-paragraph refusals (setext underline, lone marker, indented code block) still check the whole paragraph; hard line
 breaks and East Asian joins are checked only within the lines being rewrapped.
 
+With `--from <a>`, for an insertion into a long paragraph, the lines from `a` on are rewrapped until a new line ends
+where an old line ended: from the later of the phrase's line and the first line the rewrap changes, the first old line
+`b` whose last unit ends a new line, so that rewrapping `a` to `b` gives the lines the paragraph's whole rest would
+begin with. Lines `a` to `b` are replaced and every line after `b` stays byte for byte; with no such line, the rewrap
+runs to the paragraph's end. It is refused with `--lines`, and when `a` is below 1, leaves the paragraph or comes after
+the phrase's line; the other checks are `--lines`'s, over lines `a` to `b`.
+
 On a Python file (`.py`), the phrase must be on a line of a module, class or function docstring (as `ast.get_docstring`
 finds them); code, comments and any other string are refused. Inside the docstring, the docstring's indent (the minimum
 indent of its non-blank lines after the first, or the opening quotes' column for a one-line docstring) is stripped and
 the same Markdown rules apply. Opening quotes (with any prefix) stay first on their line, closing quotes stay right
-after the paragraph's last word when on its last line, and both count in the width; `--lines` works there too, and no
-line outside the docstring changes.
+after the paragraph's last word when on its last line, and both count in the width; `--lines` and `--from` work there
+too, and no line outside the docstring changes.
 
 The paragraph's (or range's) words, and their order, are kept, the lines joined by a space, then cut into units, words
 no line break may part: greedily, as many units go on a line as fit in the width, counted in characters, as
@@ -50,9 +57,10 @@ two spaces or a backslash), one where a line ends and the next begins with an Ea
 would part, and one whose words, joined on its first line, would make that line a glossary term's line alone.
 
 It writes the file in place and prints `<file>: lines <a>-<b> rewrapped`, the lines before they were rewrapped (the
-paragraph's, or the `--lines` range's), or `already wrapped` when nothing changed (`line <a>` for one line). Exit 0
-then; 2, with `ERROR: <file>: <why>` on stderr and the file left as it was, for a file that is neither Markdown (`.md`)
-nor Python (`.py`), or not there, or a phrase, range or paragraph it refuses (`reflow`, `reflow_python`).
+paragraph's, the `--lines` range's, or lines `a` to `b` of `--from`), or `already wrapped` when nothing changed
+(`line <a>` for one line). Exit 0 then; 2, with `ERROR: <file>: <why>` on stderr and the file left as it was, for a file
+that is neither Markdown (`.md`) nor Python (`.py`), or not there, or a phrase, range or paragraph it refuses (`reflow`,
+`reflow_python`).
 
 GLOSSARY.md terms: none. Not pure: main reads and writes the file; reflow and reflow_python are pure.
 """
@@ -232,8 +240,10 @@ def _parse_lines(spec: str) -> tuple[int, int]:
 
 
 def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, int] | None = None, *,
-                  base_line: int = 1, doc_indent: int = 0, open_prefix: str = "", close_suffix: str = "") -> tuple[list[str], int, int]:
-    """Rewrap the paragraph (or `line_range`, 1-based file lines) around 0-based `at` in `lines`."""
+                  base_line: int = 1, doc_indent: int = 0, open_prefix: str = "", close_suffix: str = "",
+                  from_line: int | None = None) -> tuple[list[str], int, int]:
+    """Rewrap the paragraph (or `line_range`, 1-based file lines, or from `from_line` until a new line ends where an
+    old line ended) around 0-based `at` in `lines`."""
     in_fence = _in_code_fence(lines)
     if in_fence[at]:
         raise Refused(f"line {at + base_line} is in a code fence")
@@ -248,7 +258,18 @@ def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, 
         raise Refused(f"line {start + base_line} is a list item's marker alone")
     if indent >= CODE_INDENT and not item:
         raise Refused(f"line {start + base_line} is indented {indent}, as an indented code block may be")
-    if line_range is None:
+    if from_line is not None and line_range is not None:
+        raise Refused("--from and --lines do not go together")
+    if from_line is not None:
+        if from_line < 1:
+            raise Refused(f"invalid line {from_line}; expected a line from 1")
+        lo = from_line - base_line
+        if not start <= lo <= end:
+            raise Refused(f"line {from_line} leaves the paragraph (lines {start + base_line}-{end + base_line})")
+        if lo > at:
+            raise Refused(f"line {from_line} comes after the phrase's line (line {at + base_line})")
+        hi = end
+    elif line_range is None:
         lo, hi = start, end
     else:
         a, b = line_range
@@ -259,20 +280,32 @@ def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, 
             raise Refused(f"lines {a}-{b} leave the paragraph (lines {start + base_line}-{end + base_line})")
         if not (lo <= at <= hi):
             raise Refused(f"lines {a}-{b} do not hold the phrase's line (line {at + base_line})")
+    pad = " " * doc_indent
+    first_prefix = (open_prefix if lo == 0 and open_prefix else pad) + lines[lo][:indent]
+    rest_prefix = pad + " " * indent
+
+    def joined(upto: int) -> str:  # the text of lines lo to upto, as one line
+        return " ".join(line[indent:].rstrip() for line in lines[lo:upto + 1])
+
+    def rewrap(upto: int) -> list[str]:  # lines lo to upto rewrapped
+        return _fill(first_prefix, rest_prefix, joined(upto), width, close_suffix if upto == len(lines) - 1 else "")
+
+    if from_line is not None:  # until a new line ends where an old line ended (the module's docstring says where)
+        whole = rewrap(end)
+        old = [(first_prefix if n == lo else rest_prefix) + lines[n][indent:].rstrip() for n in range(lo, end + 1)]
+        old[-1] += close_suffix if end == len(lines) - 1 else ""  # the old lines as rewrap writes a line
+        first_change = lo + next((n for n, (new, was) in enumerate(zip(whole, old, strict=False)) if new != was),
+                                 min(len(whole), len(old)))
+        hi = next(h for h in range(max(at, min(first_change, end)), end + 1)
+                  if (part := rewrap(h)) == whole[:len(part)])
     for n in range(lo, hi):
         if HARD_BREAK.search(lines[n]):
             raise Refused(f"line {n + base_line} ends in a hard line break")
         if lines[n].rstrip() and _wide(lines[n].rstrip()[-1]) and _wide(lines[n + 1][indent:].lstrip()[:1] or " "):
             raise Refused(f"lines {n + base_line} and {n + base_line + 1} join East Asian text, which a space would part")
-    joined = " ".join(line[indent:].rstrip() for line in lines[lo:hi + 1])
-    pad = " " * doc_indent
-    first_prefix = (open_prefix if lo == 0 and open_prefix else pad) + lines[lo][:indent]
-    rest_prefix = pad + " " * indent
-    if GLOSSARY_TERM.match(lines[lo][:indent] + joined.strip()):  # the line as NO_PARAGRAPH reads it
+    if GLOSSARY_TERM.match(lines[lo][:indent] + joined(hi).strip()):  # the line as NO_PARAGRAPH reads it
         raise Refused(f"lines {lo + base_line}-{hi + base_line} would join into a glossary term line")
-    closing = close_suffix if hi == len(lines) - 1 else ""
-    filled = _fill(first_prefix, rest_prefix, joined, width, closing)
-    return filled, lo, hi
+    return rewrap(hi), lo, hi
 
 
 def _find_line(src: list[str], phrase: str) -> int:
@@ -285,11 +318,13 @@ def _find_line(src: list[str], phrase: str) -> int:
     return hits[0]
 
 
-def reflow(text: str, phrase: str, width: int = WIDTH, *, lines: tuple[int, int] | None = None) -> Reflowed:
-    """`text` with the paragraph (or `lines` range) that holds `phrase` rewrapped at `width`, as the module's docstring
-    says, with the rewrapped slice's first and last line in `text`; Refused for anything the docstring says it refuses."""
+def reflow(text: str, phrase: str, width: int = WIDTH, *, lines: tuple[int, int] | None = None,
+           from_line: int | None = None) -> Reflowed:
+    """`text` with the paragraph (or `lines` range, or the lines from `from_line` on as --from rewraps them) that holds
+    `phrase` rewrapped at `width`, as the module's docstring says, with the rewrapped slice's first and last line in
+    `text`; Refused for anything the docstring says it refuses."""
     src = text.split("\n")
-    filled, lo, hi = _reflow_block(src, _find_line(src, phrase), width, lines)
+    filled, lo, hi = _reflow_block(src, _find_line(src, phrase), width, lines, from_line=from_line)
     return Reflowed("\n".join(src[:lo] + filled + src[hi + 1:]), lo + 1, hi + 1)
 
 
@@ -316,8 +351,10 @@ def _docstring_spans(text: str) -> list[tuple[int, int, int, int, str, str]]:
     return spans
 
 
-def reflow_python(text: str, phrase: str, width: int = WIDTH, *, lines: tuple[int, int] | None = None) -> Reflowed:
-    """`text` (Python source) with the docstring paragraph (or `lines` range) holding `phrase` rewrapped at `width`."""
+def reflow_python(text: str, phrase: str, width: int = WIDTH, *, lines: tuple[int, int] | None = None,
+                  from_line: int | None = None) -> Reflowed:
+    """`text` (Python source) with the docstring paragraph (or `lines` range, or the lines from `from_line` on)
+    holding `phrase` rewrapped at `width`."""
     src = text.split("\n")
     at = _find_line(src, phrase)
     span = next((s for s in _docstring_spans(text) if s[0] <= at + 1 <= s[2]), None)
@@ -343,7 +380,7 @@ def reflow_python(text: str, phrase: str, width: int = WIDTH, *, lines: tuple[in
     open_prefix = (" " * ds_col + open_q) if vlines[0].strip() else ""
     close_suffix = close_q if vlines[-1].strip() else ""
     filled, lo, hi = _reflow_block(vlines, at - d0, width, lines, base_line=ds_start, doc_indent=doc_indent,
-                                   open_prefix=open_prefix, close_suffix=close_suffix)
+                                   open_prefix=open_prefix, close_suffix=close_suffix, from_line=from_line)
     return Reflowed("\n".join(src[:d0 + lo] + filled + src[d0 + hi + 1:]), d0 + lo + 1, d0 + hi + 1)
 
 
@@ -352,6 +389,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("file", type=Path, help="a Markdown (.md) or Python (.py) file")
     p.add_argument("--containing", required=True, help="a phrase on one line of the paragraph to rewrap")
     p.add_argument("--lines", default=None, help="rewrap only file lines <a>-<b> of the paragraph (1-based)")
+    p.add_argument("--from", dest="from_line", type=int, default=None,
+                   help="rewrap from file line <a> until a new line ends where an old line ended (1-based)")
     p.add_argument("--width", type=int, default=WIDTH, help=f"the width to wrap at, in characters (default {WIDTH})")
     a = p.parse_args(argv)
     if a.file.suffix not in (".md", ".py"):
@@ -364,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         line_range = _parse_lines(a.lines) if a.lines is not None else None
         fn = reflow_python if a.file.suffix == ".py" else reflow
-        new, start, end = fn(text, a.containing, a.width, lines=line_range)
+        new, start, end = fn(text, a.containing, a.width, lines=line_range, from_line=a.from_line)
     except Refused as e:
         print(f"ERROR: {a.file}: {e}", file=sys.stderr)
         return 2
