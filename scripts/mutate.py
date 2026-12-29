@@ -71,8 +71,8 @@ AssertionError: `(KeyError)`, and `(KeyError, not FileNotFoundError)` or `(no ex
 names one. A failure with no such line, as an ExceptionGroup's, has no exception, and no `at:` either; with no `error`
 named, it has no mark. A catch is marked with `(expected <caught_by>, alone: …)` when a run other than its alone run
 caught it (the focused tests or the whole suite): the mark ends with what the alone run gave, `passes`, or `pytest exit
-<n>` for any other exit; what each asks is in docs/agents/pr-flow.md, step 4. A marked catch is still a catch: whether
-it is the fault the name says is for the reader to judge.
+<n>` for any other exit; what each asks is in docs/agents/pr-flow.md, "Reading a catch". A marked catch is still a
+catch: whether it is the fault the name says is for the reader to judge.
 It reads git status (untracked files one by one) before the runs without a mutation, after them, and after each run
 with one; every path it lists that it did not list before, outside the run's own directory, is a left path, printed
 after the last mutation as `LEFT <path>  (<the mutation, or baseline>)`, and neither removed nor counted against the

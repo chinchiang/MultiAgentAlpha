@@ -1,6 +1,7 @@
 # From a branch to a merged pull request
 
-A change that becomes a pull request goes through these steps in order. Each ends on a condition you can check.
+A change that becomes a pull request goes through these steps in order. Each ends on a condition you can check. The
+sections after them, "Reading a catch" and "Rebuilding a branch", are what the steps point at.
 
 1. **Branch from the latest main.** `git fetch`, then `git switch -c <name> origin/main`. Done when
    `git log origin/main..HEAD` is empty and, for a change started from an issue, the issue carries its `## Agent Brief`
@@ -34,81 +35,41 @@ A change that becomes a pull request goes through these steps in order. Each end
    with `scripts/reflow.py` (its docstring says how); an insertion in a long paragraph takes `--from <its line>`, which
    rewraps until a new line ends where an old line ended. Run `scripts/check_local.py --only worktree` beside the tests
    (about two minutes, more when it builds `.venv-py311` (the first time, and after tools/dev-requirements.txt
-   changes)): ruff; the width of the lines the working tree adds to Python files and to the Markdown files
-   `scripts/line_width.py` lists (`lines-worktree`) and the control characters of those it adds to any text file
-   (`chars-worktree`), over the merge base with `--base` (origin/main by default), committed or not, untracked files
-   included and those git ignores left out; the hits of the locked gitleaks in the lines it adds to any text file
-   (`gitleaks-worktree`, whose `scripts/gitleaks_ci.py --worktree` says what it reads and what a hit asks);
-   `pytest-worktree`, which runs the test files `scripts/check_local.py`'s docstring names; `pytest-worktree-311`, the
-   same files under CPython 3.11, as CI's 3.11 job runs them, or a `skip` line when no 3.11 is found (the script's
-   docstring says where it looks); and semgrep, which scans the files as they are, untracked ones included. A finding
-   costs an edit now, and a rebuild of the commits at step 4. A change that adds or edits a file under `fixtures/` or
-   `config/mara.mock.yaml` also runs the whole suite (`scripts/check_local.py --only pytest`,
-   with the `HOME` `AGENTS.md` gives it) after `--only worktree` and before the review, as many tests read those files
-   through the seeded review; a failure is fixed before the review. For every other change, the whole suite waits for
-   step 4; mypy, and gitleaks over the commits, always wait for step 4. Then run each mutation list the change adds or
-   edits, and each one it touches through one of its focused test files (`scripts/mutate.py --lists-for origin/main
-   --through-tests` names those; step 4 says why), once, `scripts/mutate.py <list> --focused-only`, one after the other
-   and after `--only worktree` has ended (a mutation edits the files the checks read), and read each `CAUGHT` line as
-   step 4 says: where it failed, and its mark.
-   The run ends on the line of totals `scripts/mutate.py`'s docstring gives, its marks counted there. A `caught_by` that
-   misses its mutant, or a name that is not the fault its `new` makes, is fixed now, before the review, and not by a
-   rebuild after step 4; step 4 says what the end of an `(expected …)` mark asks. The other lists the change touches
-   wait for step 4. A list refused for the Python it needs (`needs Python <specifier>`, exit 2) runs with an
-   interpreter it takes, as step 4 says. Review that tree before the first commit, so a finding costs an edit
-   and not a rebuild: `mattpocock-skills:code-review` with `origin/main` as the fixed point, where the sub-agents read
-   `git -C <main checkout> diff origin/main` (two dots: the skill's three-dot form reads commits only; run `git add
-   -N <new file>` first, or the diff leaves new files out), the two axes reported apart. What the prompts say every time
-   is in `docs/agents/self-review.md`. A review you did not run is said so in the body. Then commit, each commit
-   passing the pre-commit hook (`scripts/hooks/pre-commit`, whose comment says what it runs), the version commit's
-   and a rebuild's commits included. `scripts/renumber.py`'s `git rebase --continue` runs no pre-commit hook; its `git
-   commit --amend` of the subject does, and when a check fails it stops with a traceback, the rebase done and the
-   commit under its old subject: fix it, then `git commit --amend`. `git commit --no-verify` skips the hook only for a
-   commit that changes no file the checks read, and the body says so. Product code in its own commit; its mutation
-   list and `tests/SEAMS.md` beside it. The version, its CHANGELOG
-   row and the demo page go in **the version commit** (`GLOSSARY.md`, which says what else a minor's holds), the
-   branch's last commit, which may hold nothing else and which `scripts/version_commit.py` makes (its docstring gives
-   its arguments and what it refuses):
-   `scripts/renumber.py` refuses (exit 2) a rebase that stops on a version commit with commits still to apply, so a
-   version commit in the middle is first moved to the end of the branch, by rebuilding it as below. Every count of tests
-   or mutations written down in the row and the body is what `scripts/change_counts.py --base origin/main` prints once
-   the change is done (`--worktree` before the commits), its `changed` split by hand into what the change did (its
-   docstring says why). A commit that touches a test file or a mutation list gives that script's two totals for the
-   commit alone, the numbers `--base HEAD --worktree` prints before the commit, each on a line of its own and its first
-   letter capitalised (`Tests: <n> added, <n> changed, <n> removed` and `Mutations: …`, in either order), the split by
-   hand in the sentences after them; a commit that touches neither gives no such line. Step 4's check `counts`
-   (`scripts/commit_counts.py`) holds each commit of the branch to that. To change a commit you have made without
-   `rebase -i` or `--amend`, start from a clean working tree (`git status --short` prints nothing): a fix you have not
-   committed is committed on the branch first, as a commit of its own (`git commit -am
-   <message>`, after `git add`, or the `git add -N` above, for a new file). Otherwise, after the rename, `git switch`
-   refuses a fix to a file of the branch and leaves you on `<name>-old`, and carries any other change to the rebuilt
-   branch, where the check below does not show it. Then rename the branch (`git branch -m <name> <name>-old`), cut
-   `<name>` again from the base the old branch was cut from (`git switch -c <name> $(git merge-base <name>-old
-   origin/main)`: a later `origin/main` waits for step 6's rebase), and rebuild the commits one by one with `git
-   checkout <name>-old -- <files>`, which takes each file from the old branch's last commit, the fix included (a file
-   the old branch deleted is not carried: `git rm` it). Check that `git diff <name>-old..HEAD` prints nothing, so the
-   rebuilt branch holds what the old one did; then delete the old one (`git branch -D <name>-old`). A branch already
-   pushed takes `git push --force-with-lease origin <name>`. To move work you have not committed to a branch cut again
-   from `origin/main` (the branch was cut from a stale base, say), carry it in a patch rather than the stash, whose
-   stack every worktree and session shares. With every new file of the change registered with `git add -N`, record the
-   change (`git diff HEAD --binary > scratch/move.patch`) and check that the patch holds all of it (`git apply -R
-   --check scratch/move.patch` exits 0) before anything is discarded: `git reset --hard -q` discards the work, and
-   deletes a file registered with `git add -N` from the disk too, so from there the patch is its only copy. Cut the
-   branch again (`git fetch`, `git switch -C <name> origin/main`: `-C` resets `<name>`, so it must hold no commit of
-   yours), bring the work back (`git apply --3way scratch/move.patch`), unregister what it staged (`git reset -q`) and
-   register the new files again (`git add -N`). Check that `git diff HEAD --binary | git patch-id --stable` prints what
-   `git patch-id --stable < scratch/move.patch` prints; the id leaves whitespace out, and differs when `origin/main`
-   changed lines beside the change: read `git diff HEAD` against the patch then. An apply that fails exits 1:
-   - a file both changed is marked `UU`, and a new file `origin/main` also added with other content `AA`, each with
-     conflict markers; one it added with the same content applies, and shows no change;
-   - a file of the change that `origin/main` deleted stops the whole apply before any file is written
-     (`error: <file>: does not exist in index`). Apply the rest
-     (`git apply --3way --exclude=<file> scratch/move.patch`). To keep the file, write its old version back from the
-     blob the `index <old>..` line of its part of the patch names (`git show <old> > <file>`, `git add <file>`) and
-     apply that part (`git apply --3way --include=<file> scratch/move.patch`); it is then one of the new files.
-
-   Resolve them, `git reset -q`, `git add -N` each new file, and read `git diff HEAD` against the patch, new files
-   included.
+   changes)); its docstring lists the checks of the group and what each reads. A finding costs an edit now, and a
+   rebuild of the commits at step 4. A change that adds or edits a file under `fixtures/` or `config/mara.mock.yaml`
+   also runs the whole suite (`scripts/check_local.py --only pytest`, with the `HOME` `AGENTS.md` gives it) after
+   `--only worktree` and before the review, as many tests read those files through the seeded review; a failure is fixed
+   before the review. For every other change, the whole suite waits for step 4; mypy, and gitleaks over the commits,
+   always wait for step 4. Then run each mutation list the change adds or edits, and each one it touches through one of
+   its focused test files (`scripts/mutate.py --lists-for origin/main --through-tests` names those; "Reading a catch"
+   (below) says why), once, `scripts/mutate.py <list> --focused-only`, one after the other and after `--only worktree`
+   has ended (a mutation edits the files the checks read), and read each `CAUGHT` line as "Reading a catch" (below)
+   says: where it failed, and its mark. The run ends on the line of totals `scripts/mutate.py`'s docstring gives, its
+   marks counted there. A `caught_by` that misses its mutant, or a name that is not the fault its `new` makes, is fixed
+   now, before the review, and not by a rebuild after step 4; "Reading a catch" (below) says what the end of an
+   `(expected …)` mark asks. The other lists the change touches wait for step 4. A list refused for the Python it needs
+   (`needs Python <specifier>`, exit 2) runs with an interpreter it takes (step 4 builds the 3.13 one). Review that tree
+   before the first commit, so a finding costs an edit and not a rebuild: `mattpocock-skills:code-review` with
+   `origin/main` as the fixed point, where the sub-agents read `git -C <main checkout> diff origin/main` (two dots: the
+   skill's three-dot form reads commits only; run `git add -N <new file>` first, or the diff leaves new files out), the
+   two axes reported apart. What the prompts say every time is in `docs/agents/self-review.md`. A review you did not run
+   is said so in the body. Then commit, each commit passing the pre-commit hook (`scripts/hooks/pre-commit`, whose
+   comment says what it runs), the version commit's and a rebuild's commits included. `scripts/renumber.py`'s
+   `git rebase --continue` runs no pre-commit hook; its `git commit --amend` of the subject does, and when a check fails
+   it stops with a traceback, the rebase done and the commit under its old subject: fix it, then `git commit --amend`.
+   `git commit --no-verify` skips the hook only for a commit that changes no file the checks read, and the body says so.
+   Product code in its own commit; its mutation list and `tests/SEAMS.md` beside it. The version, its CHANGELOG row and
+   the demo page go in **the version commit** (`GLOSSARY.md`, which says what else a minor's holds), the branch's last
+   commit, which may hold nothing else and which `scripts/version_commit.py` makes (its docstring gives its arguments
+   and what it refuses): `scripts/renumber.py` refuses (exit 2) a rebase that stops on a version commit with commits
+   still to apply, so a version commit in the middle is first moved to the end of the branch, by rebuilding it as
+   "Rebuilding a branch" (below) says. Every count of tests or mutations written down in the row and the body is what
+   `scripts/change_counts.py --base origin/main` prints once the change is done (`--worktree` before the commits), its
+   `changed` split by hand into what the change did (its docstring says why). A commit that touches a test file or a
+   mutation list gives that script's two totals for the commit alone, the numbers `--base HEAD --worktree` prints before
+   the commit, each on a line of its own and its first letter capitalised (`Tests: <n> added, <n> changed, <n> removed`
+   and `Mutations: …`, in either order), the split by hand in the sentences after them; a commit that touches neither
+   gives no such line. Step 4's check `counts` (`scripts/commit_counts.py`) holds each commit of the branch to that.
    Done when `scratch/self-review-<issue>/` holds `standards-report.md` and `spec-report.md`, and
    `standards-report-2.md` and `spec-report-2.md` after a second review, or `spec-report-2.md` (or the next free
    number) after a post-review fix that triggers a spec-only look (`docs/agents/self-review.md`), or the body says the
@@ -118,17 +79,13 @@ A change that becomes a pull request goes through these steps in order. Each end
 4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it, in a main checkout or a
    linked worktree; then `scripts/mutate.py --base origin/main`, whose tests hold no credential whatever environment it
    is run in (`tests/SEAMS.md`, "The credential guard"). Run it in the background, its output to
-   `scratch/mutate-<name>.log`: a change of a file many lists touch runs them all, past a foreground command's limit. It
-   refuses uncommitted or untracked non-ignored work, then runs in a throwaway git worktree of `HEAD` under `scratch/`
-   (linking `.mara-tools` when present and removing the worktree afterwards, so the main checkout is not edited while it
-   runs), focused and one after the other, each mutation list the committed change touches: the list itself, the file of
-   one of its mutations, or one of its focused test files (`--lists-for origin/main` prints the lists the working tree
-   touches and runs nothing). It ends on a `summary`: each list's last line, then the marked catches, the catches with
-   no `at:` and the `LEFT` lines of all of them, then the line of totals its docstring gives: the run's numbers the body
-   states as this step's, beside the counts of the change's tests and mutations `scripts/change_counts.py` gives (step
-   3). Re-run one list alone with `scripts/mutate.py <list> --focused-only`. A `SKIP` line of the summary is a list that
-   needs another Python, and `--python` runs it (`scripts/mutate.py`'s docstring says how). The 3.13 one is a venv built
-   once at `scratch/venv313` as CI's `tests-py313` job (`.github/workflows/mara-review.yml`) installs it:
+   `scratch/mutate-<name>.log`: a change of a file many lists touch runs them all, past a foreground command's limit.
+   Its docstring says what it refuses, where it runs and which lists it runs, and what its `summary` holds; the line of
+   totals the summary ends on gives the run's numbers the body states as this step's, beside the counts of the change's
+   tests and mutations `scripts/change_counts.py` gives (step 3). Re-run one list alone with
+   `scripts/mutate.py <list> --focused-only`. A `SKIP` line of the summary is a list that needs another Python, and
+   `--python` runs it (`scripts/mutate.py`'s docstring says how). The 3.13 one is a venv built once at `scratch/venv313`
+   as CI's `tests-py313` job (`.github/workflows/mara-review.yml`) installs it:
 
    ```sh
    python3.13 -m venv scratch/venv313
@@ -138,30 +95,12 @@ A change that becomes a pull request goes through these steps in order. Each end
    ```
 
    Then give the `--base` run `--python scratch/venv313/bin/python`. A mutation edits the files its list names (not only
-   `src/`), so never run two of these
-   at once. Done when every check `check_local.py` runs is `ok`, its osv scans included when `AGENTS.md` asks for them, and
-   every mutation of those lists is caught for the reason its name says. Of every other mutation of those lists, read
-   each marked catch and each `LEFT` line the summary gathers: a change of the code or of a test can make a `caught_by`
-   miss an old mutation. Of the endings of an `(expected …)` mark (**Marked catch**, `GLOSSARY.md`), `passes` asks for
-   the test or the `caught_by` to be fixed, the `caught_by` missing the fault; `pytest exit <n>`, for the `caught_by` to
-   name a test pytest runs.
-   For the mutations the change adds or edits, read where the test that caught each failed (third paragraph of "A
-   behaviour change commits its mutation list" in `CODING_STANDARDS.md`): it fails at the assertion its name gives, not
-   at a `TypeError`, an import error or an earlier assertion. `mutate.py` prints it on each `CAUGHT` line, `at:` and the
-   source line, and `results.json` holds it as `at` and `error`, beside `raised` (its docstring says when). For an
-   assertion that compares a whole output as two sequences, read the `At index <n> diff:` after `at:` (`first_diff`),
-   the first item that differs, as the same paragraph of `CODING_STANDARDS.md` says. Open the log its entry lists under
-   `logs` only for a marked catch (`GLOSSARY.md`), one with no `at:`, one whose line is not the assertion of the
-   mutation's name, or one whose first item that differs is not the item of that name. When to write an `error:` is in the same paragraph of
-   `CODING_STANDARDS.md`. Every mutation names the test meant to catch it (`caught_by`; `tests/test_mutation_lists.py`
-   fails on one that does not), so that a catch by another is marked: for a mutation you add, the test you mean it for,
-   not what a run happens to report. When a mutation breaks a check that several cases of a parametrized test hold,
-   name the test without its parameters, so that its alone run runs every case. A `LEFT <path>` line names a path git
-   status lists after a run that it did not before: once you know the run left it, and not someone working in the
-   checkout meanwhile, remove a file it added (`git status` shows `??`) and `git restore` one it changed or deleted.
-   A fix made after this step goes into the commit it belongs to (rebuild as in step 3, so the version commit stays
-   last) and this step runs again on the branch head; the numbers in the body are those of that run, and a fix the
-   sub-agents did not see is said so in the body.
+   `src/`), so never run two of these at once. Done when every check `check_local.py` runs is `ok`, its osv scans
+   included when `AGENTS.md` asks for them, and every mutation of those lists is caught for the reason its name says.
+   Read the catches as "Reading a catch" (below) says. A fix made after this step goes into the commit it belongs to,
+   rebuilt as "Rebuilding a branch" (below) says, so the version commit stays last, and this step runs again on the
+   branch head; the numbers in the body are those of that run, and a fix the sub-agents did not see is said so in the
+   body.
 5. **Write the body** to `scratch/pr-body-<name>.md` (`mattpocock-skills:pr`), in English, ending with the attribution
    line; check it for control characters (`.venv/bin/python scripts/control_chars.py --file
    scratch/pr-body-<name>.md`, exit 0). Show what the change does before and after, and what you did not run.
@@ -171,17 +110,19 @@ A change that becomes a pull request goes through these steps in order. Each end
    reproduced on the commit the issue was triaged on, and the new tests red on the base the branch was cut from). What
    you did not run includes the code no job of CI runs: the `win32` branches of the tests' stand-in tools, since CI runs
    no Windows job.
-6. **Push, open the pull request, watch it.** `git fetch` first: if `origin/main` moved, rebase; if the version was
-   taken, run `scripts/renumber.py`. `main` is `strict`: a branch that lacks the latest `origin/main` cannot merge, and
-   `--admin` does not get round that. Give the owner the push and `gh pr create` as one line, joined by `&&` so no pull
-   request opens when the push fails: `! git push -u origin <branch> && gh pr create --repo chinchiang/MultiAgentAlpha
-   --base main --head <branch> --title "<title>" --body-file scratch/pr-body-<name>.md`. Whether it ran is told by its
-   evidence (`docs/agents/owner-steps.md`, step 2). Here look at GitHub in any case, as what follows needs the pull
-   request: `git ls-remote origin refs/heads/<branch>` giving the SHA `git rev-parse HEAD` gives (it prints nothing, and
-   exits 0, for a branch that is not there), and `gh pr list --repo chinchiang/MultiAgentAlpha --head <branch> --state
-   all` the pull request. When GitHub does not show it, the step did not run (owner-steps.md, step 2): look once per
-   message. Then `.venv/bin/python scripts/pr_checks.py <n>` in the background. It waits until at least one check is
-   reported and none is pending, printing nothing on stdout until then, so what it prints is final:
+6. **Push, open the pull request, watch it.** Versions are fixed at merge time, not when the branch is cut; whether a
+   change takes a version, and which, is in `docs/CHANGELOG.md`, "版本規則". `git fetch` first: if `origin/main` moved,
+   rebase; if the version was taken, run `scripts/renumber.py`. `main` is `strict`: a branch that lacks the latest
+   `origin/main` cannot merge, and `--admin` does not get round that. Give the owner the push and `gh pr create` as one
+   line, joined by `&&` so no pull request opens when the push fails: `! git push -u origin <branch> && gh pr create
+   --repo chinchiang/MultiAgentAlpha --base main --head <branch> --title "<title>" --body-file
+   scratch/pr-body-<name>.md`. Whether it ran is told by its evidence (`docs/agents/owner-steps.md`, step 2). Here look
+   at GitHub in any case, as what follows needs the pull request: `git ls-remote origin refs/heads/<branch>` giving the
+   SHA `git rev-parse HEAD` gives (it prints nothing, and exits 0, for a branch that is not there), and
+   `gh pr list --repo chinchiang/MultiAgentAlpha --head <branch> --state all` the pull request. When GitHub does not
+   show it, the step did not run (owner-steps.md, step 2): look once per message. Then
+   `.venv/bin/python scripts/pr_checks.py <n>` in the background. It waits until at least one check is reported and none
+   is pending, printing nothing on stdout until then, so what it prints is final:
    - each check's state, and a `LOG` line for a job whose log cannot be read;
    - each tool's result line from the job logs (the script's docstring names the tools): `ok`, `NOT` with the step to
      read, or `MISS` when the logs hold fewer of the tool's steps than CI runs;
@@ -221,7 +162,61 @@ A change that becomes a pull request goes through these steps in order. Each end
    once `git merge-base --is-ancestor` says it is in main, and update the handoff (`docs/agents/issue-tracker.md`, "A
    rule a document already states", its item on an issue that closes).
 
-Versions are fixed at merge time, not when the branch is cut. Whether a change takes a version, and which, is in
-`docs/CHANGELOG.md`, "版本規則". A change that takes one bumps `mara.__version__`, adds its row and rebuilds the demo page
-with `scripts/build_workbench_demo.py`, all in the version commit, the branch's last (step 3), which for a minor holds
-more (`GLOSSARY.md`, **Version commit**).
+## Reading a catch
+
+Steps 3 and 4 read a run of `scripts/mutate.py` as follows. Every mutation the change adds or edits is read as below; of
+every other mutation of the lists the change touches, each marked catch and each `LEFT` line the summary gathers, as a
+change of the code or of a test can make a `caught_by` miss an old mutation (which is why a list touched through one of
+its focused test files runs). Of the endings of an `(expected …)` mark (**Marked catch**, `GLOSSARY.md`), `passes` asks
+for the test or the `caught_by` to be fixed, the `caught_by` missing the fault; `pytest exit <n>`, for the `caught_by`
+to name a test pytest runs.
+
+For the mutations the change adds or edits, read where the test that caught each failed: it fails at the assertion its
+name gives, not at a `TypeError`, an import error or an earlier assertion; the second and third paragraphs of "A
+behaviour change commits its mutation list" in `CODING_STANDARDS.md` say where it must fail, `first_diff` and `error:`
+included. `mutate.py` prints it on each `CAUGHT` line, `at:` and the source line, with `At index <n> diff:` after it for
+an assertion that compares a whole output as two sequences, and `results.json` holds it as `at` and `error`, beside
+`raised` (its docstring says when). Open the log its entry lists under `logs` only for a marked catch (`GLOSSARY.md`),
+one with no `at:`, one whose line is not the assertion of the mutation's name, or one whose first item that differs is
+not the item of that name. Every mutation names the test meant to catch it (`caught_by`; `tests/test_mutation_lists.py`
+fails on one that does not), so that a catch by another is marked: for a mutation you add, the test you mean it for,
+not what a run happens to report. When a mutation breaks a check that several cases of a parametrized test hold, name
+the test without its parameters, so that its alone run runs every case. A `LEFT <path>` line names a path git status
+lists after a run that it did not before: once you know the run left it, and not someone working in the checkout
+meanwhile, remove a file it added (`git status` shows `??`) and `git restore` one it changed or deleted.
+
+## Rebuilding a branch
+
+To change a commit you have made without `rebase -i` or `--amend`, start from a clean working tree (`git status --short`
+prints nothing): a fix you have not committed is committed on the branch first, as a commit of its own (`git commit -am
+<message>`, after `git add`, or the `git add -N` of step 3, for a new file). Otherwise, after the rename, `git switch`
+refuses a fix to a file of the branch and leaves you on `<name>-old`, and carries any other change to the rebuilt
+branch, where the check below does not show it. Then rename the branch (`git branch -m <name> <name>-old`), cut
+`<name>` again from the base the old branch was cut from (`git switch -c <name> $(git merge-base <name>-old
+origin/main)`: a later `origin/main` waits for step 6's rebase), and rebuild the commits one by one with `git
+checkout <name>-old -- <files>`, which takes each file from the old branch's last commit, the fix included (a file
+the old branch deleted is not carried: `git rm` it). Check that `git diff <name>-old..HEAD` prints nothing, so the
+rebuilt branch holds what the old one did; then delete the old one (`git branch -D <name>-old`). A branch already
+pushed takes `git push --force-with-lease origin <name>`.
+
+To move work you have not committed to a branch cut again from `origin/main` (the branch was cut from a stale base,
+say), carry it in a patch rather than the stash, whose stack every worktree and session shares. With every new file of
+the change registered with `git add -N`, record the change (`git diff HEAD --binary > scratch/move.patch`) and check
+that the patch holds all of it (`git apply -R --check scratch/move.patch` exits 0) before anything is discarded:
+`git reset --hard -q` discards the work, and deletes a file registered with `git add -N` from the disk too, so from
+there the patch is its only copy. Cut the branch again (`git fetch`, `git switch -C <name> origin/main`: `-C` resets
+`<name>`, so it must hold no commit of yours), bring the work back (`git apply --3way scratch/move.patch`), unregister
+what it staged (`git reset -q`) and register the new files again (`git add -N`). Check that
+`git diff HEAD --binary | git patch-id --stable` prints what `git patch-id --stable < scratch/move.patch` prints; the id
+leaves whitespace out, and differs when `origin/main` changed lines beside the change: read `git diff HEAD` against the
+patch then. An apply that fails exits 1:
+- a file both changed is marked `UU`, and a new file `origin/main` also added with other content `AA`, each with
+  conflict markers; one it added with the same content applies, and shows no change;
+- a file of the change that `origin/main` deleted stops the whole apply before any file is written
+  (`error: <file>: does not exist in index`). Apply the rest
+  (`git apply --3way --exclude=<file> scratch/move.patch`). To keep the file, write its old version back from the
+  blob the `index <old>..` line of its part of the patch names (`git show <old> > <file>`, `git add <file>`) and
+  apply that part (`git apply --3way --include=<file> scratch/move.patch`); it is then one of the new files.
+
+Resolve them, `git reset -q`, `git add -N` each new file, and read `git diff HEAD` against the patch, new files
+included.
