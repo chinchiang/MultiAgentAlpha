@@ -50,11 +50,15 @@ item's marker, `#` to `######`, a word starting `>`, `|`, `<`, a fence's three b
 one closing it with `**:`, held as one) and the word before it, so no line but the first starts a block; a word ending
 in a backslash and the word after it, which would be a hard line break; two East Asian wide characters a space parts;
 and, first in the paragraph, the words that would start a block and the first word after them that would not, so the
-first line starts no block of its own. A line holding such a unit may run past the width. A paragraph, range or
-docstring this has rewrapped, rewrapped again at the same width, is unchanged. It refuses a paragraph (or range) whose
-wrapping would change more than its line breaks and spaces: one with a hard line break (a line, not its last, ending in
-two spaces or a backslash), one where a line ends and the next begins with an East Asian wide character, which a space
-would part, and one whose words, joined on its first line, would make that line a glossary term's line alone.
+first line starts no block of its own. No line break the rewrap makes parts an inline code span, a run of backticks up
+to the next run of as many, paired over the whole paragraph when a range is rewrapped (as CommonMark reads one: a
+backtick after an odd number of backslashes opens none, nor does a run no such run follows), its spaces kept, so a
+command in backticks can be copied from one line; one that crosses a line a range keeps stays parted there. A line
+holding such a unit may run past the width. A paragraph, range or docstring this has rewrapped, rewrapped again at the
+same width, is unchanged. It refuses a paragraph (or range) whose wrapping would change more than its line breaks and
+spaces: one with a hard line break (a line, not its last, ending in two spaces or a backslash), one where a line ends
+and the next begins with an East Asian wide character, which a space would part, and one whose words, joined on its
+first line, would make that line a glossary term's line alone.
 
 It writes the file in place and prints `<file>: lines <a>-<b> rewrapped`, the lines before they were rewrapped (the
 paragraph's, the `--lines` range's, or lines `a` to `b` of `--from`), or `already wrapped` when nothing changed
@@ -99,6 +103,7 @@ NO_PARAGRAPH = ((HEADING, "a heading"), (TABLE_ROW, "a table row"), (QUOTE, "a b
 BLOCK_WORD = re.compile(rf"(?:[-*+]|\d+[.)]|#{{1,6}})$|[>|<]|```|~~~|[-=*_]+$|{TERM}$|{FIELD}$")
 HARD_BREAK = re.compile(r"(  |\\)$")
 SPACES = re.compile(r"( +)")
+BACKTICKS = re.compile(r"`+")
 CODE_INDENT = 4  # the indent of an indented code block
 LINE_RANGE = re.compile(r"^(\d+)-(\d+)$")
 STRING_OPEN = re.compile(r'^([rRuUbBfF]{0,2}("""|\'\'\'|"|\'))')
@@ -191,13 +196,38 @@ def _glossary_words(tokens: list[str]) -> list[str]:
     return out
 
 
-def _units(text: str) -> list[str]:
+def _code_spans(text: str) -> list[tuple[int, int]]:
+    """Where `text`'s inline code spans lie, as CommonMark reads them: a run of backticks up to the next run of as many,
+    both included. A run's first backtick after an odd number of backslashes is escaped and opens nothing, and a run no
+    such run follows opens no span."""
+    runs = [(m.start(), m.end()) for m in BACKTICKS.finditer(text)]
+    spans, i = [], 0
+    while i < len(runs):
+        start, end = runs[i]
+        start += (start - len(text[:start].rstrip("\\"))) % 2  # an escaped backtick is no part of the opening run
+        close = next((j for j in range(i + 1, len(runs)) if runs[j][1] - runs[j][0] == end - start), None)
+        if start == end or close is None:  # a lone escaped backtick, or a run nothing closes
+            i += 1
+            continue
+        spans.append((start, runs[close][1]))
+        i = close + 1
+    return spans
+
+
+def _units(text: str, spans: list[tuple[int, int]] | None = None) -> list[str]:
     """The units of `text`: its words (a glossary term of several words being one, _glossary_words),
-    those no line break may part kept as one, with the spaces between them."""
-    tokens = _glossary_words(SPACES.split(text.strip()))  # word, spaces, word, ...
+    those no line break may part kept as one, with the spaces between them; no line break parts a code span, those
+    of `spans` (where they lie in `text`, which may begin inside one) or else those `text` holds."""
+    lead = len(text) - len(text.lstrip(" "))
+    text = text.strip()
+    tokens = _glossary_words(SPACES.split(text))  # word, spaces, word, ...
+    spans = _code_spans(text) if spans is None else [(start - lead, end - lead) for start, end in spans]
     units, first_words = [tokens[0]], [tokens[0]]
+    at = len(tokens[0])  # where the next gap starts in `text`
     for gap, word in zip(tokens[1::2], tokens[2::2], strict=True):
-        if len(gap) > 1 or _held(units[-1], word, first_words=first_words if len(units) == 1 else None):
+        in_span = any(start < at < end for start, end in spans)
+        at += len(gap) + len(word)
+        if len(gap) > 1 or in_span or _held(units[-1], word, first_words=first_words if len(units) == 1 else None):
             units[-1] += gap + word
             if len(units) == 1:
                 first_words.append(word)
@@ -218,10 +248,11 @@ def _greedy(units: list[str], first_width: int, rest_width: int) -> list[list[st
     return rows
 
 
-def _fill(first_prefix: str, rest_prefix: str, text: str, width: int, closing: str = "") -> list[str]:
+def _fill(first_prefix: str, rest_prefix: str, text: str, width: int, closing: str = "",
+          spans: list[tuple[int, int]] | None = None) -> list[str]:
     """The units of `text` as lines, greedily at `width`, the first after `first_prefix`, the others after
-    `rest_prefix`, with `closing` attached to the last unit."""
-    units = _units(text)
+    `rest_prefix`, with `closing` attached to the last unit; `spans` as _units takes them."""
+    units = _units(text, spans)
     if closing:
         units[-1] += closing
     rows = _greedy(units, width - len(first_prefix), width - len(rest_prefix))
@@ -284,11 +315,18 @@ def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, 
     first_prefix = (open_prefix if lo == 0 and open_prefix else pad) + lines[lo][:indent]
     rest_prefix = pad + " " * indent
 
+    texts = [line[indent:].rstrip() for line in lines]
+
     def joined(upto: int) -> str:  # the text of lines lo to upto, as one line
-        return " ".join(line[indent:].rstrip() for line in lines[lo:upto + 1])
+        return " ".join(texts[lo:upto + 1])
+
+    # the paragraph's code spans, paired over all of it (a range may begin inside one), where they lie in joined()
+    before = len(" ".join(texts[start:lo])) + (lo > start)
+    spans = [(s - before, e - before) for s, e in _code_spans(" ".join(texts[start:end + 1]))]
 
     def rewrap(upto: int) -> list[str]:  # lines lo to upto rewrapped
-        return _fill(first_prefix, rest_prefix, joined(upto), width, close_suffix if upto == len(lines) - 1 else "")
+        return _fill(first_prefix, rest_prefix, joined(upto), width, close_suffix if upto == len(lines) - 1 else "",
+                     spans)
 
     if from_line is not None:  # until a new line ends where an old line ended (the module's docstring says where)
         whole = rewrap(end)
