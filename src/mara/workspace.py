@@ -7,6 +7,31 @@ otherwise; so do the defaults of `mara review --config/--out`. A review whose wo
 trivy database, config file or output directory lies inside the review target is refused: run as
 `cd target && mara review .` (or a CI job reviewing its own checkout), the reviewed repository would
 supply the binaries the runner executes, the evidence the policies trust and the config itself.
+
+The commands `review`, `export-summary`, `check-config` and `serve` read the environment once and hand the workspace
+down, and so does each script under scripts/ that reads it, in its `main`. The tool runner, the version lock it reads,
+the semgrep rules, the CSP driver, the trivy cache, the OSV database, the cosign commands of the ML-BOM, the environment
+page's trivy state and a relative path (`resolve`) use the workspace or root they are given, with no default. The config
+loader, the policies P7 and P8 and the readers of the ML-BOM, the human-queue backlog, the training register, a
+calibration sample and the standby configs of the model-swap drill status (`drill_status`) take it with no default. A
+pipeline takes the root it is given, else the environment's (`root`); it, the environment page, the path checks of an
+invocation and the environment of a workbench child take from the environment only the tool directory, the trivy cache
+and the OSV database (a workbench child inherits MARA_OSV_CACHE_DIR as it is); a pipeline reads them when it is built,
+and its tool runner and the check against the target use that one value (`Pipeline.workspace`). A config is built
+without reading any workspace; P7 and P8 read the ML-BOM, its bundle and the Evidence record of the one `load_config` is
+given. The checks of scripts/governance_check.py may be left without a workspace and then read the environment's; so do
+the trusted CA bundle of a model endpoint and the freshness bound of the trivy database, which read the root of the
+environment's workspace (`root`). So does `mara.mlbom.verify_signature`, which is given a root but takes its tool
+directory from the environment's workspace (`Workspace.from_env()`).
+
+In src/mara, a parameter that holds the root is named `root` and one that holds a `Workspace` is named `workspace` (the
+maintenance scripts and some tests still name a root `workspace`). scripts/code_scanning_prep.py's `--workspace` option
+and its `workspace` parameters name the checkout of the repository being scanned, which the locations of a SARIF file
+are made relative to: not a MARA workspace, and the script reads none.
+
+GLOSSARY.md terms: MARA workspace. It follows no ADR of its own. Not pure: `Workspace.from_env`, `root` and
+`resolve_user_path` read the environment and resolve against the file system, and `check_outside` resolves paths
+against it.
 """
 
 from __future__ import annotations

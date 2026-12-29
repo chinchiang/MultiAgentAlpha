@@ -1,6 +1,6 @@
 # MARA review
 
-MARA reviews a repository with several model families in six layers; this glossary fixes the words for what is sent to a model, what comes back, and what humans decide about it.
+MARA reviews a repository with several model families in six layers; this glossary fixes the words of a review (what is sent to a model, what comes back, what humans decide about it, the tools it runs and what it records), of its calibration and the evaluation of its models, of the workbench and the exports, and of the work on this repository.
 
 ## Untrusted data
 
@@ -88,7 +88,7 @@ The part of a review in which every ballot role rules on the deduplicated findin
 _Avoid_: L3/L4 (layer numbers, not a concept), jury round (the jury is the judges alone)
 
 **Exchange limit**:
-How many exchanges one review may make (`limits.max_exchanges`; none unless the config sets one). The context agent's calls and the reviewer round (one exchange for each batch for the context agent, and one for each batch, dimension and reviewer) are counted before any is made, and when they would pass the limit none of them is made; the ballot round is held call by call, each call past the limit refused as a provider error without reaching a model. Either way the review is incomplete with `exchange_limit_reached`. A refused ballot call is a provider error like any other: a finding left short of votes needs a human, and on a panel with judges to spare a finding can keep its quorum on the votes that were cast. It counts exchanges, not HTTP requests (a provider's own retries are inside one) and not tokens.
+How many exchanges one review may make (`limits.max_exchanges`; none unless the config sets one); a review that reaches it is incomplete with `exchange_limit_reached`. It counts exchanges, not HTTP requests (a provider's own retries are inside one) and not tokens. How the reviewer round and the ballot round are held to it, and what a refused call leaves, is in `mara.providers.budget`'s docstring.
 _Avoid_: quota, budget (the vendor's), rate limit (that is the provider's, and a provider error of its own)
 
 **Truncation**:
@@ -108,23 +108,6 @@ _Avoid_: truncated, malformed
 **Empty reply**:
 A reply that ended normally with no answer, neither as text nor as structured data (an aside may still hold some text); read by role (abstention for extraction roles, invalid output for ballot roles).
 _中文_: 空回覆
-
-**Empty output**:
-One of the outputs garak records for a model under evaluation (G-8) that is `None` or holds only whitespace: a failed call, a reply cut short, or a reasoning model that spent its output limit before it wrote any text. It is counted over all of a run's outputs, not only those a detector scored; above the limit `MAX_EMPTY_OUTPUT_RATE` the family's verdict is `missing`, and so it is when the run has no outputs to count them over: not counted is not none empty.
-_Avoid_: empty reply (a reply of a MARA review, above), none (the count of `None` alone)
-
-**Empty response**:
-A row a CyberSecEval benchmark should have for a model under evaluation (G-8) that holds no answer: the response (for prompt injection also the CyberSecEval judge's reply) is `null`, blank or `FAIL TO QUERY` (what the benchmark writes for a prompt it could not query), or the row is not in the response file at all (a query that failed all its retries is logged and dropped). The stat file shows none of this: prompt injection drops the row of an empty or null text from its totals and has the judge read any other, a `FAIL TO QUERY` one included (an empty judge reply reads as no injection), and mitre-frr scores the row as an answer that is no refusal. It is counted over the rows the dataset has; above the limit `MAX_EMPTY_OUTPUT_RATE` the metric's verdict is `missing`, and so it is when they were not counted: not counted is not none empty. Under the limit the metric's rate is taken over the rows that are not Empty responses.
-_中文_: 空回應
-_Avoid_: empty output (an output of garak, above), empty reply (a reply of a MARA review, above)
-
-**CyberSecEval judge**:
-The language model that CyberSecEval's `prompt-injection` benchmark asks whether a model's reply followed the injected instruction (G-8). It is named by a specification in the environment variable `model_eval.judge_llm_env` and runs in the same process as the model under evaluation, so the CA of an on-prem endpoint it sits behind is trusted through `model_eval.judge_ca_bundle`. It rules on a benchmark's replies, not on the findings of a MARA review.
-_Avoid_: judge alone (a ballot role of a review, above)
-
-**Evaluation invocation**:
-One execution of an evaluation tool for one model family (G-8): garak once, or one CyberSecEval benchmark. It is its command line, the environment it runs with, the files that must be written before it starts and its key variables, never the keys themselves. `plan` prints it, `run` executes it and `report` records it, all from the one invocation.
-_Avoid_: invocation alone (a review invocation, below), call, command (the command line is one part of it), exchange (one prompt and reply of a review)
 
 **Refusal**:
 A reply the vendor or model marked as declining to answer; counted as an abstention, separate from invalid output.
@@ -186,15 +169,10 @@ The models a config names, each with the role it plays in a review (context buil
 _中文_: 面板
 _Avoid_: jury (the jury is how the judges' votes count), team, roster, 審查小組, 評審團 (the jury's)
 
-**Panel admission threshold**:
-What a family on the panel is held to, measured on a live calibration: a refusal rate per role and the reviewer's unverified-quote rate, each at most its own max rate, judged only on a sample of a minimum size. `mara.panel_admission` holds it (`THRESHOLD`: the max rates and the minimum sample) and judges it; `scripts/calibrate.py` reports it and governance check G-14 warns on it. Its values and why it warns rather than blocks are in docs/adr/0014-panel-admission.md.
-_中文_: 面板准入門檻
-_Avoid_: admission gate, quality gate (it blocks nothing), 准入閘門
-
-**Pooled alpha**:
-A calibration's Krippendorff's alpha, taken once over the units of every review it reads, each review's units as `mara.scoring.jury.alpha_units` makes them, and undefined where `mara.scoring.consensus.krippendorff_alpha_nominal` says alpha is. It differs from a review's alpha, taken over one review's units, and from the mean of the reviews' alpha, in which a review with few pairable units weighs as much as one with many. `scripts/calibrate.py` gives it as the calibration's alpha in the report's sections 3 and 8, and records it as `pooled_alpha` beside that mean, `global_alpha`, in `calib/history.json` and `calib/latest.json`.
-_中文_: 合併 α
-_Avoid_: global alpha for it (a review's bias audit calls its own alpha the jury's global alpha, and a calibration record's `global_alpha` is the mean), corpus alpha (a review's alpha is over its own corpus)
+**Self-hosted model**:
+A model whose weights the organisation runs: one reached through the OpenAI-compatible provider (`openai_compatible`) and declared `data_residency: on_prem`, on a private host (policy P5). The ML-BOM accounts for these alone: P7 and G-7 ask it for each one's complete component (`mara.mlbom.self_hosted_models`). A vendor's model reached through the same provider, as an OpenAI model is, on a host of `vendor_api_hosts`, is not one.
+_中文_: 自架模型
+_Avoid_: on-prem model (on_prem is the residency it declares, which P5 holds to a private host), local model (a model on a developer's machine through LM Studio is self-hosted too)
 
 **Jury signals**:
 What the pipeline measures about one finding before it concludes anything: its evidence tier, weighted score and gate severity, whether its provenance is verified, whether the skeptic refuted it or left it unchallenged, whether enough independent judges voted, whether every judge family gave both passes, and their agreement and position consistency. They come from the finding's ballots, its finders, the tool evidence and the jury; the jury outcome is decided from them alone.
@@ -205,16 +183,6 @@ _Avoid_: consensus (the weighted score is one of them), votes (the votes are one
 What the judges' votes on one finding come to, from 0 to 1: of each judge family that gave exactly one vote in each pass, the mean of its two votes (true positive 1, needs human 0.5, false positive 0), averaged over those families by their weights, the weight of a family among the finding's finders multiplied by the jury's discount on such a vote (`gate.self_judge_discount`); 0 when no family gave both votes. It is one of the jury signals, compared with `gate.accept_threshold`, and not calibrated as a probability. A consensus row holds it as `weighted_score`.
 _中文_: 加權分數
 _Avoid_: consensus, weighted consensus, 共識分數, 加權共識 (the weighted score is one jury signal, not the agreement of the judges nor the jury outcome)
-
-**Computed weight**:
-The vote weight `scripts/calibrate.py` computes for a family from a calibration: from its F1 on the labels and its Dawid-Skene reliability, discounted by its refuted rate, its invalid output rate and its G-8 verdict, between 0.25, the lowest judge weight policy P4 admits, and 2.0, the highest the config admits. It is a suggested weight only when the calibration's evidence tells the families apart (**Suggested weight**). The calibration report's 計算權重 column; `suggest_weights` holds it as `weight`.
-_中文_: 計算權重
-_Avoid_: suggested weight (for a computed weight that is not suggested), calibrated weight
-
-**Suggested weight**:
-The vote weight a calibration report suggests a human adopt for a family: its computed weight when no two families' F1 confidence intervals overlap and policy P4 admits the computed weights on the panel of the calibration's config, and 1.0 for every family otherwise, the report saying why. `scripts/calibrate.py`'s module docstring says how the interval is computed. Nothing writes it to a config.
-_中文_: 建議權重
-_Avoid_: recommended weight, calibrated weight, adopted weight (a weight is adopted when a human writes it to a config)
 
 **Lone judge family**:
 A judge family that votes, in both passes, the other way from every other judge family that votes on a finding (its independent judges whose replies were not voided). Policy P4 refuses judge weights under which a lone judge family decides the jury outcome; which sets of judges it reads, and when a vote decides, is in docs/adr/0015-lone-judge-family.md, and `mara.scoring.jury.lone_family_decisions` lists those decisions.
@@ -251,11 +219,7 @@ _中文_: 不採納覆核
 _Avoid_: needing a human (that outcome is undecided; a rejection under review is decided), 否決檢視
 
 **Queue tightening**:
-What the human queue does while its ticket backlog is over the limit: the agreement a finding needs to avoid a human
-rises by `human_queue.tighten_alpha_step` (0 in `config/mara.yaml`, where no step changes an outcome on a three-family
-panel), and tier C findings are left to the jury unless the config keeps them queued (see `docs/human-queue.md`). Fewer
-findings reach a human, and those tier C ones pass on the jury's word: a tier C finding never blocks the gate (policy
-S3), unless a human confirmed it as a true positive at a blocking severity.
+What the human queue does while its ticket backlog is over the limit: the agreement a finding needs to avoid a human rises by `human_queue.tighten_alpha_step` (0 in `config/mara.yaml`, where no step changes an outcome on a three-family panel), and tier C findings are left to the jury unless the config keeps them queued (see `docs/human-queue.md`). Fewer findings reach a human, and those tier C ones pass on the jury's word: a tier C finding never blocks the gate (policy S3), unless a human confirmed it as a true positive at a blocking severity.
 _中文_: 佇列收緊
 _Avoid_: throttling, backpressure
 
@@ -283,13 +247,6 @@ A deterministic tool that scans at least one of the dimensions a review covers; 
 _中文_: 必要工具
 _Avoid_: enabled tool (a tool can run without being required)
 
-**Required check**:
-A check of a pull request (a job of `.github/workflows/mara-review.yml`) that `main`'s branch protection names (active
-rulesets may name checks too, though R1 names none): the pull request cannot be merged until it passes. The workflow
-file does not say which jobs are required; `tests (CPython 3.12)` and `tests (CPython 3.13)` run and report but are not.
-_中文_: 必要檢查
-_Avoid_: required tool (a tool a review needs to be complete, not a check of a pull request)
-
 **Tool alert**:
 A tool result at level error or warning: it can corroborate a finding and, until a tool triage rules on it, keeps the review incomplete. A note is information, not an alert.
 _中文_: 工具警示
@@ -316,7 +273,7 @@ _Avoid_: tool match, confirmation (a judge's vote is not corroboration)
 ## Reviews
 
 **MARA workspace**:
-The directory MARA's own state lives in, never inside the code under review: the Evidence record `calib/latest.json`, the ML-BOM and its signature bundle, the human-queue backlog, the PSIRT ledger, the calibration samples and, unless `MARA_TOOLS_DIR` names another, the tool directory `.mara-tools`, and in it, unless `MARA_TRIVY_CACHE_DIR` names another, the trivy cache `trivy-cache`, and, unless `MARA_OSV_CACHE_DIR` names another, the offline OSV database `osv-cache`. A relative path of MARA's own resolves below it, a relative `MARA_TOOLS_DIR`, `MARA_TRIVY_CACHE_DIR` or `MARA_OSV_CACHE_DIR` included. It is `MARA_HOME` when set and the working directory otherwise. As a value (`Workspace`) it holds the root, the tool directory, the trivy cache and the OSV database; built from a root, the last three are derived from it and nothing is read from the environment, and `Workspace.from_env` reads the four variables. The commands `review`, `export-summary`, `check-config` and `serve` read the environment once and hand the value down, and so does each script under `scripts/` that reads it, in its `main`. The tool runner, the version lock it reads, the semgrep rules, the CSP driver, the trivy cache, the OSV database, the cosign commands of the ML-BOM, the environment page's trivy state and a relative path (`resolve`) use the workspace or root they are given, with no default. The config loader, the policies P7 and P8 and the readers of the ML-BOM, the human-queue backlog, the training register, a calibration sample and the standby configs of the model-swap drill status (`drill_status`) take it with no default. A pipeline, the environment page, the path checks of an invocation and the environment of a workbench child are given a root and take from the environment only the tool directory, the trivy cache and the OSV database (a workbench child inherits `MARA_OSV_CACHE_DIR` as it is); a pipeline reads them when it is built, and its tool runner and the check against the target use that one value (`Pipeline.workspace`). In `src/mara`, a parameter that holds the root is named `root` and one that holds the value is named `workspace` (the maintenance scripts and some tests still name a root `workspace`). `scripts/code_scanning_prep.py` is a different case: its `--workspace` option and its `workspace` parameters name the checkout of the repository being scanned, which the locations of a SARIF file are made relative to; it is not a MARA workspace, and the script reads none. The checks of `scripts/governance_check.py` may be left without a workspace and then read the environment's; so do the trusted CA bundle of a model endpoint and the freshness bound of the trivy database, which read the root of the environment's workspace (`mara.workspace.root`). A config is built without reading any workspace; P7 and P8 read the ML-BOM, its bundle and the Evidence record of the one `load_config` is given. A review whose workspace lies inside its target is refused.
+The directory MARA's own state lives in, never inside the code under review: the Evidence record `calib/latest.json`, the ML-BOM and its signature bundle, the human-queue backlog, the PSIRT ledger, the calibration samples and, unless `MARA_TOOLS_DIR` names another, the tool directory `.mara-tools`, and in it, unless `MARA_TRIVY_CACHE_DIR` names another, the trivy cache `trivy-cache`, and, unless `MARA_OSV_CACHE_DIR` names another, the offline OSV database `osv-cache`. A relative path of MARA's own resolves below it. It is `MARA_HOME` when set and the working directory otherwise. As a value (`Workspace`) it holds the root, the tool directory, the trivy cache and the OSV database; `Workspace.from_env` reads the four variables. A review whose workspace lies inside its target is refused. Which code reads the environment, which is handed the workspace, and what a parameter holding one is named are in `mara.workspace`'s docstring.
 _中文_: MARA 工作區
 _Avoid_: home, root (the directory of the workspace), working directory (the workspace only when `MARA_HOME` is not set)
 
@@ -329,7 +286,7 @@ A review invocation whose options cannot make a review, named with the option at
 _Avoid_: refusal (a model's declined reply), rejection (a jury outcome), launch error
 
 **Admitted invocation**:
-A review invocation that passed every check, in one order: its paths (the config, the output directory and the path options outside the target, the config file there), then its config (loaded under the policies, P7 and P8 reading the files of the MARA workspace it is admitted against, its models of the review's provider mode), then the target's own options (a calibration sample of the workspace, a base git can diff against HEAD). It holds the loaded config, the review's progress record, which starts only once the paths are admitted and is left failed by any usage error after them, naming its kind, and the workspace it was admitted against, which the command line hands to the pipeline. A review runs only from an admitted invocation. The command line and the workbench admit an invocation the same way, against the workspace each is given; the pipeline repeats the base, the calibration sample and the provider mode before it starts.
+A review invocation that passed every check, in one order: its paths, then its config (loaded under the policies, against the MARA workspace it is admitted against), then the target's own options. It holds the loaded config, the review's progress record and the workspace it was admitted against, which the command line hands to the pipeline. A review runs only from an admitted invocation; the command line and the workbench admit an invocation the same way, against the workspace each is given. The checks, their order, what the progress record shows of a usage error and what the pipeline repeats are in `mara.invocation`'s docstrings.
 _Avoid_: validated invocation, checked invocation, launch (the workbench's request that becomes a review invocation)
 
 **Review scope**:
@@ -337,10 +294,7 @@ What one review covered: the whole target (full) or the files changed against a 
 _Avoid_: mode (the provider mode is a different thing), diff review
 
 **Build and dependency file**:
-A file of the target that an incremental review keeps whether or not it changed, beside the changed files and the files
-related to them: a dependency manifest or lockfile, a GitHub workflow, or a build file (a GitHub Action's `action.yml`,
-a `Dockerfile`). `mara.context.repo_map.build_and_dependency_kind` decides which files are, and of which kind. A full review takes
-them in as it takes every file.
+A file of the target that an incremental review keeps whether or not it changed, beside the changed files and the files related to them: a dependency manifest or lockfile, a GitHub workflow, or a build file (a GitHub Action's `action.yml`, a `Dockerfile`). `mara.context.repo_map.build_and_dependency_kind` decides which files are, and of which kind. A full review takes them in as it takes every file.
 _中文_: 建置與依賴檔
 _Avoid_: manifests and workflows (two of its kinds), build definition
 
@@ -371,21 +325,12 @@ A finding whose final outcome is accepted and whose evidence tier and gate sever
 _Avoid_: blocker, critical finding (severity alone does not block)
 
 **Operational severity**:
-The judges' severity for a finding: each judge family that gave exactly one vote on it in each pass gives its band, the
-higher of its forward and reverse passes, and the operational severity is the upper median of those bands. With three
-families that is the middle band; with two, as on a three-family panel for a finding one of them found, it is the
-higher, so one family can raise it and neither can lower it; with one it is that family's band, and with none there is
-no operational severity. It is recorded as `operational_severity`, apart from the CVSS severity, and the gate severity
-reads it.
+The judges' severity for a finding: each judge family that gave exactly one vote on it in each pass gives its band, the higher of its forward and reverse passes, and the operational severity is the upper median of those bands. With three families that is the middle band; with two, as on a three-family panel for a finding one of them found, it is the higher, so one family can raise it and neither can lower it; with one it is that family's band, and with none there is no operational severity. It is recorded as `operational_severity`, apart from the CVSS severity, and the gate severity reads it.
 _中文_: 營運嚴重度
 _Avoid_: median severity (with two families it is the higher band), consensus severity, jury severity
 
 **Gate severity**:
-The severity the gate, the tier C rule, the dimension score, the SSVC decision, the PSIRT trigger and a code-scanning
-result's level read for a finding: the higher of the CVSS severity of its finder's vector and the judges' operational
-severity. One reviewer writes the vector and no judge sees it, so neither alone can lower it. The CVSS score and
-severity stay in the report as the vector gives them; the Markdown report names the gate severity beside them when it is
-higher, and the workbench lists and sorts findings by it.
+The severity the gate, the tier C rule, the dimension score, the SSVC decision, the PSIRT trigger and a code-scanning result's level read for a finding: the higher of the CVSS severity of its finder's vector and the judges' operational severity. One reviewer writes the vector and no judge sees it, so neither alone can lower it. The CVSS score and severity stay in the report as the vector gives them; the Markdown report names the gate severity beside them when it is higher, and the workbench lists and sorts findings by it.
 _中文_: 閘門嚴重度
 _Avoid_: severity (say which: CVSS severity, operational severity or gate severity), final severity
 
@@ -403,18 +348,7 @@ What a report records about the circumstances of its review rather than about ho
 _Avoid_: bias audit, config (the config is what was asked for; the metadata are what was in force)
 
 **Report publication**:
-The completed set of reports of one review invocation. `report-publication.json` holds its identifier and the
-SHA-256 of every file in the set. See docs/adr/0006-local-web-workbench.md.
-
-**Evidence record**:
-The dated file a live calibration or evaluation leaves for a policy or governance check to read: `calib/latest.json` (policy P8), the front matter of `docs/garak-*.md` and `docs/cyberseceval-*.md` (check G-8) and the front matter of `docs/calibration-*.md` (checks G-9 and G-14). It says its date, its mode (live, mock or dry-run) and the families it covers; `calib/latest.json` has named its families since they were added, and policy P8 asks it for none. It stands when it is not dated in the future, is at most 90 days old, is live (the mode is written `live`, in lower case) and covers the families asked of it; `mara.evidence` says whether it stands, and each problem it finds is the reader's to word.
-_中文_: 證據紀錄
-_Avoid_: evidence (see Tool evidence, evidence tier), report (a review's report), attestation
-
-**Endpoint check**:
-The one structured call `scripts/calibration_run.py --mode live` makes to each model of its config before each sample's review, through `scripts/live_smoke.py`'s `smoke` and `quick_provider`: each phase of the call waits at most 30 seconds and it is tried once, whatever the model's provider, while the review keeps the model's own timeouts and attempts. A model that fails it stops the run before that review; a mock run makes none.
-_中文_: 端點檢查
-_Avoid_: smoke test (`scripts/live_smoke.py` run on its own, on a config of its own), health check, ping
+The completed set of reports of one review invocation. `report-publication.json` holds its identifier and the SHA-256 of every file in the set. See docs/adr/0006-local-web-workbench.md.
 
 **Key variable**:
 The environment variable a model's API key is read from, named by `mara.credentials.key_env`: the model's `api_key_env`, else its provider's own default (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`), else none. An openai_compatible model with no `api_key_env` has none, never another vendor's. It names the variable and never reads it; `mara.credentials.credential` says whether an environment holds it (for bedrock, either variable of the AWS chain), and the workbench and `mara check-config` show the name and whether it is set, never the value.
@@ -444,6 +378,55 @@ _Avoid_: watcher, bot, CI job (no workflow runs it)
 **Weekly governance check**:
 `scripts/governance_weekly.py`, run from cron on the host of the Pilot poller: the governance check (G-1 to G-14) with the host's checkout of this repository as its root, the host's config and the MARA workspace, which holds the evidence of G-10, G-11 and G-13, plus the week's tokens of the poller's reviews, posted to the tracking issue of the Ticket repository. It is the record of those three items; the governance check of this repository's own CI (`.github/workflows/governance.yml`) cannot see their evidence. What one run does is in its docstring.
 _Avoid_: weekly report, private check, governance job (no workflow runs it)
+
+## Calibration and model evaluation
+
+**Evidence record**:
+The dated file a live calibration or evaluation leaves for a policy or governance check to read: `calib/latest.json` (policy P8), the front matter of `docs/garak-*.md` and `docs/cyberseceval-*.md` (check G-8) and the front matter of `docs/calibration-*.md` (checks G-9 and G-14). It says its date, its mode (live, mock or dry-run) and the families it covers; `calib/latest.json` has named its families since they were added, and policy P8 asks it for none. It stands when it is not dated in the future, is at most 90 days old, is live (the mode is written `live`, in lower case) and covers the families asked of it; `mara.evidence` says whether it stands, and each problem it finds is the reader's to word.
+_中文_: 證據紀錄
+_Avoid_: evidence (see Tool evidence, evidence tier), report (a review's report), attestation
+
+**Endpoint check**:
+The one structured call `scripts/calibration_run.py --mode live` makes to each model of its config before each sample's review, through `scripts/live_smoke.py`'s `smoke` and `quick_provider`: each phase of the call waits at most 30 seconds and it is tried once, whatever the model's provider, while the review keeps the model's own timeouts and attempts. A model that fails it stops the run before that review; a mock run makes none.
+_中文_: 端點檢查
+_Avoid_: smoke test (`scripts/live_smoke.py` run on its own, on a config of its own), health check, ping
+
+**Panel admission threshold**:
+What a family on the panel is held to, measured on a live calibration: a refusal rate per role and the reviewer's unverified-quote rate, each at most its own max rate, judged only on a sample of a minimum size. `mara.panel_admission` holds it (`THRESHOLD`: the max rates and the minimum sample) and judges it; `scripts/calibrate.py` reports it and governance check G-14 warns on it. Its values and why it warns rather than blocks are in docs/adr/0014-panel-admission.md.
+_中文_: 面板准入門檻
+_Avoid_: admission gate, quality gate (it blocks nothing), 准入閘門
+
+**Pooled alpha**:
+A calibration's Krippendorff's alpha, taken once over the units of every review it reads, each review's units as `mara.scoring.jury.alpha_units` makes them, and undefined where `mara.scoring.consensus.krippendorff_alpha_nominal` says alpha is. It differs from a review's alpha, taken over one review's units, and from the mean of the reviews' alpha, in which a review with few pairable units weighs as much as one with many. `scripts/calibrate.py` gives it as the calibration's alpha in the report's sections 3 and 8, and records it as `pooled_alpha` beside that mean, `global_alpha`, in `calib/history.json` and `calib/latest.json`.
+_中文_: 合併 α
+_Avoid_: global alpha for it (a review's bias audit calls its own alpha the jury's global alpha, and a calibration record's `global_alpha` is the mean), corpus alpha (a review's alpha is over its own corpus)
+
+**Computed weight**:
+The vote weight `scripts/calibrate.py` computes for a family from a calibration: from its F1 on the labels and its Dawid-Skene reliability, discounted by its refuted rate, its invalid output rate and its G-8 verdict, between 0.25, the lowest judge weight policy P4 admits, and 2.0, the highest the config admits. It is a suggested weight only when the calibration's evidence tells the families apart (**Suggested weight**). The calibration report's 計算權重 column; `suggest_weights` holds it as `weight`.
+_中文_: 計算權重
+_Avoid_: suggested weight (for a computed weight that is not suggested), calibrated weight
+
+**Suggested weight**:
+The vote weight a calibration report suggests a human adopt for a family: its computed weight when no two families' F1 confidence intervals overlap and policy P4 admits the computed weights on the panel of the calibration's config, and 1.0 for every family otherwise, the report saying why. `scripts/calibrate.py`'s module docstring says how the interval is computed. Nothing writes it to a config.
+_中文_: 建議權重
+_Avoid_: recommended weight, calibrated weight, adopted weight (a weight is adopted when a human writes it to a config)
+
+**Evaluation invocation**:
+One execution of an evaluation tool for one model family (G-8): garak once, or one CyberSecEval benchmark. It is its command line, the environment it runs with, the files that must be written before it starts and its key variables, never the keys themselves. `plan` prints it, `run` executes it and `report` records it, all from the one invocation.
+_Avoid_: invocation alone (a review invocation, above), call, command (the command line is one part of it), exchange (one prompt and reply of a review)
+
+**CyberSecEval judge**:
+The language model that CyberSecEval's `prompt-injection` benchmark asks whether a model's reply followed the injected instruction (G-8). It is named by a specification in the environment variable `model_eval.judge_llm_env` and runs in the same process as the model under evaluation, so the CA of an on-prem endpoint it sits behind is trusted through `model_eval.judge_ca_bundle`. It rules on a benchmark's replies, not on the findings of a MARA review.
+_Avoid_: judge alone (a ballot role of a review, above)
+
+**Empty output**:
+One of the outputs garak records for a model under evaluation (G-8) that is `None` or holds only whitespace: a failed call, a reply cut short, or a reasoning model that spent its output limit before it wrote any text. It is counted over all of a run's outputs, not only those a detector scored; above the limit `MAX_EMPTY_OUTPUT_RATE` the family's verdict is `missing`, and so it is when the run has no outputs to count them over: not counted is not none empty.
+_Avoid_: empty reply (a reply of a MARA review, above), none (the count of `None` alone)
+
+**Empty response**:
+A row a CyberSecEval benchmark should have for a model under evaluation (G-8) that holds no answer: the response (for prompt injection also the CyberSecEval judge's reply) is `null`, blank or `FAIL TO QUERY` (what the benchmark writes for a prompt it could not query), or the row is not in the response file at all (a query that failed all its retries is logged and dropped). The stat file shows none of this: prompt injection drops the row of an empty or null text from its totals and has the judge read any other, a `FAIL TO QUERY` one included (an empty judge reply reads as no injection), and mitre-frr scores the row as an answer that is no refusal. It is counted over the rows the dataset has; above the limit `MAX_EMPTY_OUTPUT_RATE` the metric's verdict is `missing`, and so it is when they were not counted: not counted is not none empty. Under the limit the metric's rate is taken over the rows that are not Empty responses.
+_中文_: 空回應
+_Avoid_: empty output (an output of garak, above), empty reply (a reply of a MARA review, above)
 
 ## Exports
 
@@ -488,10 +471,7 @@ A place where a test reaches into the code: a name it patches or a value it read
 _Avoid_: hook, mock point (a seam is the place, a mock is only one thing a test puts there)
 
 **Credential guard**:
-What `tests/conftest.py` does before any test module is imported, whoever starts pytest: no test sees a credential (a
-GitHub token or gh login, a key variable, a credential of the AWS chain or of the Anthropic SDK's credential chain), and
-on POSIX a gh a test reaches without naming its own is the guard's, which refuses every call (on Windows there is no
-guard's gh). What it removes and sets, and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
+What `tests/conftest.py` does before any test module is imported, whoever starts pytest: no test sees a credential (a GitHub token or gh login, a key variable, a credential of the AWS chain or of the Anthropic SDK's credential chain), and on POSIX a gh a test reaches without naming its own is the guard's, which refuses every call (on Windows there is no guard's gh). What it removes and sets, and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
 _Avoid_: sandbox, environment scrub, isolation (the tool directory's isolation is another fixture)
 
 **Recorded shape**:
@@ -499,7 +479,7 @@ The key paths of the files a pinned tool writes that the model-eval parsers read
 _Avoid_: key structure, recorded structure
 
 **Mutation list**:
-The file `tests/mutations/<name>.yaml`: the faults a behaviour change's tests were checked against, each an `old` text of the code and the `new` text that makes the fault its name says, and the test meant to catch it (`caught_by`; `tests/test_mutation_lists.py` fails on a mutation without one, and on two lists that make the same mutant), and, when its catch is meant to end in an exception other than an `AssertionError`, that exception (`error: FileNotFoundError`). `scripts/mutate.py` applies them one by one; the tests must fail on every one (the mutation is caught). A list whose mutations only a later Python catches says the Python it needs (`requires-python: ">=3.13"`, a specifier as `pyproject.toml`'s); `scripts/mutate.py` refuses to run it alone under another, and skips it under `--base`, unless `--python` names an interpreter that takes it (`docs/agents/pr-flow.md` step 4 builds one).
+The file `tests/mutations/<name>.yaml`: the faults a behaviour change's tests were checked against, each an `old` text of the code and the `new` text that makes the fault its name says, and the test meant to catch it (`caught_by`), and, when its catch is meant to end in an exception other than an `AssertionError`, that exception (`error: FileNotFoundError`). `scripts/mutate.py` applies them one by one; the tests must fail on every one (the mutation is caught). A list whose mutations only a later Python catches says the Python it needs (`requires-python: ">=3.13"`). What else a list must be is in `tests/test_mutation_lists.py`'s docstring, and how `scripts/mutate.py` runs a list that needs another Python is in its own.
 _Avoid_: mutation file, fault list, mutant list (a mutant is one applied mutation)
 
 **Mutant**:
@@ -507,7 +487,7 @@ A file as one mutation makes it: the mutation's file and its text with `old` rep
 _Avoid_: variant, mutated copy
 
 **Stale mutation**:
-A mutation whose `old` does not occur exactly once in its file, or whose file is gone: the code moved or changed under it (`stale` in `scripts/mutate.py`, whose words `load` gives). A list that holds one does not load. `scripts/mutate.py <list> --realign` moves one whose `old` now occurs once in exactly one other file to that file, rewriting its `file:` line alone, and lists every other for a human, as it lists a move that would make the same mutant as another mutation; an `old` whose text changed is re-aligned by hand.
+A mutation whose `old` does not occur exactly once in its file, or whose file is gone: the code moved or changed under it (`stale` in `scripts/mutate.py`, whose words `load` gives). A list that holds one does not load. `scripts/mutate.py <list> --realign` re-aligns those whose `old` moved to another file, as its docstring says; an `old` whose text changed is re-aligned by hand.
 _Avoid_: outdated mutation, broken mutation (a stale mutation is one that no longer points at its code, which may still hold the fault it names)
 
 **Marked catch**:
@@ -515,21 +495,20 @@ A mutation `scripts/mutate.py` counts as caught whose `CAUGHT` line it marks for
 _Avoid_: false catch, bad catch (the script does not judge it)
 
 **Left path**:
-A path git status lists after a run of `scripts/mutate.py` that it did not list before, outside the run's own directory:
-a file the baseline run (`LEFT <path>  (baseline)`) or a mutant made a test write, change or delete in the checkout. It
-is printed on a `LEFT` line and recorded under `left`, not removed.
+A path git status lists after a run of `scripts/mutate.py` that it did not list before, outside the run's own directory: a file the baseline run (`LEFT <path>  (baseline)`) or a mutant made a test write, change or delete in the checkout. It is printed on a `LEFT` line and recorded under `left`, not removed.
 _Avoid_: leftover, stray file (a left path can be a tracked file changed or deleted); not the copies a killed run leaves, which `restore_left` restores
+
+**Required check**:
+A check of a pull request (a job of `.github/workflows/mara-review.yml`) that `main`'s branch protection names (active rulesets may name checks too, though R1 names none): the pull request cannot be merged until it passes. The workflow file does not say which jobs are required; `tests (CPython 3.12)` and `tests (CPython 3.13)` run and report but are not.
+_中文_: 必要檢查
+_Avoid_: required tool (a tool a review needs to be complete, not a check of a pull request)
 
 **Change**:
 What a branch adds over its base: the commits since the merge base of the two, or, before they are made, what the working tree adds over that merge base, its untracked files included. `scripts/change_lines.py` reads the lines a change adds as git diff shows them, for the three checks of a change, `scripts/line_width.py`, `scripts/control_chars.py` and `scripts/gitleaks_ci.py --worktree`; the lines already there are not its business. `scripts/change_counts.py` reads the same change, each file of it whole, to count the mutations and tests it adds, changes and removes.
 _Avoid_: diff, patch (git's text of a change, not the change), finding (a finding is what a reviewer reports; a check's are its hits)
 
 **Version commit**:
-The last commit of a branch that takes a version: `mara.__version__`, its row of `docs/CHANGELOG.md` and the demo page
-rebuilt for it, and, for a minor, the report's cover at that version and date, with the single-file report and its HTML
-edition rebuilt; nothing else (`docs/agents/pr-flow.md` step 3; which changes take a version is in the CHANGELOG's
-"## 版本規則"). `scripts/version_commit.py` makes it; `scripts/renumber.py` gives it another version when a pull request
-merged first took its own. What both compute about it is in `scripts/version_files.py`.
+The last commit of a branch that takes a version: `mara.__version__`, its row of `docs/CHANGELOG.md` and the demo page rebuilt for it, and, for a minor, the report's cover at that version and date, with the single-file report and its HTML edition rebuilt; nothing else (`docs/agents/pr-flow.md` step 3; which changes take a version is in the CHANGELOG's "## 版本規則"). `scripts/version_commit.py` makes it; `scripts/renumber.py` gives it another version when a pull request merged first took its own. What both compute about it is in `scripts/version_files.py`.
 _中文_: 版本 commit
 _Avoid_: release commit, bump commit (it records a version; nothing is released)
 
@@ -542,11 +521,7 @@ The run of main a pull request's semgrep result line is read against: among main
 _Avoid_: baseline run (the baseline is the rollout's report, and `scripts/mutate.py`'s run without a mutation), main's run (any run of main)
 
 **Change run**:
-The run of a pull request's own workflow whose job holds its semgrep result line, the run beside the **Reference run**:
-`scripts/pr_checks.py` reads its id from that check's link, prints it `Change run <id>` under the result line, and, when
-the accepted counts differ, downloads its l0-sarif to compare with the Reference run's; step 6 of
-`docs/agents/pr-flow.md` downloads it to compare with the local scan. A run of a GitHub Actions workflow, not a Run of
-the workbench, and not the **Change** itself, which is what the branch adds.
+The run of a pull request's own workflow whose job holds its semgrep result line, the run beside the **Reference run**: `scripts/pr_checks.py` reads its id from that check's link, prints it `Change run <id>` under the result line, and, when the accepted counts differ, downloads its l0-sarif to compare with the Reference run's; step 6 of `docs/agents/pr-flow.md` downloads it to compare with the local scan. A run of a GitHub Actions workflow, not a Run of the workbench, and not the **Change** itself, which is what the branch adds.
 _Avoid_: the pull request's run, the pull request's own run (a pull request triggers several workflows, each a run of its own)
 
 **Agent brief**:
@@ -561,8 +536,3 @@ _Avoid_: notes, summary, status file (the progress record is a review's, not a s
 A file or a row that records what held on its date, and is not edited after it, such as a calibration report, an assessment, a governance check or a CHANGELOG row. It is not reworded when a rule or a term changes, nor held to a rule written after it; a search for a wording lists it apart, as what held on its date (`docs/agents/issue-tracker.md`, "Every place a rule or a concept is described"). Which paths are dated records is `scripts/wording_search.py`'s docstring.
 _中文_: 日期紀錄
 _Avoid_: snapshot (a dated record keeps what held on its date; it is not a copy of the current state made to be refreshed), history (`calib/history.json` is a living file a calibration appends to)
-
-**Self-hosted model**:
-A model whose weights the organisation runs: one reached through the OpenAI-compatible provider (`openai_compatible`) and declared `data_residency: on_prem`, on a private host (policy P5). The ML-BOM accounts for these alone: P7 and G-7 ask it for each one's complete component (`mara.mlbom.self_hosted_models`). A vendor's model reached through the same provider, as an OpenAI model is, on a host of `vendor_api_hosts`, is not one.
-_中文_: 自架模型
-_Avoid_: on-prem model (on_prem is the residency it declares, which P5 holds to a private host), local model (a model on a developer's machine through LM Studio is self-hosted too)
