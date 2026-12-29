@@ -24,6 +24,7 @@ from advisory_facts import read_lock  # noqa: E402
 WORKFLOW = (ROOT / ".github" / "workflows" / "mara-review.yml").read_text(encoding="utf-8")
 VENV_DRIFT = check_local.venv_drift  # the real one, which _no_environment_or_branch_warnings replaces for every test
 UNVERSIONED = check_local.unversioned  # the real one, which _no_environment_or_branch_warnings replaces for every test
+SHARE_TOOLS = check_local.share_tools  # the real one, which _no_environment_or_branch_warnings replaces for every test
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="the account's home comes from pwd; CI runs no Windows job")
 
 
@@ -31,9 +32,11 @@ POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="the account's h
 def _no_environment_or_branch_warnings(monkeypatch):
     """main warns when this interpreter's environment differs from its dev requirements (venv_drift), and when the
     change since --base changes a script, product code or a workflow with no CHANGELOG row (unversioned); a test of
-    another part of the summary is not to see those warnings, whatever environment or branch runs it."""
+    another part of the summary is not to see those warnings, whatever environment or branch runs it; nor is main to
+    link .mara-tools into the checkout that runs the tests (share_tools)."""
     monkeypatch.setattr(check_local, "venv_drift", lambda: (None, []))
     monkeypatch.setattr(check_local, "unversioned", lambda base, root: [])
+    monkeypatch.setattr(check_local, "share_tools", lambda root: "")
 
 
 def test_the_lint_is_the_one_ci_runs():
@@ -235,6 +238,55 @@ def test_only_semgrep_runs_the_semgrep_check_alone(tmp_path, monkeypatch):
 
 def _git(repo, *args):
     return subprocess.run(["git", "-c", "commit.gpgsign=false", *args], cwd=repo, capture_output=True, text=True, check=True).stdout
+
+
+def _git_unconfigured(cwd, *args):
+    """git under an empty global and system config, as CI's runners set filters this host does not."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "user.email=t@example.invalid", "-c", "user.name=t",
+                           *args], cwd=cwd, env=env, capture_output=True, text=True, check=True).stdout
+
+
+def _checkout_and_worktree(tmp_path, name):
+    """A repository with one commit at tmp_path/<name>, and a linked worktree of it at tmp_path/<name>-wt."""
+    main = tmp_path / name
+    main.mkdir()
+    _git_unconfigured(main, "init", "-q", "-b", "main")
+    (main / "a.py").write_text("a = 1\n", encoding="utf-8")
+    _git_unconfigured(main, "add", ".")
+    _git_unconfigured(main, "commit", "-q", "-m", "base")
+    _git_unconfigured(main, "worktree", "add", "-q", "--detach", str(tmp_path / f"{name}-wt"))
+    return main, tmp_path / f"{name}-wt"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a symlink needs a privilege on Windows; CI runs no Windows job")
+def test_a_linked_worktree_without_tools_is_given_the_main_checkouts(tmp_path, monkeypatch):
+    """The main checkout's .mara-tools is linked into a linked worktree that has none, once; a worktree with its own, the
+    main checkout itself, a worktree of a checkout with no .mara-tools, and a directory git knows of no repository in are
+    left as they are."""
+    main, worktree = _checkout_and_worktree(tmp_path, "repo")
+    (main / ".mara-tools" / "bin").mkdir(parents=True)
+    assert SHARE_TOOLS(main) == "" and not (main / ".mara-tools").is_symlink()
+    assert SHARE_TOOLS(worktree) == f"linked {worktree / '.mara-tools'} to the main checkout's {main / '.mara-tools'}"
+    assert (worktree / ".mara-tools").is_symlink() and (worktree / ".mara-tools" / "bin").is_dir()
+    assert (worktree / ".mara-tools").resolve() == (main / ".mara-tools").resolve()
+    assert SHARE_TOOLS(worktree) == "", "a worktree linked already is left as it is"
+    (worktree / ".mara-tools").unlink()
+    (worktree / ".mara-tools").mkdir()
+    assert SHARE_TOOLS(worktree) == "" and not (worktree / ".mara-tools").is_symlink(), "its own is kept"
+    no_tools, no_tools_worktree = _checkout_and_worktree(tmp_path, "no-tools")
+    assert SHARE_TOOLS(no_tools_worktree) == "" and not os.path.lexists(no_tools_worktree / ".mara-tools")
+    (tmp_path / "plain").mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))  # git looks for no repository above it
+    assert SHARE_TOOLS(tmp_path / "plain") == "", "no repository: nothing to link"
+
+
+def test_main_gives_a_worktree_its_tools_before_any_check_runs_and_says_so(tmp_path, monkeypatch, capsys):
+    ran = _recording(monkeypatch, ["a"])
+    monkeypatch.setattr(check_local, "share_tools", lambda root: ran.append(root) or "linked x to y")
+    assert check_local.main(["--only", "a", "--logs", str(tmp_path / "logs")]) == 0
+    assert ran == [check_local.ROOT, "a"]
+    assert capsys.readouterr().out.splitlines()[0] == "linked x to y"
 
 
 def test_the_uncommitted_changes_are_what_git_status_lists(tmp_path):

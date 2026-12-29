@@ -9,8 +9,10 @@
 Run it with the dev environment's interpreter: ruff and pytest come from it. Each check writes its whole output to
 out/check-local/<UTC time>/<check>.log and the summary names the log of every check that failed, so a failure is
 always there to read afterwards; for a failed suite it also names the tests the log's FAILURES and ERRORS sections
-head (the short summary of -rs lists skips only). Every check's process runs with this checkout's src/ first on its PYTHONPATH (what
-was there follows), so from a git worktree it imports this checkout's mara, not the editable install of another. The checks, as
+head (the short summary of -rs lists skips only). Every check's process runs with this checkout's src/ first on its
+PYTHONPATH (what was there follows), so from a git worktree it imports this checkout's mara, not the editable install of
+another. Run in a linked worktree that has no .mara-tools, it first links the main checkout's into it and says so
+(share_tools), so the tests that need the locked tools run there as in the main checkout. The checks, as
 .github/workflows/mara-review.yml runs them, and counts, which it does not:
   ruff      ruff check src tests scripts
   lines     scripts/line_width.py: the lines the commits since the merge base with --base add to Python files and to
@@ -236,6 +238,27 @@ def uncommitted(root: Path) -> list[str]:
     return cp.stdout.splitlines() if cp.returncode == 0 else [f"git status failed: {cp.stderr.strip()}"]
 
 
+def share_tools(root: Path) -> str:
+    """Link the main checkout's .mara-tools into `root` when `root` is a linked worktree of it that has none, as
+    scripts/mutate.py --base links it into the worktree it makes, so that the tests that look for the locked tools at
+    the checkout's own .mara-tools (tests/locked_tools.py) run there; the line saying so, empty when nothing is linked.
+    The main checkout is the parent of the repository's common git directory, as scripts/hooks/pre-commit finds it; a
+    `root` that has a .mara-tools (or a link of that name), that is the main checkout, or whose main checkout has none or
+    git cannot name, is left as it is."""
+    tools = root / ".mara-tools"
+    if os.path.lexists(tools):
+        return ""
+    cp = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if cp.returncode != 0:
+        return ""
+    main = Path(cp.stdout.strip()).parent
+    if not (main / ".mara-tools").is_dir():
+        return ""
+    tools.symlink_to(main / ".mara-tools")
+    return f"linked {tools} to the main checkout's {main / '.mara-tools'}"
+
+
 DEV_REQUIREMENTS = {(3, 11): "tools/dev-requirements.txt", (3, 12): "tools/dev-requirements-py312.txt",
                     (3, 13): "tools/dev-requirements-py313.txt"}  # the hash-locked dev requirements of each Python
 
@@ -383,6 +406,9 @@ def main(argv: list[str] | None = None) -> int:
     a.only = list(dict.fromkeys(name for given in a.only or DEFAULT_CHECKS for name in GROUPS.get(given, (given,))))
     a.logs = a.logs or ROOT / "out" / "check-local" / dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
     a.logs.mkdir(parents=True, exist_ok=True)
+    shared = share_tools(ROOT)  # before any check: a linked worktree's tests then find the locked tools
+    if shared:
+        _say(shared)
     failed = []
     width = max(8, *map(len, a.only))  # the names line up; the eight default ones are 8 wide at most
     for name in a.only:
