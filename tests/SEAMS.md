@@ -399,7 +399,13 @@ version and the pins it is to compare, and reads `check_local.DEV_REQUIREMENTS` 
 `check_local.unversioned` (`main` calls it with --base and the repository's root) with one that returns no path, as
 every test's branch may change a script; the test of that warning replaces it again, and the test of `unversioned`
 itself calls the function the module held before, on a git repository it builds in `tmp_path`, and relies on it
-reading the change as `changed_paths` of `scripts/mutate.py` does and raising ValueError when git fails.
+reading the change as `changed_paths` of `scripts/mutate.py` does and raising ValueError when git fails. The same
+fixture replaces `check_local.share_tools` (`main` calls it with the repository's root before any check) with one that
+returns an empty string, so that no test links .mara-tools into the checkout that runs it; the test of `main`'s call
+replaces it again with one that records the root it is given and returns a line, and relies on `main` calling it before
+the first check and printing a line that is not empty first; the test of `share_tools` itself calls the function the
+module held before, on a repository and a linked worktree of it that it builds in `tmp_path` under an empty git
+configuration.
 
 The tests of pytest-worktree-311 replace `check_local.py311_python` (it takes the 3.11 interpreter found and returns the
 interpreter of `.venv-py311`) and `check_local.find_python311` (no argument; the interpreter or None) to read the check's

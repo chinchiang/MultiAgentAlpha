@@ -1,0 +1,39 @@
+focused: [tests/test_check_local.py::test_a_linked_worktree_without_tools_is_given_the_main_checkouts,
+          tests/test_check_local.py::test_main_gives_a_worktree_its_tools_before_any_check_runs_and_says_so]
+# scripts/check_local.py in a linked worktree with no .mara-tools links the main checkout's into it before any check
+# runs, and says so (#779): share_tools finds the main checkout as the parent of the common git directory and links its
+# .mara-tools into a root that has none, but not into a root that has one or one whose main checkout has none. Each
+# mutation drops the link or one of those checks, main's call of it or the line main prints, or takes the worktree's own
+# git directory for the common one.
+mutations:
+  - name: a linked worktree is not given the tools
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_linked_worktree_without_tools_is_given_the_main_checkouts
+    old: '    tools.symlink_to(main / ".mara-tools")'
+    new: '    pass'
+  - name: a checkout that has its own .mara-tools is linked over
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_linked_worktree_without_tools_is_given_the_main_checkouts
+    error: FileExistsError
+    old: '    if os.path.lexists(tools):'
+    new: '    if False:'
+  - name: a worktree of a main checkout with no .mara-tools is linked to nothing
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_linked_worktree_without_tools_is_given_the_main_checkouts
+    old: '    if not (main / ".mara-tools").is_dir():'
+    new: '    if False:'
+  - name: the worktree's own git directory is taken for the main checkout
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_linked_worktree_without_tools_is_given_the_main_checkouts
+    old: '"rev-parse", "--path-format=absolute", "--git-common-dir"]'
+    new: '"rev-parse", "--path-format=absolute", "--git-dir"]'
+  - name: main does not give the worktree its tools
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_main_gives_a_worktree_its_tools_before_any_check_runs_and_says_so
+    old: "    shared = share_tools(ROOT)  # before any check: a linked worktree's tests then find the locked tools\n"
+    new: "    shared = ''\n"
+  - name: main does not say it linked the tools
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_main_gives_a_worktree_its_tools_before_any_check_runs_and_says_so
+    old: "    if shared:\n        _say(shared)\n"
+    new: "    if False:\n        _say(shared)\n"
