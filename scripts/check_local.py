@@ -43,7 +43,8 @@ Run only when named, before the first commit of a change (docs/agents/pr-flow.md
   lines-worktree  scripts/line_width.py --worktree: the lines the working tree adds to Python files and to the Markdown
                   files it lists over the merge base with --base, committed or not and its untracked files included,
                   are within 150 columns
-  chars-worktree  scripts/control_chars.py --worktree: the same lines hold no control character
+  chars-worktree  scripts/control_chars.py --worktree: the lines the working tree adds to any text file over the merge
+                  base with --base hold no control character
   gitleaks-worktree  scripts/gitleaks_ci.py --worktree: the locked gitleaks has no hit in the lines the working tree adds
                   to any file over the merge base with --base, untracked files included (its scan_worktree says what it
                   reads and what a hit asks); the commit scan gitleaks still runs at step 4
