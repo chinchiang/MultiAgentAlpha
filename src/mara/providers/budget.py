@@ -3,7 +3,15 @@ gets round it. Each provider of a review is wrapped (Limited), and the wrappers 
 once it is spent, a call raises the provider error `provider_exchange_limit_reached` without asking the model, which
 the exchange records as an error reply as it does a provider's own failure (mara.exchange.call), never asked again
 (mara.audit.worth_retrying). An exchange is one prompt MARA sends, not one HTTP request: a provider's own retries of
-a transient failure are inside it. Not pure: a budget counts."""
+a transient failure are inside it.
+
+The context agent's calls and the reviewer round (one exchange for each batch for the context agent, and one for each
+batch, dimension and reviewer) are counted before any is made, and when they would pass the limit none of them is made
+(`Pipeline.run`); the ballot round is held call by call, each call past the limit refused as above. A refused ballot
+call is a provider error like any other: a finding left short of votes needs a human, and on a panel with judges to
+spare a finding can keep its quorum on the votes that were cast.
+
+Not pure: a budget counts."""
 
 from __future__ import annotations
 
