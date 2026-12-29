@@ -87,9 +87,9 @@ split across lines or string literals, and how it groups what it finds.
 
 The notes triage posts (the triage skill's `## Triage Notes`) list, under "What we've established so far", every wording
 searched and every place found, each place with its `read:` marker ("How each statement was established", above), so
-that the owner scopes the issue on all of them, a split into several issues included. A dated record (`GLOSSARY.md`; a
-dated report, a CHANGELOG row) is listed apart, as what held on its date, and so is an ADR's decision text
-(`CODING_STANDARDS.md`, "An ADR is amended, never rewritten").
+that the owner scopes the issue on all of them, a split into several issues included. A dated record (`GLOSSARY.md`,
+**Dated record**), such as a dated report or a CHANGELOG row, is listed apart, as what held on its date, and so is an
+ADR's decision text (`CODING_STANDARDS.md`, "An ADR is amended, never rewritten").
 
 When the agent brief is written, the places are those the notes list, and any a change has added since: a search by
 the wordings the notes list, on the commit "Current behavior" is read on, finds them.
