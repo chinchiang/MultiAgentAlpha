@@ -29,8 +29,11 @@ agreed) and what to verify: the spec sub-agent reads the spec nowhere else. Each
 `docs/agents/self-review.md`, the section "Both sub-agents" and the one for your axis, and follow them." Then it names
 the sub-agent's own directory and its report file by their absolute paths, and what belongs to this change: for the
 standards sub-agent, which sources below apply and what to look at first; for the spec sub-agent, the absolute path of
-`spec.md`, and the output of step 3's run of each mutation list it runs. Start both together, in the
-foreground.
+`spec.md`, the output of `scripts/red_on_base.py` on the new tests (`docs/agents/pr-flow.md` step 2), or that it adds
+none, and the output of step 3's run of each mutation list it runs, or that the change adds or edits none; for both,
+when the change is mostly a rewrap, that `git -C <main checkout> diff origin/main --word-diff` shows the words it
+alters. Start both together. Until every report of the review is back, change nothing in the working tree they read,
+switch no branch and run no `scripts/mutate.py`, which edits the working tree.
 
 As each returns, check that its report file is there and holds the report it handed back; when it is missing or differs,
 write the handed-back report to it and say so in the pull request's body, and report the two results apart. Once both
@@ -60,10 +63,11 @@ sentence about code, a message, a CHANGELOG row) is read before the first commit
 full second review, which replaces the approach and runs both axes. Give the spec sub-agent `reviewed.patch` and the
 first `spec-report.md`, and tell it to read what the working tree changes beyond `reviewed.patch` and check each such
 sentence as "The spec sub-agent" asks. Its prompt names its report file, `spec-report-2.md`, or the next free number
-when a second review already took `-2`. A fix that adds or rewrites no such sentence (a wording, a rewrap, a name), or
-whose every such sentence is one a spec report of this review gave in place of a false one, taken word for word, the
-code it describes unchanged since, is not read again, and the pull request body says so (`docs/agents/pr-flow.md` step
-5).
+when a second review already took `-2`. Two kinds of fix are not read again: one that adds or rewrites no such sentence
+(a wording, a rewrap, a name), and one whose every such sentence a spec report of this review gave in place of a false
+one, word for word, the code it describes unchanged since. Every sentence of every other fix is read, a sentence a
+standards report suggests, one put back from `origin/main` and one reworded from a report's among them. The pull request
+body says which fixes were not read again, and why.
 
 ## Both sub-agents
 
@@ -131,11 +135,10 @@ Besides what the prompt names, always check:
 - the change touches only the files it should (`git -C <main checkout> diff origin/main --stat`);
 - the change reaches every reader of what it changes (a format, a file, the result of a function), not only those
   the spec names: find the call sites with `git -C <main checkout> grep`, read each, and report one left as it was;
-- when the commits already exist, each one passes the tests that cover it alone; and a new test fails against the old code
-  (copy the new test file into a worktree of `origin/main` in your directory), unless it tests a module or a script the
-  base does not have, or the change edits the credential guard of `tests/conftest.py`, which a test copied alone into
-  that worktree runs without, a real tool then acting with the developer's login (`tests/SEAMS.md`, "The credential
-  guard"): its mutations show it sensitive instead (`pr-flow.md` step 2);
+- a new test fails against the old code: read the output of `scripts/red_on_base.py` the prompt names, each new test
+  `RED`, or what keeps it from being red as `pr-flow.md` step 2 gives the cases. When the change edits the credential
+  guard of `tests/conftest.py` (`tests/SEAMS.md`, "The credential guard"), its mutations show its tests sensitive
+  instead;
 - every sentence the change writes about what other code does (a docstring, a standard, a CHANGELOG row, a message) is
   true: read that code, not only its docstring, and report a claim that says more than the code does, with a sentence
   in its place that you checked true against that code;
