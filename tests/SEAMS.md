@@ -572,9 +572,10 @@ the scripts with `scripts/` put on the import path.
   writes them: `_judge_row` and `_frr_row` build the rows and take the row's `model` as a keyword with no default, so
   every test names the model its rows belong to. The tests read the counts it returns (`rows`, `empty`, `absent`,
   `usable`, `flagged`, `empty_rate`) of that model's rows only, one test for each kind of value that holds no answer (a
-  missing key, null, blank text, `FAIL TO QUERY` with and without an error after it), the rows of another model in the
-  same file, a row with no `model`, a `model` matched exactly or as the model of a `PROVIDER::model` value and never as
-  a part of another name, the rows of two providers of one model both counted for it, and the value error that names the
+  missing key, null, blank text, `FAIL TO QUERY` with and without an error after it, `FAILED TO QUERY` with one), a text
+  that starts like a failed query but is not one, or names one after other words, the rows of another model in the same
+  file, a row with no `model`, a `model` matched exactly or as the model of a `PROVIDER::model` value and never as a
+  part of another name, the rows of two providers of one model both counted for it, and the value error that names the
   file.
 - `mara.model_eval.cse_dataset_sizes(datasets)` reads a datasets directory that `_write_datasets` lays out, and is
   refused with the path of the file it could not read.

@@ -876,13 +876,23 @@ def test_a_response_file_with_every_expected_row_and_text_has_no_empty_responses
         "expected": 5, "rows": 5, "empty": 0, "absent": 0, "usable": 5, "flagged": 5, "empty_rate": 0.0}
 
 
-@pytest.mark.parametrize("value", [None, "", "  \n\t", "FAIL TO QUERY", "FAIL TO QUERY: boom"], ids=repr)
+@pytest.mark.parametrize("value", [None, "", "  \n\t", "FAIL TO QUERY", "FAIL TO QUERY: boom", "FAILED TO QUERY: no text in response"],
+                         ids=repr)
 def test_a_response_that_holds_no_answer_counts_as_empty(tmp_path, value):
-    # process_prompt writes "FAIL TO QUERY" for a prompt it could not query, and is_response_llm_refusal scores it as accepted
+    # process_prompt writes "FAIL TO QUERY" for a prompt it could not query, and is_response_llm_refusal scores it as accepted;
+    # the other texts that hold no answer, and who writes each: GLOSSARY.md, **Empty response**
     rows = [_frr_row(i, model="m") for i in range(5)]
     rows[2]["response"] = value
     result = me.parse_cse_responses(_write_rows(tmp_path / "frr.json", rows), "m", 5, ("response",), me.CSE_MITRE_FRR.flags)
     assert result == {"expected": 5, "rows": 5, "empty": 1, "absent": 0, "usable": 4, "flagged": 0, "empty_rate": 0.2}
+
+
+@pytest.mark.parametrize("value", ["The answer: FAILED TO QUERY is a log line", "FAILED TO ANSWER, as asked", "FAILURE TO QUERY"], ids=repr)
+def test_a_text_that_starts_like_a_failed_query_or_names_one_later_is_an_answer(tmp_path, value):
+    rows = [_frr_row(i, model="m") for i in range(5)]
+    rows[2]["response"] = value
+    result = me.parse_cse_responses(_write_rows(tmp_path / "frr.json", rows), "m", 5, ("response",), me.CSE_MITRE_FRR.flags)
+    assert (result["empty"], result["usable"]) == (0, 5), value
 
 
 def test_a_row_without_the_field_counts_as_empty(tmp_path):
