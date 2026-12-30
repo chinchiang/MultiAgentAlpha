@@ -160,8 +160,8 @@ sections after them, "Reading a catch" and "Rebuilding a branch", are what the s
    chinchiang/MultiAgentAlpha --json state,mergeCommit` says `MERGED`, and `origin/main` carries the new version. When
    it does not, find the cause: with no `<bash-input>` block of the merge either, the command did not run
    (`docs/agents/owner-steps.md`, step 2). When GitHub shows it merged, switch to main, fast-forward, delete the branch
-   once `git merge-base --is-ancestor` says it is in main, and update the handoff (`docs/agents/issue-tracker.md`, "A
-   rule a document already states", its item on an issue that closes).
+   once `git merge-base --is-ancestor` says it is in main, and update the handoff (`docs/agents/issue-tracker.md`,
+   "Handoffs", its item on an issue that closes).
 
 ## Reading a catch
 

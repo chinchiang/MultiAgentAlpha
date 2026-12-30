@@ -50,8 +50,8 @@ and why.
 
 A sub-agent may still be at work while its axis has no report of the review under way: one a session started keeps
 running after that session's conversation is cleared, and the session after it lists it among its running sub-agents (a
-handoff names them: `docs/agents/issue-tracker.md`, "A rule a document already states"). While any of the review's
-sub-agents runs, leave `standards/` and `spec/` as they are, files and all; empty them only after.
+handoff names them: `docs/agents/issue-tracker.md`, "Handoffs"). While any of the review's sub-agents runs, leave
+`standards/` and `spec/` as they are, files and all; empty them only after.
 
 When the way the change does its work is replaced after a review (not a fix of a finding, another approach), review it
 again. Add the decisions to `spec.md` and say there what the second review verifies; keep the first review's reports,
