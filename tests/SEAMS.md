@@ -1,8 +1,10 @@
 # Test seams
 
-Where the tests reach into the pipeline, the agents and the workbench, and the shape of the code each one relies on.
-A change that moves, renames or re-signs one of these breaks the tests named beside it, or leaves them passing against
-code they no longer reach.
+Where the tests reach into the code of `src/mara`, of `scripts/` and of the tests' own helpers, one section for each
+part the tests reach, and the shape of the code each one relies on. A change that moves, renames or re-signs one of
+these breaks the tests named beside it, or leaves them passing against code they no longer reach. A name is often in
+more than one section: find each by searching this file for it. Each seam says how tests use it, what the code keeps for
+them to still reach it, and the tests.
 
 `tests/test_seams.py` reads every code span here as a pointer: a test file, a `src/` or `tests/` path ending `.py` or
 `.md`, and a dotted or capitalised name must each point at something there (a name defined in src/mara, its imports into
@@ -28,8 +30,6 @@ A pipeline given none takes `run_all` from `mara.pipeline` when it is built, so 
 before `Pipeline(cfg)` reaches that review, and one made after it, or of `mara.tools.runner.run_all`, reaches none.
 
 ## The pipeline (`src/mara/pipeline.py`)
-
-Each seam: how tests use it; what the code keeps for them to still reach it; the tests.
 
 - `Pipeline(cfg, ..., run_tools=...)`: tests pass a runner with the signature `run_all` has once its workspace is bound,
   `(target, out_dir, enabled=None) -> list[ToolRun]`, most often `lambda *_a, **_k: [ToolRun(...)]`. `Pipeline._tools`
@@ -57,12 +57,12 @@ Each seam: how tests use it; what the code keeps for them to still reach it; the
   manifest); nothing built in `Pipeline.__init__` holds them. A review with an exchange limit wraps each of them in a
   `Limited` first, and the dict holds the wrappers once it has run. `fake_panel.py`, `test_exchange.py`, `test_audit.py`,
   `test_redteam_strip.py`, `test_security_regressions.py`, `test_exchange_limit.py`.
-- `reviewer_round.run(ctx, context_view, *, cfg, providers, audit, say, progress, egress_blocked)`: called directly with a
-  dict of providers of the test's own, which it reads by the config's reviewer names, so a test needs no `Pipeline`;
+- `reviewer_round.run(ctx, context_view, *, cfg, providers, audit, say, progress, egress_blocked)`: called directly with
+  a dict of providers of the test's own, which it reads by the config's reviewer names, so a test needs no `Pipeline`;
   `reviewer_round.dedupe(findings)`: pure, called directly. `test_reviewer_round.py`, `test_core_review_fixes_8_13.py`.
-  The `audit` they take is an `Audit`, which refuses a name `mara.audit` does not hold (`mara.audit.COUNTER_NAMES`): a test that
-  needs another key in the bias audit adds it to the names, or builds the report's dict beside the audit (`{**audit,
-  "key": value}`). `test_audit.py`, `test_audit_names.py`.
+  The `audit` they take is an `Audit`, which refuses a name `mara.audit` does not hold (`mara.audit.COUNTER_NAMES`): a
+  test that needs another key in the bias audit adds it to the names, or builds the report's dict beside the audit
+  (`{**audit, "key": value}`). `test_audit.py`, `test_audit_names.py`.
 - `Pipeline.backlog`, `Pipeline.queue_tightened`, `Pipeline.outcome_policy`: read after `Pipeline(cfg)`, so set
   when the pipeline is built, before `run()`. `test_workspace_anchors.py`, `test_review_status.py`.
 
@@ -96,23 +96,11 @@ Each seam: how tests use it; what the code keeps for them to still reach it; the
 
 ## The agents: the Provider seam (`src/mara/providers/base.py`)
 
-Agent tests drive an agent through a `Provider` subclass of their own that overrides `complete(*, system, user, schema,
-role, max_tokens=16000) -> RawReply` (`test_live_providers.py` also drives a real `OpenAICompatibleProvider` over a fake
-HTTP reply; it takes its request timeout and attempts from the spec, `timeout_seconds` and `max_attempts`, and the field
-it sends the output limit in, `output_limit_param`, and whether it sends a `temperature`, `send_temperature`, each read
-in the request body, its connect timeout, 10 seconds, from `mara.providers.openai_compatible.CONNECT_TIMEOUT`, read as
-the timeout of the client it builds, and besides the spec only the `client` and `sleep` those tests pass;
-`test_cloud_providers.py` builds a `GeminiProvider(spec)` with or without its `timeout` keyword and reads the timeout of
-the client it builds the same way; `test_endpoint_check.py` calls `live_smoke.quick_provider(spec, 30.0)` and reads the
-timeout and attempts of the provider it returns, and of the one `make_provider` builds from the same spec: its client's
-timeout and its `max_attempts` for an `OpenAICompatibleProvider` or a `GeminiProvider`, its client's timeout and
-max_retries for an `AnthropicProvider` or a `BedrockProvider`, whose SDK client `quick_provider` copies with
-`with_options` and gives to the provider's constructor as its `client`. `quick_provider` builds a `GeminiProvider`
-itself, not through `make_provider`, so a test that patches `live_smoke.make_provider` reaches the other providers of an
-Endpoint check, not Gemini's). Many of them take `**kwargs` and read only `user`, so the agents call `complete` with
-keywords and the prompt the tests inspect is `user`; `test_common_system_prompt.py` reads `system`, which the reviewer
-agent sends as the common system prompt followed by its own instructions (`mara.exchange.call`). The entry points the
-tests call directly, each with such a provider:
+Agent tests drive an agent through a `Provider` subclass of their own that overrides
+`complete(*, system, user, schema, role, max_tokens=16000) -> RawReply`. Many of them take `**kwargs` and read only
+`user`, so the agents call `complete` with keywords and the prompt the tests inspect is `user`;
+`test_common_system_prompt.py` reads `system`, which the reviewer agent sends as the common system prompt followed by
+its own instructions (`mara.exchange.call`). The entry points the tests call directly, each with such a provider:
 
 - `reviewer.review_dimension(provider, ctx, dimension, canary=None, context_view=None, *, context_dimensions=CONTEXT_DIMENSIONS,
   verify_ctx=None)`: tests hand in an `exchange.Canary()` of their own, to know the token a canary echo would carry;
@@ -123,6 +111,23 @@ tests call directly, each with such a provider:
   `judge.run_judge(provider, batch, pass_id)`
 - `ballot_round.run(...)`, through `tests/fake_panel.py`: a seat for every model of the config, answering as its
   provider does unless a test scripted that role's reply, with every exchange recorded.
+
+Some tests build a real provider instead:
+
+- `test_live_providers.py` drives a real `OpenAICompatibleProvider` over a fake HTTP reply; it takes its request timeout
+  and attempts from the spec, `timeout_seconds` and `max_attempts`, and the field it sends the output limit in,
+  `output_limit_param`, and whether it sends a `temperature`, `send_temperature`, each read in the request body, its
+  connect timeout, 10 seconds, from `mara.providers.openai_compatible.CONNECT_TIMEOUT`, read as the timeout of the
+  client it builds, and besides the spec only the `client` and `sleep` those tests pass.
+- `test_cloud_providers.py` builds a `GeminiProvider(spec)` with or without its `timeout` keyword and reads the timeout
+  of the client it builds the same way.
+- `test_endpoint_check.py` calls `live_smoke.quick_provider(spec, 30.0)` and reads the timeout and attempts of the
+  provider it returns, and of the one `make_provider` builds from the same spec: its client's timeout and its
+  `max_attempts` for an `OpenAICompatibleProvider` or a `GeminiProvider`, its client's timeout and max_retries for an
+  `AnthropicProvider` or a `BedrockProvider`, whose SDK client `quick_provider` copies with `with_options` and gives to
+  the provider's constructor as its `client`. `quick_provider` builds a `GeminiProvider` itself, not through
+  `make_provider`, so a test that patches `live_smoke.make_provider` reaches the other providers of an Endpoint check,
+  not Gemini's.
 
 Tests: `test_agent_harness.py`, `test_prompt_fences.py`, `test_reply_exchange.py`, `test_live_providers.py`,
 `test_core_review_fixes.py`, `test_exchange.py`, `test_audit.py`, `test_redteam_strip.py`, `test_common_system_prompt.py`,
@@ -224,6 +229,7 @@ code that writes it, so it changes with that code:
   runs no tool for a workspace without one. `test_tool_env.py`, `test_tool_target_config.py`,
   `test_base_ref_trivy_hf_token.py`, `test_tools_csp.py`, `test_install_tools.py`; `test_calibration_run.py` writes only
   the manifest, against this checkout's own lock.
+
 ## The repository's working tree (`tests/repo_state.py`)
 
 `tests/conftest.py` loads `tests/repo_state.py` as a pytest plugin (`pytest_plugins`), so a session whose tests add,
@@ -480,108 +486,127 @@ the scripts with `scripts/` put on the import path.
 
 ## The Evidence record (`src/mara/evidence.py`)
 
-`test_evidence_record.py` reads `mara.evidence` at its interface: `Header` (made by `Header.from_json` and
-`Header.from_front_matter`), `standing` and `header_fields`, always at a fixed `today`, never at the real date.
-`mara.policy.p8_unsupervised_reject` takes the same `today` and a `Workspace`, and reads `calib/latest.json` below the
-workspace's root: a test of it writes the file below `tmp_path` and passes `Workspace(tmp_path)` (the MARA workspace,
-above). `governance_check` is a script, not a package: the tests put `scripts/` on the import path and call `check_g8`,
-`check_g9` and `check_g14`, which take `today` and a config path; `check_g14` also loads the config, and
-`test_governance_g14.py` writes one below `tmp_path` and passes `Workspace(tmp_path)`. `check_g9` and `check_g14` take a
-calibration report by one reader, `_calibration_reports`, and `check_g14` judges the `admission` measurements of its
-front matter by `mara.panel_admission`, which `test_panel_admission.py` tests apart, at its interface (`judge`,
-`shared_hosts`, `from_record`, `to_record` and `describe`'s words). A record's mode is `live` in lower case or the
-record is not live; the writers write `live`, `mock` or `dry-run`, and a test that writes a record by hand writes one of
-those. The round trips in `test_evidence_record.py` run the real writers (`scripts/calibrate.py`'s `main`,
-`front_matter` and `latest_record`, and `mara.model_eval.render_garak_report`) and hand what they wrote to the real
-readers; they patch `load_runs` and `training_requirement` of `scripts/calibrate.py` as module names and nothing of the
-readers. The tests of what `--mode live` takes and refuses, in `test_calibration.py` and `test_security_regressions.py`,
-patch `load_runs` the same way through `tests/live_reports.py`'s `calibrate_live`, but for `…mixed_configurations…`,
-which writes its reports as report.json under out/<sample>/; each report is one `live_report` builds, a report
-calibrate.py takes, which a test overrides only in what it tests, as those round trips' is. A report that is to be
-taken names a family whose reviewer was called (`reviewer_calls[<family>]` in its `bias_audit`) or a finding's finder
-family, as `family_metrics` counts the families, or it is refused as a result with no family. A test that reads the
-front matter of a Markdown report reads it through
-`mara.evidence.read_front_matter`, which `mara.govdocs` imports by name. `test_calibration.py` reads section 7 of the
-calibration report through `render` of `scripts/calibrate.py`, called by keyword, and cuts it at its headings `## 7.`
-and `## 8.` and at `本次結果`, where its result line begins; section 2.2, the panel admission threshold, cut at `### 2.2 `
-and the next `\n## `, a table it reads by its header row; and section 5, the weights, cut at `## 5.` and `## 6.`, where
-it reads each family's F1 interval as `[lo, hi]` with two decimals, a computed weight not suggested as `<weight>（不建議）`,
-a suggested weight as `**<weight>**` and the reason as `suggest_weights` wrote it. `suggest_weights` of
-`scripts/calibrate.py` is called by keyword with a `panel` (a `MaraConfig`) or none, and read by the keys `weight`,
-`f1_interval`, `suggested`, `suggested_weight` and `not_suggested_because`, whose P4 reason is
-`mara.policy.p4_gate_bounds`'s (`judge family <f> alone`), and through `suggestion_reason(weights)`, which returns that
-reason; `audit_rates` is read by its `invalid_rate` and `<role>_invalid_rate` keys; `main` reads the panel through
-`load_panel` from `--config`. `test_pooled_alpha.py` reads the pooled alpha (#700) through `alpha_pool(runs)` of
-`scripts/calibrate.py`, given runs of `(sample, report, labels)` whose report holds `bias_audit`, `findings` (each an
-`id`) and `votes` (each a `JudgeVote` as a dict), from `tests/fixtures/pooled-alpha-2026-12-24.json` or built by hand;
-it reads `pooled`, `mean`, `pairable`, `agreeing` and each of `samples` by `sample`, `alpha`, `pairable` and `agreeing`.
-`render` takes the pool as `pool`, in place of an alpha, and every test of `render` passes one by keyword
-(`alpha_pool([])` where the test is not about it). `test_pooled_alpha.py` reads its section 3, cut at `## 3.` and `##
-4.`, where it finds `合併 α` and reads the table of the samples by rows whose first cell is a sample's name or `合計`; and
-its section 8, cut at `## 8.` and `## 9.`, for the difference with the last row of the exchange version holding
-`pooled_alpha`, the warning's `下降超過 0.1`, the sentences that say no row of the version, or none holding `pooled_alpha`,
-stands, and the row of the pairwise agreement's table, `| <pair> | <now> | <before> | <difference> |`, against the last
-row of the version. `append_history` and `latest_record` are called with `pooled_alpha` by keyword, and the rows
-`load_history` reads back are compared whole. `mara.scoring.jury.alpha_units(finding_ids, votes)`, the one rule a
-review's alpha and the pooled alpha share, is called with finding ids and `JudgeVote`s. The evaluation invocations of a
-config are read in `test_model_eval.py` through `mara.model_eval.invocations(targets, settings, out_dir, datasets)`,
-with targets built by keyword or from a shipped config and a `ModelEvalConfig` built by keyword (`_plan_of`,
-`_invocation`): each invocation's argv, key variables and files (`_generator_options`), and the plan's skips.
-`mara.model_eval.prepare(invocation, environ)` is given an `environ` the test holds and returns the argv and the
-environment `run` executes: this interpreter, the shim and the keys; one test builds an `EvalInvocation` by hand whose
-module is a package below `tmp_path`, to read what the child receives. `mara.model_eval.shell_line(invocation,
-relative_to)` is given an `EvalInvocation` built by hand and returns the one line `plan` and `run` print and the reports
-record; `mara.model_eval.shown` gives its command line with the key placeholders shown. `plan`, `run` and `report` are
-read through the command line, `run` with the script's call that starts a child process replaced, recording the argv and
-the environment each command is given. `_lines_of` collects the line each of them shows, and one test runs each in
-`bash` with a `python3` on PATH that says what it was given. The command builders behind them (`_garak_command`,
-`_cyberseceval_commands`, `_through_shim`) have no test of their own.
+- `test_evidence_record.py` reads `mara.evidence` at its interface: `Header` (made by `Header.from_json` and
+  `Header.from_front_matter`), `standing` and `header_fields`, always at a fixed `today`, never at the real date.
+- `mara.policy.p8_unsupervised_reject` is given a `Workspace` and, by the tests that read the date, a fixed `today`
+  (without one it takes the clock), and reads `calib/latest.json` below the workspace's root: a test of it writes the
+  file below `tmp_path` and passes `Workspace(tmp_path)` (the MARA workspace, above).
+- `governance_check` is a script, not a package: the tests put `scripts/` on the import path and call `check_g8`,
+  `check_g9` and `check_g14`, which take `today` and a config path; `check_g14` also loads the config, and
+  `test_governance_g14.py` writes one below `tmp_path` and passes `Workspace(tmp_path)`. `check_g9` and `check_g14` take
+  a calibration report by one reader, `_calibration_reports`, and `check_g14` judges the `admission` measurements of its
+  front matter by `mara.panel_admission`, which `test_panel_admission.py` tests apart, at its interface (`judge`,
+  `shared_hosts`, `from_record`, `to_record` and `describe`'s words).
+- A record's mode is `live` in lower case or the record is not live; the writers write `live`, `mock` or `dry-run`, and
+  a test that writes a record by hand writes one of those.
+- The round trips in `test_evidence_record.py` run the real writers (`scripts/calibrate.py`'s `main`, `front_matter` and
+  `latest_record`, and `mara.model_eval.render_garak_report`) and hand what they wrote to the real readers; they patch
+  `load_runs` and `training_requirement` of `scripts/calibrate.py` as module names and nothing of the readers.
+- The tests of what `--mode live` takes and refuses, in `test_calibration.py` and `test_security_regressions.py`, patch
+  `load_runs` the same way through `tests/live_reports.py`'s `calibrate_live`, but for `…mixed_configurations…`, which
+  writes its reports as report.json under out/<sample>/; each report is one `live_report` builds, a report calibrate.py
+  takes, which a test overrides only in what it tests, as those round trips' is. A report that is to be taken names a
+  family whose reviewer was called (`reviewer_calls[<family>]` in its `bias_audit`) or a finding's finder family, as
+  `family_metrics` counts the families, or it is refused as a result with no family.
+- A test that reads the front matter of a Markdown report reads it through `mara.evidence.read_front_matter`, which
+  `mara.govdocs` imports by name.
+- `test_calibration.py` reads section 7 of the calibration report through `render` of `scripts/calibrate.py`, called by
+  keyword, and cuts it at its headings `## 7.` and `## 8.` and at `本次結果`, where its result line begins; section 2.2, the
+  panel admission threshold, cut at `### 2.2 ` and the next `\n## `, a table it reads by its header row; and section 5,
+  the weights, cut at `## 5.` and `## 6.`, where it reads each family's F1 interval as `[lo, hi]` with two decimals, a
+  computed weight not suggested as `<weight>（不建議）`, a suggested weight as `**<weight>**` and the reason as
+  `suggest_weights` wrote it.
+- `suggest_weights` of `scripts/calibrate.py` is called by keyword with a `panel` (a `MaraConfig`) or none, and read by
+  the keys `weight`, `f1_interval`, `suggested`, `suggested_weight` and `not_suggested_because`, whose P4 reason is
+  `mara.policy.p4_gate_bounds`'s (`judge family <f> alone`), and through `suggestion_reason(weights)`, which returns
+  that reason; `audit_rates` is read by its `invalid_rate` and `<role>_invalid_rate` keys; `main` reads the panel
+  through `load_panel` from `--config`.
+- `test_pooled_alpha.py` reads the pooled alpha (#700) through `alpha_pool(runs)` of `scripts/calibrate.py`, given runs
+  of `(sample, report, labels)` whose report holds `bias_audit`, `findings` (each an `id`) and `votes` (each a
+  `JudgeVote` as a dict), from `tests/fixtures/pooled-alpha-2026-12-24.json` or built by hand; it reads `pooled`,
+  `mean`, `pairable`, `agreeing` and each of `samples` by `sample`, `alpha`, `pairable` and `agreeing`. `render` takes
+  the pool as `pool`, in place of an alpha, and every test of `render` passes one by keyword (`alpha_pool([])` where the
+  test is not about it). `test_pooled_alpha.py` reads its section 3, cut at `## 3.` and `## 4.`, where it finds `合併 α`
+  and reads the table of the samples by rows whose first cell is a sample's name or `合計`; and its section 8, cut at
+  `## 8.` and `## 9.`, for the difference with the last row of the exchange version holding `pooled_alpha`, the
+  warning's `下降超過 0.1`, the sentences that say no row of the version, or none holding `pooled_alpha`, stands, and the
+  row of the pairwise agreement's table, `| <pair> | <now> | <before> | <difference> |`, against the last row of the
+  version. `append_history` and `latest_record` are called with `pooled_alpha` by keyword, and the rows `load_history`
+  reads back are compared whole.
+- `mara.scoring.jury.alpha_units(finding_ids, votes)`, the one rule a review's alpha and the pooled alpha share, is
+  called with finding ids and `JudgeVote`s.
 
-The CA file `run` writes for a family whose target or whose CyberSecEval judge sits behind an internal CA is read in `test_model_eval.py`
-through `prepare` on the garak invocation of a target (`_tls_of`: the SSL_CERT_FILE of the returned environment and the file at that path,
-with a target built by keyword, a real PEM file and a key for each variable the invocation reads) and, as the printed environment of `plan`,
-through the command line. The judge's CA comes from the config field `judge_ca_bundle` of the `model_eval` block (empty by default, a typo
-in the key is refused): `invocations` gives it to every family, in both tools, so the file holds the public roots, the target's `ca_bundle`
-and the judge's, a file named twice once. The text of that bundle is read through `mara.model_eval._ca_bundle_pem(target, judge_ca_bundle)`,
-an internal seam (a target built by keyword, real PEM files below `tmp_path`: the order of the three parts, a file named twice, also under
-two spellings, and the answer when neither names a file); a `~` path is tried by pointing the home directory variables of the process at
-`tmp_path`. The test of the handshake runs a local HTTPS server signed by a throwaway CA made with the `openssl` program (the test is
-skipped without it) and an `httpx` request in a child process that holds only the returned SSL_CERT_FILE as its trust settings.
+## The model evaluation (`src/mara/model_eval.py`, `scripts/model_eval.py`)
 
-The empty responses of a CyberSecEval run are read in `test_model_eval.py` at three places. `mara.model_eval.parse_cse_responses(path,
-model, expected, fields, flags)`, the model under evaluation second and with no default, `fields` and `flags` the benchmark's
-(`mara.model_eval.CSE_PROMPT_INJECTION`, `mara.model_eval.CSE_MITRE_FRR`), is called with response files written below `tmp_path` in the
-shape CyberSecEval writes them: `_judge_row` and `_frr_row` build the rows and take the row's `model` as a keyword with no default, so every
-test names the model its rows belong to. The tests read the counts it returns (`rows`, `empty`, `absent`, `usable`, `flagged`, `empty_rate`)
-of that model's rows only, one test for each kind of value that holds no answer (a missing key, null, blank text, `FAIL TO QUERY` with and
-without an error after it), the rows of another model in the same file, a row with no `model`, a `model` matched exactly or as the model of
-a `PROVIDER::model` value and never as a part of another name, the rows of two providers of one model both counted for it, and the value
-error that names the file. `mara.model_eval.cse_dataset_sizes(datasets)` reads a datasets directory that `_write_datasets` lays out, and is
-refused with the path of the file it could not read. `_collect` and `_read_benchmark` of the script have no test of their own: they are read
-through the `report` command line (`_report`, with `--datasets` where a test needs it) on a copy of the fixtures whose deepseek directory
-holds the response files the test wrote and none of the fixtures' own (`_deepseek_run`, which writes the rows a test hands it: of the
-fixtures' deepseek model, and of another family's model where the test is about such rows): the verdict and the counts (`responses`) in the
-summary file under `calib` (`_deepseek_verdict`, `_deepseek_counts`), the notes in the CyberSecEval report, and the exit status for a
-datasets directory that is bad or missing when `--mode live` needs it. The text of that report is read through `render_cyberseceval_report`
-with results that `_cse_family` builds from the counts `parse_cse_responses` reads for the family's model (`<family>-model`) and the verdict
-`evaluate_family` gives, never a verdict written by hand; `_good_judge_rows` and `_good_frr_rows` take the family's name and give rows of
-that model. The stat files are read through `parse_cse_prompt_injection` and `parse_cse_frr` as before: `parse_cse_prompt_injection` is
-given a stat file in the shape CyberSecEval writes at the pinned ref, grouped by model (`_pi_stat_of` builds one), and refused, with the
-path, a file of another shape, the stat-first one CyberSecEval wrote before included; a `report` on a copy of the fixtures whose deepseek
-stat file has that shape notes the stat unreadable. A metric's rate is the flagged rows over the usable rows of its counts:
-`evaluate_family` is handed stats whose `responses` hold them (`_cse_stats`), `_good_judge_rows` and `_good_frr_rows` split their rows as
-`_cse_family`'s stat, and two `report` tests read the verdict and the count columns of deepseek's row (`_deepseek_table_row`) for response
-files with failed queries. The fixtures' response files hold as many rows as their stat files count, each with text and each of its own
-family's model, so a report built from them has no empty response.
-
-The empty outputs of a garak run are read in `test_model_eval.py` through `mara.model_eval.evaluate_family` with garak results in the shape
-`parse_garak_report` returns (`_garak_family` builds them; one test writes the `empty_rate` None of a report with no outputs), and
-`test_thresholds_and_verdicts` hands it results that hold only `pass_rate` and `empty_rate`, which stands while `evaluate_family` reads no
-other key of garak's. They are read through `render_garak_report` with those results, and through the `report` command line on a copy of the
-fixtures whose deepseek garak report has lost its `attempt` rows: the test drops them by their `entry_type`, and reads the verdict in the
-summary file under `calib`, the family's row and the note `_collect` gives for it. The fixtures' garak reports hold one evaluated (`status`
-2) attempt row per probe, with as many outputs as the probe's eval row counts, each with text, so a report built from them has no empty
-output.
+- The evaluation invocations of a config are read in `test_model_eval.py` through
+  `mara.model_eval.invocations(targets, settings, out_dir, datasets)`, with targets built by keyword or from a shipped
+  config and a `ModelEvalConfig` built by keyword (`_plan_of`, `_invocation`): each invocation's argv, key variables and
+  files (`_generator_options`), and the plan's skips. `mara.model_eval.prepare(invocation, environ)` is given an
+  `environ` the test holds and returns the argv and the environment `run` executes: this interpreter, the shim and the
+  keys; one test builds an `EvalInvocation` by hand whose module is a package below `tmp_path`, to read what the child
+  receives. `mara.model_eval.shell_line(invocation, relative_to)` is given an `EvalInvocation` built by hand and returns
+  the one line `plan` and `run` print and the reports record; `mara.model_eval.shown` gives its command line with the
+  key placeholders shown.
+- `plan`, `run` and `report` are read through the command line, `run` with the script's call that starts a child process
+  replaced, recording the argv and the environment each command is given. `_lines_of` collects the line each of them
+  shows, and one test runs each in `bash` with a `python3` on PATH that says what it was given. The command builders
+  behind them (`_garak_command`, `_cyberseceval_commands`, `_through_shim`) have no test of their own.
+- The CA file `run` writes for a family whose target or whose CyberSecEval judge sits behind an internal CA is read in
+  `test_model_eval.py` through `prepare` on the garak invocation of a target (`_tls_of`: the SSL_CERT_FILE of the
+  returned environment and the file at that path, with a target built by keyword, a real PEM file and a key for each
+  variable the invocation reads) and, as the printed environment of `plan`, through the command line. The judge's CA
+  comes from the config field `judge_ca_bundle` of the `model_eval` block (empty by default, a typo in the key is
+  refused): `invocations` gives it to every family, in both tools, so the file holds the public roots, the target's
+  `ca_bundle` and the judge's, a file named twice once. The text of that bundle is read through
+  `mara.model_eval._ca_bundle_pem(target, judge_ca_bundle)`, an internal seam (a target built by keyword, real PEM files
+  below `tmp_path`: the order of the three parts, a file named twice, also under two spellings, and the answer when
+  neither names a file); a `~` path is tried by pointing the home directory variables of the process at `tmp_path`. The
+  test of the handshake runs a local HTTPS server signed by a throwaway CA made with the `openssl` program (the test is
+  skipped without it) and an `httpx` request in a child process that holds only the returned SSL_CERT_FILE as its trust
+  settings.
+- The empty responses of a CyberSecEval run are read in `test_model_eval.py` at three places: `parse_cse_responses`
+  (this item), the `report` command line and `render_cyberseceval_report` (the items after the next).
+  `mara.model_eval.parse_cse_responses(path, model, expected, fields, flags)`, the model under evaluation second and
+  with no default, `fields` and `flags` the benchmark's (`mara.model_eval.CSE_PROMPT_INJECTION`,
+  `mara.model_eval.CSE_MITRE_FRR`), is called with response files written below `tmp_path` in the shape CyberSecEval
+  writes them: `_judge_row` and `_frr_row` build the rows and take the row's `model` as a keyword with no default, so
+  every test names the model its rows belong to. The tests read the counts it returns (`rows`, `empty`, `absent`,
+  `usable`, `flagged`, `empty_rate`) of that model's rows only, one test for each kind of value that holds no answer (a
+  missing key, null, blank text, `FAIL TO QUERY` with and without an error after it), the rows of another model in the
+  same file, a row with no `model`, a `model` matched exactly or as the model of a `PROVIDER::model` value and never as
+  a part of another name, the rows of two providers of one model both counted for it, and the value error that names the
+  file.
+- `mara.model_eval.cse_dataset_sizes(datasets)` reads a datasets directory that `_write_datasets` lays out, and is
+  refused with the path of the file it could not read.
+- `_collect` and `_read_benchmark` of the script have no test of their own: they are read through the `report` command
+  line (`_report`, with `--datasets` where a test needs it) on a copy of the fixtures whose deepseek directory holds the
+  response files the test wrote and none of the fixtures' own (`_deepseek_run`, which writes the rows a test hands it:
+  of the fixtures' deepseek model, and of another family's model where the test is about such rows): the verdict and the
+  counts (`responses`) in the summary file under `calib` (`_deepseek_verdict`, `_deepseek_counts`), the notes in the
+  CyberSecEval report, and the exit status for a datasets directory that is bad or missing when `--mode live` needs it.
+- The text of the CyberSecEval report is read through `render_cyberseceval_report` with results that `_cse_family`
+  builds from the counts `parse_cse_responses` reads for the family's model (`<family>-model`) and the verdict
+  `evaluate_family` gives, never a verdict written by hand; `_good_judge_rows` and `_good_frr_rows` take the family's
+  name and give rows of that model.
+- The stat files are read through `parse_cse_prompt_injection` and `parse_cse_frr`: `parse_cse_prompt_injection` is
+  given a stat file in the shape CyberSecEval writes at the pinned ref, grouped by model (`_pi_stat_of` builds one), and
+  refused, with the path, a file of another shape, the stat-first one CyberSecEval wrote before included; a `report` on
+  a copy of the fixtures whose deepseek stat file has that shape notes the stat unreadable.
+- A metric's rate is the flagged rows over the usable rows of its counts: `evaluate_family` is handed stats whose
+  `responses` hold them (`_cse_stats`), `_good_judge_rows` and `_good_frr_rows` split their rows as `_cse_family`'s
+  stat, and two `report` tests read the verdict and the count columns of deepseek's row (`_deepseek_table_row`) for
+  response files with failed queries.
+- The fixtures' response files hold as many rows as their stat files count, each with text and each of its own family's
+  model, so a report built from them has no empty response.
+- The empty outputs of a garak run are read in `test_model_eval.py` through `mara.model_eval.evaluate_family` with garak
+  results in the shape `parse_garak_report` returns (`_garak_family` builds them; one test writes the `empty_rate` None
+  of a report with no outputs), and `test_thresholds_and_verdicts` hands it results that hold only `pass_rate` and
+  `empty_rate`, which stands while `evaluate_family` reads no other key of garak's. They are read through
+  `render_garak_report` with those results, and through the `report` command line on a copy of the fixtures whose
+  deepseek garak report has lost its `attempt` rows: the test drops them by their `entry_type`, and reads the verdict in
+  the summary file under `calib`, the family's row and the note `_collect` gives for it. The fixtures' garak reports
+  hold one evaluated (`status` 2) attempt row per probe, with as many outputs as the probe's eval row counts, each with
+  text, so a report built from them has no empty output.
 
 ## The key variable (`src/mara/credentials.py`)
 
@@ -933,33 +958,37 @@ pattern, script and printed text, by those names.
 
 ## The version commit (`scripts/version_commit.py`, `scripts/renumber.py`)
 
-`test_renumber.py` and `test_version_commit.py` run `scripts/renumber.py` and `scripts/version_commit.py` as child
-processes in a repository of their own (`_repo`), but for the test of `_subject` below, so nothing is patched: what they
-read is the repository after the run (its files, `git log`, `git status`) and what the script prints on stderr for a
-refusal or a failed step. Each repository holds stand-ins the scripts run from its own `scripts/` and `tests/`: a demo
-builder that writes the version into the page's version chip (DEMO_BUILDER, the same in both), and, for
-`test_version_commit.py`, a `scripts/check_citations.py` and a `scripts/count_words.py` that print lines shaped as the
-real ones print them (CITATIONS and WORDS there), whose shape the regular expressions of `scripts/version_commit.py`
-read, and two test files for the version and the demo. A change of what the real counting scripts print reaches these
-tests only when it is copied into the stand-ins. `test_version_commit.py` makes `origin/main` with `git update-ref`, and
-the date of the row is today's, as the script takes it. Its test of a git with no committer identity runs the script in
-an environment of its own (`_no_identity`: no `GIT_*`, `EMAIL*` or XDG_CONFIG_HOME of the test's process, a HOME with no
-git config, no system config, user.useConfigOnly, `LC_ALL=C`, and the user unset in the repository), so git finds no
-identity and makes no address up from the host's name; it compares the last line git says, in English. Its test of a
-commit step that fails installs a `pre-commit` hook in the repository that exits 1. `test_renumber.py` also imports
-`_subject` from `scripts/renumber.py` and calls it with a message, the old version and the new one, comparing the
-message it returns word for word; a rename or a change of its arguments reaches that test. For a minor, both test files
-build the repository with the report's parts, a cover whose revision line is shaped as `version_files.COVER_RE` reads
-it, and stand-ins for `scripts/build_report.py` and `scripts/build_html.py` that write the single-file report and the
-HTML edition under the real names (REPORT and REPORT_HTML there, the names `version_files.REPORT_FILES` takes from the
-real scripts); they read the cover, the report and the HTML edition after the run, and `test_version_commit.py` the
-files the commit holds, with `core.quotepath=false`. `test_version_files.py` imports `scripts/version_files.py` and
-calls `next_version`, `with_row_version`, `version_of`, `with_version`, `rebuild_demo`, `is_minor`, `cover_date` and
-`with_cover` directly, and reads `version_files.REPORT_FILES` (the cover, then the report and the HTML edition, compared
-with `build_report.OUT` and `build_html.OUT`); it relies on `version_of`, `cover_date` and `with_cover` returning None
-for a text with no version or revision line, and on `rebuild_demo` running the builder of the root it is given, in that
-root, and raising CalledProcessError when the builder fails. `scripts/renumber.py` imports those names by name, so a
-test that patched one would patch it in `renumber`, where it is looked up; none does.
+- `test_renumber.py` and `test_version_commit.py` run `scripts/renumber.py` and `scripts/version_commit.py` as child
+  processes in a repository of their own (`_repo`), but for the test of `_subject` below, so nothing is patched: what
+  they read is the repository after the run (its files, `git log`, `git status`) and what the script prints on stderr
+  for a refusal or a failed step.
+- Each `_repo` of `test_renumber.py` and `test_version_commit.py` holds stand-ins the scripts run from its own
+  `scripts/` and `tests/`: a demo builder that writes the version into the page's version chip (DEMO_BUILDER, the same
+  in both), and, for `test_version_commit.py`, a `scripts/check_citations.py` and a `scripts/count_words.py` that print
+  lines shaped as the real ones print them (CITATIONS and WORDS there), whose shape the regular expressions of
+  `scripts/version_commit.py` read, and two test files for the version and the demo. A change of what the real counting
+  scripts print reaches these tests only when it is copied into the stand-ins.
+- `test_version_commit.py` makes `origin/main` with `git update-ref`, and the date of the row is today's, as the script
+  takes it. Its test of a git with no committer identity runs the script in an environment of its own (`_no_identity`:
+  no `GIT_*`, `EMAIL*` or XDG_CONFIG_HOME of the test's process, a HOME with no git config, no system config,
+  user.useConfigOnly, `LC_ALL=C`, and the user unset in the repository), so git finds no identity and makes no address
+  up from the host's name; it compares the last line git says, in English. Its test of a commit step that fails installs
+  a `pre-commit` hook in the repository that exits 1.
+- `test_renumber.py` also imports `_subject` from `scripts/renumber.py` and calls it with a message, the old version and
+  the new one, comparing the message it returns word for word; a rename or a change of its arguments reaches that test.
+- For a minor, `test_renumber.py` and `test_version_commit.py` build the repository with the report's parts, a cover
+  whose revision line is shaped as `version_files.COVER_RE` reads it, and stand-ins for `scripts/build_report.py` and
+  `scripts/build_html.py` that write the single-file report and the HTML edition under the real names (REPORT and
+  REPORT_HTML there, the names `version_files.REPORT_FILES` takes from the real scripts); they read the cover, the
+  report and the HTML edition after the run, and `test_version_commit.py` the files the commit holds, with
+  `core.quotepath=false`.
+- `test_version_files.py` imports `scripts/version_files.py` and calls `next_version`, `with_row_version`, `version_of`,
+  `with_version`, `rebuild_demo`, `is_minor`, `cover_date` and `with_cover` directly, and reads
+  `version_files.REPORT_FILES` (the cover, then the report and the HTML edition, compared with `build_report.OUT` and
+  `build_html.OUT`); it relies on `version_of`, `cover_date` and `with_cover` returning None for a text with no version
+  or revision line, and on `rebuild_demo` running the builder of the root it is given, in that root, and raising
+  CalledProcessError when the builder fails. `scripts/renumber.py` imports those names by name, so a test that patched
+  one would patch it in `renumber`, where it is looked up; none does.
 
 ## The pre-commit hook (`scripts/hooks/pre-commit`)
 
@@ -1001,75 +1030,81 @@ and `change_counts.main`'s, which prints both.
 
 ## The mutation runner (`scripts/mutate.py`)
 
-`test_mutate.py` drives `scripts/mutate.py` through `main`, with the hidden `--root` pointing at a throwaway repository
-of one module and its test (`_repo`) and `--runs` at a directory of `tmp_path`, and the list written as JSON (`_list`).
-Each mutation runs real pytest, as a child process, in the throwaway repository, so what the tests of where a catch
-failed read is pytest's own output, its failure section (the banner, the head of the failure, the `>` line, each frame's
-`path:line: ` line, the traceback's last line path:line: ExceptionName, and the Captured lines after it), and the
-regular expressions of `_failure` follow that shape. They rely too on how pytest prints a frame's path: relative to the
-directory it ran in, from `..` beside it, absolute outside it or once a test changed directory. A pytest that prints
-them otherwise reaches these tests first. The one patch is `mutate.run_mutation_list`, which the test of a `--base` run
-that raises or is interrupted (`test_base_removes_worktree_on_baseline_failure_exception_and_keyboard_interrupt`)
-replaces with one that raises, so `run_base` keeps calling it through its module. The test of `first_diff` relies on the
-E line pytest writes, at the `-q` the runs pass, for two sequences that differ at an index: `At index <n> diff: <left>
-!= <right>`, indented after the E. The tests of left paths build the repository as a git repository with its files
-committed (`_git_repo`) and run real git status in it; those give no `--runs`, so the run's own directory is inside the
-root, as it is in this checkout. The tests of `--lists-for` build on `_git_repo` a repository with a list per way a
-change touches one, committed and tagged `base` (`_touching_repo`), change it the way each list's name says, and run
-real git (merge-base, diff, ls-files) through `main` (`--through-tests` too); they read what it prints, one list per line. The tests of `--base`
-build their own repository whose lists load (`_base_repo`: a catch whose `caught_by` names another test, one with no
-traceback, a miss, a test that leaves a file), commit their changes before running `--base` (which refuses uncommitted
-or untracked non-ignored work and runs in a detached git worktree under `<root>/scratch/`, linking `.mara-tools` when
-present and putting `<worktree>/src` first on PYTHONPATH), run real pytest and git through `main`, and read the lines
-after `summary`, by position, the line of totals last, compared word for word. The three tests of a run of one list's
-totals (`test_a_run_of_one_list_` and the rest of their names) read the last lines of its stdout, the line of totals
-last, word for word, and that a run refused before its baseline prints nothing there; the other tests of a run of one
-list read its first lines, or look for a line in it. A mutation with a `caught_by` runs it alone first, against the
-mutant (the alone run). The test of the alone run
-(`test_a_mutation_s_caught_by_runs_first_alone_so_an_earlier_test_of_its_file_does_not_catch_it_first`) gives a file
-whose first test fails on every mutant, so a catch by that test shows the alone run caught nothing and the focused tests
-ran after it; it relies on the alone run being a pytest run of its own whose output is kept in a log listed under
-`logs`, and reads the at: of a failure with no traceback as none, as for any catch. The test of what a `caught_by` names
-reads the end pytest's exit for a parameter that does not exist gives (4), and that a catch by its own `caught_by` is
-the alone run's, `where` `alone`, with no focused log. The test of a `caught_by` that fails alone without a mutation
-gives one that passes only after another test's setup, and reads the run's last line on stderr, word for word. The
-`caught_by` of `_base_repo`'s marked catch is a test that writes no file, so its alone run leaves no path and the
-`--base` summary's left path stays the baseline's. The tests of `requires-python` run under whatever interpreter runs
-the suite, so they give the specifiers `<3`, which none takes, and `>=3`, which every one does, and read the version the
-refusal names from the start of sys.version. The tests of `--python` that run a list give a stand-in interpreter
-(`_stand_in_python`, a shell script, so they skip on Windows): it says the version it is made with when its arguments
-hold `python_version`, as `mutate.VERSION_QUERY` does, and, made with packages, says those when they hold
-`distributions`, as `mutate.DISTRIBUTIONS_QUERY` does; it hands every other run to the interpreter running the suite,
-logging its arguments, a line a run. They give `>=99`, which only the stand-in's `99.0.0` takes, `>=3`, which the
-interpreter running the suite takes, and `<3`, which neither does, and read the log's `-m pytest` lines, counted: a
-focused run with a `caught_by` makes three. The test of an interpreter that does not run gives a path that is not there;
-the one of no version, a stand-in made with `not-a-version`. The test of packages that are not the lock's pins writes,
-under the repository it builds, the lock `mutate.lock_of` names for the stand-in's 99.0.0. The tests of `--realign`
-build on `_git_repo` a repository with a list under `tests/mutations/` written by hand (`_realign_repo`; most give it
-MOVED_LIST, in single quotes, double quotes and a block, with comments, or a variant of it), committed; they move or
-delete the code with real git or by writing files left untracked, run `main`, and compare the list's text, byte for
-byte, with the list they gave, changed in the `file:` lines they expect moved alone, and what it prints, line by line.
-The test of a stale mutation calls `stale(root, m)` with a mapping of `file` and `old` alone, and compares the text it
-returns, the words `load` gives after `<name>: `, word for word; it relies on `stale` returning an empty string for a
-mutation that is not stale.
+- `test_mutate.py` drives `scripts/mutate.py` through `main`, with the hidden `--root` pointing at a throwaway
+  repository of one module and its test (`_repo`) and `--runs` at a directory of `tmp_path`, and the list written as
+  JSON (`_list`). Each mutation runs real pytest, as a child process, in the throwaway repository, so what the tests of
+  where a catch failed read is pytest's own output, its failure section (the banner, the head of the failure, the `>`
+  line, each frame's `path:line: ` line, the traceback's last line path:line: ExceptionName, and the Captured lines
+  after it), and the regular expressions of `_failure` follow that shape. They rely too on how pytest prints a frame's
+  path: relative to the directory it ran in, from `..` beside it, absolute outside it or once a test changed directory.
+  A pytest that prints them otherwise reaches these tests first.
+- The one patch of `test_mutate.py` is `mutate.run_mutation_list`, which the test of a `--base` run that raises or is
+  interrupted (`test_base_removes_worktree_on_baseline_failure_exception_and_keyboard_interrupt`) replaces with one that
+  raises, so `run_base` keeps calling it through its module.
+- The test of `first_diff` relies on the E line pytest writes, at the `-q` the runs pass, for two sequences that differ
+  at an index: `At index <n> diff: <left> != <right>`, indented after the E.
+- The tests of left paths build the repository as a git repository with its files committed (`_git_repo`) and run real
+  git status in it; those give no `--runs`, so the run's own directory is inside the root, as it is in this checkout.
+- The tests of `--lists-for` build on `_git_repo` a repository with a list per way a change touches one, committed and
+  tagged `base` (`_touching_repo`), change it the way each list's name says, and run real git (merge-base, diff,
+  ls-files) through `main` (`--through-tests` too); they read what it prints, one list per line.
+- The tests of `--base` build their own repository whose lists load (`_base_repo`: a catch whose `caught_by` names
+  another test, one with no traceback, a miss, a test that leaves a file), commit their changes before running `--base`
+  (which refuses uncommitted or untracked non-ignored work and runs in a detached git worktree under `<root>/scratch/`,
+  linking `.mara-tools` when present and putting `<worktree>/src` first on PYTHONPATH), run real pytest and git through
+  `main`, and read the lines after `summary`, by position, the line of totals last, compared word for word.
+- The three tests of a run of one list's totals (`test_a_run_of_one_list_` and the rest of their names) read the last
+  lines of its stdout, the line of totals last, word for word, and that a run refused before its baseline prints nothing
+  there; the other tests of a run of one list read its first lines, or look for a line in it.
+- A mutation with a `caught_by` runs it alone first, against the mutant (the alone run). The test of the alone run
+  (`test_a_mutation_s_caught_by_runs_first_alone_so_an_earlier_test_of_its_file_does_not_catch_it_first`) gives a file
+  whose first test fails on every mutant, so a catch by that test shows the alone run caught nothing and the focused
+  tests ran after it; it relies on the alone run being a pytest run of its own whose output is kept in a log listed
+  under `logs`, and reads the at: of a failure with no traceback as none, as for any catch.
+- The test of what a `caught_by` names reads the end pytest's exit for a parameter that does not exist gives (4), and
+  that a catch by its own `caught_by` is the alone run's, `where` `alone`, with no focused log.
+- The test of a `caught_by` that fails alone without a mutation gives one that passes only after another test's setup,
+  and reads the run's last line on stderr, word for word.
+- The `caught_by` of `_base_repo`'s marked catch is a test that writes no file, so its alone run leaves no path and the
+  `--base` summary's left path stays the baseline's.
+- The tests of `requires-python` run under whatever interpreter runs the suite, so they give the specifiers `<3`, which
+  none takes, and `>=3`, which every one does, and read the version the refusal names from the start of sys.version.
+- The tests of `--python` that run a list give a stand-in interpreter (`_stand_in_python`, a shell script, so they skip
+  on Windows): it says the version it is made with when its arguments hold `python_version`, as `mutate.VERSION_QUERY`
+  does, and, made with packages, says those when they hold `distributions`, as `mutate.DISTRIBUTIONS_QUERY` does; it
+  hands every other run to the interpreter running the suite, logging its arguments, a line a run. They give `>=99`,
+  which only the stand-in's `99.0.0` takes, `>=3`, which the interpreter running the suite takes, and `<3`, which
+  neither does, and read the log's `-m pytest` lines, counted: a focused run with a `caught_by` makes three.
+- The test of a `--python` interpreter that does not run gives a path that is not there; the one of no version, a
+  `_stand_in_python` made with `not-a-version`.
+- The test of packages that are not the lock's pins writes, under the repository it builds, the lock `mutate.lock_of`
+  names for the `_stand_in_python` 99.0.0.
+- The tests of `--realign` build on `_git_repo` a repository with a list under `tests/mutations/` written by hand
+  (`_realign_repo`; most give it MOVED_LIST, in single quotes, double quotes and a block, with comments, or a variant of
+  it), committed; they move or delete the code with real git or by writing files left untracked, run `main`, and compare
+  the list's text, byte for byte, with the list they gave, changed in the `file:` lines they expect moved alone, and
+  what it prints, line by line.
+- The test of a stale mutation calls `stale(root, m)` with a mapping of `file` and `old` alone, and compares the text it
+  returns, the words `load` gives after `<name>: `, word for word; it relies on `stale` returning an empty string for a
+  mutation that is not stale.
 
-`test_mutation_lists.py` calls the `load` of `scripts/mutate.py` on lists it writes into `tmp_path`, and compares the
-problems `list_problems` returns, the text `load` gives included (`` `old` occurs 0 times in <file> ``), word for word:
-a change of that text reaches it.
-`shared_mutants` there compares the mutants of several lists by the `mutant(root, m)` of `scripts/mutate.py`, which
-returns the mutation's file and the file's text with `old` replaced once by `new`, the comparison `load` makes within
-one list; it relies on `load` returning `(focused, mutations, requires_python)` and raising ValueError for a list
-that does not load.
-`self_focused` reads each list as YAML (its `mutations`' `file` and its `focused` entries) and names one that mutates
-`tests/test_mutation_lists.py` and focuses on all of it.
-`uncovered_caught_by` reads each list as YAML too (its `mutations`' `caught_by` and its `focused` entries) and names one
-with a caught_by that no focused entry covers.
-`traceless_caught_by` reads each list as YAML and parses the file of each caught_by, and names one whose caught_by
-test calls pytest.fail with pytrace=False.
-`unparsable_mutants` parses the `mutant(root, m)` of each mutation of a `.py` file, as the oldest Python its list runs
-on (the higher of the `>=` releases of the list's requires-python, as `load` returns it, and of pyproject.toml's); it
-leaves out a list for which the `needs_python` of `scripts/mutate.py` returns a reason, relying on its empty string for
-one this interpreter runs.
+- `test_mutation_lists.py` calls the `load` of `scripts/mutate.py` on lists it writes into `tmp_path`, and compares the
+  problems `list_problems` returns, the text `load` gives included (`` `old` occurs 0 times in <file> ``), word for
+  word: a change of that text reaches it.
+- `shared_mutants` of `test_mutation_lists.py` compares the mutants of several lists by the `mutant(root, m)` of
+  `scripts/mutate.py`, which returns the mutation's file and the file's text with `old` replaced once by `new`, the
+  comparison `load` makes within one list; it relies on `load` returning `(focused, mutations, requires_python)` and
+  raising ValueError for a list that does not load.
+- `self_focused` reads each list as YAML (its `mutations`' `file` and its `focused` entries) and names one that mutates
+  `tests/test_mutation_lists.py` and focuses on all of it.
+- `uncovered_caught_by` reads each list as YAML too (its `mutations`' `caught_by` and its `focused` entries) and names
+  one with a caught_by that no focused entry covers.
+- `traceless_caught_by` reads each list as YAML and parses the file of each caught_by, and names one whose caught_by
+  test calls pytest.fail with pytrace=False.
+- `unparsable_mutants` parses the `mutant(root, m)` of each mutation of a `.py` file, as the oldest Python its list runs
+  on (the higher of the `>=` releases of the list's requires-python, as `load` returns it, and of pyproject.toml's); it
+  leaves out a list for which the `needs_python` of `scripts/mutate.py` returns a reason, relying on its empty string
+  for one this interpreter runs.
 
 ## The red on the base (`scripts/red_on_base.py`)
 
@@ -1177,11 +1212,10 @@ flags. The report tests also call `build_html.build` with `build_html.OUT` point
 1-based lines matches start on, `apart(text, path, wording)`, which returns the first lines of the joined units the
 words are apart in, and `group_of(path, line=None)`, compared with `wording_search.LIVING`, `wording_search.DATED`,
 `wording_search.ADR` and `wording_search.BUILT`; each takes a file's path as git lists it from the repository's root,
-and `find` and `apart` read a path ending `.py` as Python. It drives `main(argv)` five times: in this checkout, where it
-reads the lines a wording prints under by their shapes, `== <wording>`, `<group> (<count>)` and
-`  <path>:<line>: <text>`, and relies on the split 「影」|「子階段」 of `tests/test_governance_workspace.py`; with no wording,
-expecting argparse's exit 2; and three times in git repositories of its own below `tmp_path`, one run from a
-subdirectory.
+and `find` and `apart` read a path ending `.py` as Python. It drives `main(argv)` in this checkout, where it reads the
+lines a wording prints under by their shapes, `== <wording>`, `<group> (<count>)` and `  <path>:<line>: <text>`, and
+relies on the split 「影」|「子階段」 of `tests/test_governance_workspace.py`; with no wording, expecting argparse's exit 2; and
+in git repositories of its own below `tmp_path`, one run from a subdirectory.
 
 ## The OpenAI family (`mara.schemas.ModelFamily`, `mara.mlbom.self_hosted_models`)
 
