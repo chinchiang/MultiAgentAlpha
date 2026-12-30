@@ -7,8 +7,13 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
 - **Read an issue**: `gh issue view <number> --json number,title,body,labels,comments`.
 - **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<parent>/sub_issues -F sub_issue_id=<child-db-id>` (database id, as in **Blocking** below). Without sub-issues, put `Part of #<parent>` at the top of the child body.
-- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Older `gh`: `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`, where `<blocker-db-id>` is the blocker's numeric **database id** (`gh api repos/<owner>/<repo>/issues/<n> --jq .id`, _not_ the `#number` or `node_id`). Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is unblocked when every blocker is closed.
+- **Make an issue a sub-issue of a parent**: `gh issue create --parent <parent> ...`, or
+  `gh issue edit <parent> --add-sub-issue <child>` afterwards (`gh` 2.94+). Without sub-issues, put `Part of #<parent>`
+  at the top of the child body.
+- **Blocking**: GitHub's **native issue dependencies**, the canonical, UI-visible representation. Add an edge with
+  `gh issue create --blocked-by <n>,<n> ...` or `gh issue edit <child> --add-blocked-by <blocker>` (`gh` 2.94+). Where
+  dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>` line at the top of the child body. A ticket is
+  unblocked when every blocker is closed.
 - **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
 - **List `ready-for-agent` issues with no brief**: the open issues labelled `ready-for-agent` none of whose comments
   holds a line `## Agent Brief`, by number (`gh issue list` reads 30 by default; raise `--limit` once more are labelled):
@@ -96,8 +101,7 @@ the wordings the notes list, on the commit "Current behavior" is read on, finds 
 
 ## A rule a document already states
 
-A question of triage, or a fact a handoff passes on, is often one a document of this repository, or its code, already
-answers.
+A question of triage is often one a document of this repository, or its code, already answers.
 
 - Before a question goes into the notes triage posts (the triage skill's `## Triage Notes`, under "What we still need
   from you"), look for the document that answers it, and for the code that already does what it asks about (the
@@ -109,6 +113,11 @@ answers.
   whether to build a family weight penalty that the weights `scripts/calibrate.py` suggests already carry, which #480
   found and closed as already implemented. A question that asks the owner to set a written rule aside says so, and
   names the rule and where it is written.
+
+## Handoffs
+
+A handoff (`GLOSSARY.md`, **Handoff**) is written to these rules, and a session that takes one up reads it by them.
+
 - A handoff is held to `CODING_STANDARDS.md`, "One concept, one wording", as any document is: it names the document
   that states a rule it relies on, and quotes none, for the session that reads it takes a restatement, dated by no
   commit, for the rule itself.
@@ -124,13 +133,12 @@ answers.
 - A handoff names each background command still running (a `scripts/pr_checks.py` watching a pull request, a
   `scripts/mutate.py`, a `scripts/check_local.py`, or a long `scripts/model_eval.py run`), the file its output goes to,
   and whether it outlives the session that started it (detached in its own session/process group with its PID file, or
-  tied to the session and stopped when the session ends). The session that takes the handoff
-  up reads that file, or the command's notification, before it starts the command again: a second `scripts/pr_checks.py`
-  sent to the same file overwrites the first one's result, and `scripts/mutate.py` and `scripts/check_local.py` write
-  each run to a directory of its own (`out/mutations/<UTC time>/`, `out/check-local/<UTC time>/`), where the run already
-  going leaves its result. A command's notification still comes after the conversation is cleared, so a session that
-  takes the handoff up after a clear waits for it rather than starting the command again or a loop that waits on it; one
-  started anew reads the file.
+  tied to the session and stopped when the session ends). The session that takes the handoff up reads that file, or the
+  command's notification, before it starts the command again: a second `scripts/pr_checks.py` sent to the same file
+  overwrites the first one's result, and a run of `scripts/mutate.py` or `scripts/check_local.py` already going leaves
+  its result in a run directory of its own (its docstring says where). A command's notification still comes after the
+  conversation is cleared, so a session that takes the handoff up after a clear waits for it rather than starting the
+  command again or a loop that waits on it; one started anew reads the file.
 - At its end, a session rewrites the handoff's opening, the state the next session starts from, and moves each
   section its work made stale (a step done, a plan replaced, a state that no longer holds) whole to
   `scratch/handoff-<issue>-<date>.md`, `<date>` the day of the session that moves it; a second move on that day goes to
@@ -164,6 +172,9 @@ Read it as in **Read an issue** above.
 ## Wayfinding operations
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
+
+When the tracker has no `wayfinder:map` label, create it and the four `wayfinder:<type>` labels below
+(`gh label create <name>`) before the first map, so that the commands of this section run.
 
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
