@@ -11,23 +11,23 @@ mutations:
   - name: a blank line does not bound the paragraph
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_a_ragged_paragraph_is_rewrapped_greedily_at_the_width_and_the_lines_around_it_are_left
-    old: '    return in_fence or not line.strip() or any('
-    new: '    return in_fence or any('
+    old: '0 <= k < len(lines) and no_paragraph[k] is None'
+    new: '0 <= k < len(lines) and no_paragraph[k] in (None, "blank")'
   - name: a fence does not bound the paragraph
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_a_block_right_after_the_paragraph_bounds_it
-    old: '    return in_fence or not line.strip() or any('
-    new: '    return not line.strip() or any('
+    old: '0 <= k < len(lines) and no_paragraph[k] is None'
+    new: '0 <= k < len(lines) and no_paragraph[k] in (None, "in a code fence")'
   - name: no heading, table row, block quote, HTML line, thematic break, setext underline or line of dashes bounds the paragraph
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_a_block_right_after_the_paragraph_bounds_it
-    old: 'any(pattern.match(line) for pattern, _ in NO_PARAGRAPH)'
-    new: 'any(pattern.match(line) for pattern, _ in ())'
+    old: '0 <= k < len(lines) and no_paragraph[k] is None'
+    new: '0 <= k < len(lines) and no_paragraph[k] in (None, *(why for _, why in NO_PARAGRAPH))'
   - name: an HTML line, a thematic break and a setext underline do not bound the paragraph
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_an_html_line_a_thematic_break_and_a_setext_underline_bound_the_paragraph
-    old: 'any(pattern.match(line) for pattern, _ in NO_PARAGRAPH)'
-    new: 'any(pattern.match(line) for pattern, _ in NO_PARAGRAPH[:3])'
+    old: '0 <= k < len(lines) and no_paragraph[k] is None'
+    new: '0 <= k < len(lines) and no_paragraph[k] in (None, *(why for _, why in NO_PARAGRAPH[3:]))'
   - name: a line that starts with a hash is a heading
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_a_line_that_starts_with_an_issue_number_is_no_heading
@@ -133,49 +133,149 @@ mutations:
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '    if in_fence[at]:'
-    new: '    if False:'
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] not in (None, "blank", "in a code fence"):'
   - name: a table row is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '        if pattern.match(lines[at]):'
-    new: '        if pattern.match(lines[at]) and why != "a table row":'
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] not in (None, "blank", "a table row"):'
   - name: a heading is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '        if pattern.match(lines[at]):'
-    new: '        if pattern.match(lines[at]) and why != "a heading":'
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] not in (None, "blank", "a heading"):'
   - name: a block quote is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '        if pattern.match(lines[at]):'
-    new: '        if pattern.match(lines[at]) and why != "a block quote":'
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] not in (None, "blank", "a block quote"):'
   - name: an HTML line is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '        if pattern.match(lines[at]):'
-    new: '        if pattern.match(lines[at]) and why != "an HTML line":'
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] not in (None, "blank", "an HTML line"):'
+  - name: a line inside a paragraph that starts with < is an HTML line
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_with_a_less_than_sign_goes_on_the_paragraph
+    old: '        if why == "an HTML line" and after_paragraph and not HTML_INTERRUPT.match(line):'
+    new: '        if False:'
+  - name: a line inside a paragraph that starts an HTML block of kinds 1 to 6 goes on the paragraph
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused
+    old: '        if why == "an HTML line" and after_paragraph and not HTML_INTERRUPT.match(line):'
+    new: '        if why == "an HTML line" and after_paragraph:'
+  - name: a line that starts with < after an HTML line goes on a paragraph
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_that_starts_with_a_less_than_sign_after_a_blank_line_or_an_html_line_is_an_html_line
+    error: Failed
+    old: '        after_paragraph = k > 0 and paragraph[k - 1]'
+    new: '        after_paragraph = k > 0 and (paragraph[k - 1] or out[k - 1] == "an HTML line")'
+  - name: the first line, when it starts with <, goes on a paragraph
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_that_starts_with_a_less_than_sign_after_a_blank_line_or_an_html_line_is_an_html_line
+    error: Failed
+    old: '        after_paragraph = k > 0 and paragraph[k - 1]'
+    new: '        after_paragraph = k == 0 or paragraph[k - 1]'
+  - name: a tag name of kinds 1 or 6 is read in lower case alone
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused
+    old: '                            rf"|</?(?:{BLOCK_TAGS})(?:[ \t>]|/>|$))", re.IGNORECASE)'
+    new: '                            rf"|</?(?:{BLOCK_TAGS})(?:[ \t>]|/>|$))")'
+  - name: a tag name of kind 6 that goes on in letters starts an HTML block
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_any_other_tag_goes_on_the_paragraph
+    error: Refused
+    old: '                            rf"|</?(?:{BLOCK_TAGS})(?:[ \t>]|/>|$))", re.IGNORECASE)'
+    new: '                            rf"|</?(?:{BLOCK_TAGS}))", re.IGNORECASE)'
+  - name: a tag name of kind 1 that goes on in letters starts an HTML block
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_any_other_tag_goes_on_the_paragraph
+    error: Refused
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+  - name: a comment of kind 2 is no HTML block
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+  - name: '<! and a dash starts an HTML block, as a comment does'
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_any_other_tag_goes_on_the_paragraph
+    error: Refused
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!-|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+  - name: a processing instruction of kind 3 is no HTML block
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+  - name: '<! and any character starts an HTML block of kind 4'
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_any_other_tag_goes_on_the_paragraph
+    error: Refused
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<!.|(?-i:<!\[CDATA\[)"'
+  - name: a CDATA section of kind 5 is no HTML block
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]"'
+  - name: base is no block tag name
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused
+    old: 'BLOCK_TAGS = ("address|article|aside|base|basefont|'
+    new: 'BLOCK_TAGS = ("address|article|aside|basefont|'
+  - name: an indented HTML block start goes on the paragraph
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused
+    error: Failed
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+  - name: a phrase of spaces alone on a blank line is refused
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_phrase_of_spaces_alone_on_a_blank_line_is_left_as_it_is
+    error: Refused
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] is not None:'
+  - name: a CDATA section of kind 5 is read in any case
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_inside_a_paragraph_that_starts_any_other_tag_goes_on_the_paragraph
+    error: Refused
+    old: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"'
+    new: 'HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|<!\[CDATA\["'
+  - name: a line of an indented code block is a paragraph's line to a line after it that starts with <
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_that_starts_with_a_less_than_sign_after_an_indented_code_block_is_an_html_line
+    old: '        paragraph.append(out[k] is None and not code)'
+    new: '        paragraph.append(out[k] is None)'
+  - name: a paragraph's line indented 4 or more is no paragraph's line to a line after it that starts with <
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_line_that_starts_with_a_less_than_sign_after_an_indented_code_block_is_an_html_line
+    error: Refused
+    old: '        code = not after_paragraph and not ITEM.match(line) and _text_indent(line) >= CODE_INDENT'
+    new: '        code = not ITEM.match(line) and _text_indent(line) >= CODE_INDENT'
   - name: a thematic break is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '        if pattern.match(lines[at]):'
-    new: '        if pattern.match(lines[at]) and why != "a thematic break":'
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] not in (None, "blank", "a thematic break"):'
   - name: a setext underline is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '        if pattern.match(lines[at]):'
-    new: '        if pattern.match(lines[at]) and why != "a setext underline":'
+    old: '    if no_paragraph[at] not in (None, "blank"):'
+    new: '    if no_paragraph[at] not in (None, "blank", "a setext underline"):'
   - name: a line of dashes is called a thematic break
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
-    old: '        if pattern.match(lines[at]):'
-    new: '        if pattern.match(lines[at]) and why != "a thematic break or a setext underline":'
+    old: '        raise Refused(f"line {at + base_line} is {no_paragraph[at]}")'
+    new: '        raise Refused(f"line {at + base_line} is {no_paragraph[at].replace('' or a setext underline'', '''')}")'
   - name: a setext heading's text is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused

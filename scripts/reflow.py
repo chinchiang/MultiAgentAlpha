@@ -9,15 +9,22 @@ The phrase must be on one line of the file, and that line not in a code fence, n
 `######` then a space or the line's end), a block quote (`>`), an HTML line (`<`), a thematic break (three or more of
 `-`, `*` or `_`, spaces between them allowed) or a setext underline (a line of `=` or of `-`; one of `-` alone may be
 either), nor, as GLOSSARY.md writes an entry, a line of its term alone (`**Mutant**:`, `**Reviewer round**:`) or one of
-its fields (`_Avoid_:`, `_中文_:`, one word between underscores then a colon). Refused too: a paragraph indented 4 or more
-whose first line is no list item, as it may be an indented code block; one whose first line is a list item's marker
-alone; and one the line after it may underline as a setext heading's text. The paragraph is the run of lines around that
-line that share its text's indent, bounded by a blank line, a code fence, one of those lines, a line that starts a list
-item (`-`, `*`, `+`, `<n>.` or `<n>)`, then spaces or the line's end, after its indent) or a line of another indent. A
-list item's first line opens a paragraph whose other lines take the item's text indent, where its marker and the spaces
-after it end (a hanging indent, as pr-flow's steps have it); a nested list item bounds the paragraph and is left as it
-is. A list item with no blank line in it is one paragraph, however its lines were broken: without `--lines`, the whole
-of it is rewrapped.
+its fields (`_Avoid_:`, `_中文_:`, one word between underscores then a colon). A line that starts with `<` is an HTML line
+where it starts an HTML block that CommonMark lets interrupt a paragraph (its kinds 1 to 6: `<pre`, `<script`, `<style`
+or `<textarea`, then a space, a tab, `>` or the line's end; `<!--`; `<?`; `<!` and a letter; `<![CDATA[`, in capitals;
+`<` or `</` and a block tag name, `div`, `p`, `base` and the others of HTML_INTERRUPT, then a space, a tab, `>`, `/>` or
+the line's end; the tag names of kinds 1 and 6 in any case), or where no paragraph's line comes before it (it is the
+first line, or one after a blank line, a code fence, a line of those above or a line that may be an indented code
+block's, no list item, indented 4 or more after no paragraph's line); else it is a paragraph's line, as a placeholder
+such as `<n>` is, and goes on the paragraph before it when it shares that paragraph's text indent. Refused too: a
+paragraph indented 4 or more whose first line is no list item, as it may be an indented code block; one whose first line
+is a list item's marker alone; and one the line after it may underline as a setext heading's text. The paragraph is the
+run of lines around that line that share its text's indent, bounded by a blank line, a code fence, one of those lines, a
+line that starts a list item (`-`, `*`, `+`, `<n>.` or `<n>)`, then spaces or the line's end, after its indent) or a
+line of another indent. A list item's first line opens a paragraph whose other lines take the item's text indent, where
+its marker and the spaces after it end (a hanging indent, as pr-flow's steps have it); a nested list item bounds the
+paragraph and is left as it is. A list item with no blank line in it is one paragraph, however its lines were broken:
+without `--lines`, the whole of it is rewrapped.
 
 With `--lines <a>-<b>` (file lines counted from 1, `a <= b`), only lines `a` to `b` of that paragraph are rewrapped; the
 lines before `a` and after `b` stay byte for byte as they were. Line `a` keeps its own prefix (the item's marker when
@@ -87,7 +94,15 @@ CODE_FENCE = re.compile(r"^ *(```|~~~)")
 HEADING = re.compile(r"^ *#{1,6}( |$)")
 TABLE_ROW = re.compile(r"^ *\|")
 QUOTE = re.compile(r"^ *>")
-HTML = re.compile(r"^ *<")
+HTML = re.compile(r"^ *<")  # an HTML line after no paragraph's line, else only where HTML_INTERRUPT matches
+BLOCK_TAGS = ("address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl"
+              "|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link"
+              "|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th"
+              "|thead|title|tr|track|ul")  # CommonMark's HTML block of kind 6
+# the start of an HTML block that may interrupt a paragraph, CommonMark's kinds 1 to 6, the tag names of kinds 1 and 6
+# in any case and kind 5's CDATA in capitals
+HTML_INTERRUPT = re.compile(rf"^ *(?:<(?:pre|script|style|textarea)(?:[ \t>]|$)|<!--|<\?|<![A-Za-z]|(?-i:<!\[CDATA\[)"
+                            rf"|</?(?:{BLOCK_TAGS})(?:[ \t>]|/>|$))", re.IGNORECASE)
 THEMATIC_BREAK = re.compile(r"^ *(?:(?:-[ -]*){3,}|(?:\*[ *]*){3,}|(?:_[ _]*){3,})$")
 DASHES = re.compile(r"^ *-+ *$")  # a thematic break, three or more, or a setext underline
 EQUALS = re.compile(r"^ *=+ *$")  # a setext underline
@@ -139,17 +154,32 @@ def _in_code_fence(lines: list[str]) -> list[bool]:
     return out
 
 
-def _in_no_paragraph(line: str, in_fence: bool) -> bool:
-    """Whether a line belongs to no paragraph: in a code fence, blank, or one of NO_PARAGRAPH."""
-    return in_fence or not line.strip() or any(pattern.match(line) for pattern, _ in NO_PARAGRAPH)
+def _no_paragraph_lines(lines: list[str], in_fence: list[bool]) -> list[str | None]:
+    """For each line, why it belongs to no paragraph ("in a code fence", "blank", or the words of NO_PARAGRAPH), or None
+    for a paragraph's line. A line that starts with `<` is an HTML line where it starts an HTML block of CommonMark's
+    kinds 1 to 6 (HTML_INTERRUPT), or where the line before it is no paragraph's line, or there is none; else it is a
+    paragraph's line, as no other HTML block interrupts a paragraph. Before such a line, a line that may be an indented
+    code block's (indented 4 or more, no list item, and after no paragraph's line) is no paragraph's line, though it is
+    None."""
+    out: list[str | None] = []
+    paragraph: list[bool] = []  # a paragraph's line, as a line after it that starts with `<` reads it
+    for k, line in enumerate(lines):
+        why = next((why for pattern, why in NO_PARAGRAPH if pattern.match(line)), None)
+        after_paragraph = k > 0 and paragraph[k - 1]
+        if why == "an HTML line" and after_paragraph and not HTML_INTERRUPT.match(line):
+            why = None
+        out.append("in a code fence" if in_fence[k] else "blank" if not line.strip() else why)
+        code = not after_paragraph and not ITEM.match(line) and _text_indent(line) >= CODE_INDENT
+        paragraph.append(out[k] is None and not code)
+    return out
 
 
-def _span(lines: list[str], in_fence: list[bool], at: int) -> tuple[int, int]:
+def _span(lines: list[str], no_paragraph: list[str | None], at: int) -> tuple[int, int]:
     """The first and the last line of the paragraph that holds line `at`."""
     indent = _text_indent(lines[at])
 
     def continues(k: int, *, item: bool = False) -> bool:  # line k goes on this paragraph: its item, when `item`
-        return (0 <= k < len(lines) and not _in_no_paragraph(lines[k], in_fence[k])
+        return (0 <= k < len(lines) and no_paragraph[k] is None
                 and bool(ITEM.match(lines[k])) == item and _text_indent(lines[k]) == indent)
 
     start = at
@@ -275,13 +305,10 @@ def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, 
                   from_line: int | None = None) -> tuple[list[str], int, int]:
     """Rewrap the paragraph (or `line_range`, 1-based file lines, or from `from_line` until a new line ends where an
     old line ended) around 0-based `at` in `lines`."""
-    in_fence = _in_code_fence(lines)
-    if in_fence[at]:
-        raise Refused(f"line {at + base_line} is in a code fence")
-    for pattern, why in NO_PARAGRAPH:
-        if pattern.match(lines[at]):
-            raise Refused(f"line {at + base_line} is {why}")
-    start, end = _span(lines, in_fence, at)
+    no_paragraph = _no_paragraph_lines(lines, _in_code_fence(lines))
+    if no_paragraph[at] not in (None, "blank"):  # a blank line is not refused: a phrase of spaces is left as it is
+        raise Refused(f"line {at + base_line} is {no_paragraph[at]}")
+    start, end = _span(lines, no_paragraph, at)
     if end + 1 < len(lines) and (DASHES.match(lines[end + 1]) or EQUALS.match(lines[end + 1])):
         raise Refused(f"line {end + base_line + 1} may underline the paragraph as a heading")
     indent, item = _text_indent(lines[start]), ITEM.match(lines[start])
