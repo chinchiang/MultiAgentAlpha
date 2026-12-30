@@ -1232,8 +1232,11 @@ words are apart in, and `group_of(path, line=None)`, compared with `wording_sear
 `wording_search.ADR` and `wording_search.BUILT`; each takes a file's path as git lists it from the repository's root,
 and `find` and `apart` read a path ending `.py` as Python. It drives `main(argv)` in this checkout, where it reads the
 lines a wording prints under by their shapes, `== <wording>`, `<group> (<count>)` and `  <path>:<line>: <text>`, and
-relies on the split 「影」|「子階段」 of `tests/test_governance_workspace.py`; with no wording, expecting argparse's exit 2; and
-in git repositories of its own below `tmp_path`, one run from a subdirectory.
+relies on the split 「影」|「子階段」 of `tests/test_governance_workspace.py`; with no wording, expecting argparse's exit 2 and
+its `required: wording`; and in git repositories of its own below `tmp_path`, one run from a subdirectory. The tests of
+the arguments read, from those repositories, which arguments were taken as wordings by the `== <wording>` lines, and
+whether `--words` was on by the `words apart (<count>)` lines, and, for `--help` after a wording, argparse's exit 0 and its
+help on stdout, which starts `usage: `.
 
 ## The OpenAI family (`mara.schemas.ModelFamily`, `mara.mlbom.self_hosted_models`)
 
