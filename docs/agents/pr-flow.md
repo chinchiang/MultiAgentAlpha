@@ -115,10 +115,11 @@ sections after them, "Reading a catch" and "Rebuilding a branch", are what the s
    rebase; if the version was taken, run `scripts/renumber.py`. `main` is `strict`: a branch that lacks the latest
    `origin/main` cannot merge, and `--admin` does not get round that. Give the owner the push and `gh pr create` as one
    line, joined by `&&` so no pull request opens when the push fails: `! git push -u origin <branch> && gh pr create
-   --repo chinchiang/MultiAgentAlpha --base main --head <branch> --title "<title>" --body-file
-   scratch/pr-body-<name>.md`. Whether it ran is told by its evidence (`docs/agents/owner-steps.md`, step 2). Here look
-   at GitHub in any case, as what follows needs the pull request: `git ls-remote origin refs/heads/<branch>` giving the
-   SHA `git rev-parse HEAD` gives (it prints nothing, and exits 0, for a branch that is not there), and
+   --repo chinchiang/MultiAgentAlpha --base main --head <branch> --title "<title>" --body-file <main
+   checkout>/scratch/pr-body-<name>.md`, the body's path absolute (`docs/agents/owner-steps.md`, step 1). Whether it ran
+   is told by its evidence (`docs/agents/owner-steps.md`, step 2). Here look at GitHub in any case, as what follows
+   needs the pull request: `git ls-remote origin refs/heads/<branch>` giving the SHA `git rev-parse HEAD` gives (it
+   prints nothing, and exits 0, for a branch that is not there), and
    `gh pr list --repo chinchiang/MultiAgentAlpha --head <branch> --state all` the pull request. When GitHub does not
    show it, the step did not run (owner-steps.md, step 2): look once per message. Then
    `.venv/bin/python scripts/pr_checks.py <n>` in the background. It waits until at least one check is reported and none

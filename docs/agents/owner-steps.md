@@ -7,31 +7,37 @@ Some steps only the owner runs:
 - a file put in `scratch/` for the agent to read;
 - a login.
 
-The agent gives the step, the owner runs it, and the agent goes on only on evidence: of the values, then of the run,
-then of the inputs, in this order.
+The agent gives the step, the owner runs it, and the agent goes on only after these checks, in this order: the values,
+the run, and, for a step that produces something to use, the inputs.
 
 1. **Give the step so that it runs only on values someone chose.** The owner may paste a command whole, with `!`, as
    given.
    - A value only the owner knows is a `<…>` placeholder named for what goes there (`<MARA workspace>`). The text
      beside the command says in words that each placeholder is replaced before the command runs.
    - Every other value in the command is the real one.
+   - Every path in the command is absolute. `!` runs in the session's working directory at that moment, which can be a
+     linked worktree or a subdirectory a `cd` left the session in, where a relative `scratch/…` names no file. A path
+     the agent knows, such as the main checkout's `scratch/…`, is written out in full; one only the owner knows stays a
+     `<…>`.
 
-   Bash reads a `<…>` left in as redirects, and the command fails, though, when the word after its `<` names an existing
-   file, its `>` first creates or empties a file named for the word that follows it. An example value that looks real
-   (`/path/to/workspace`), or a directory that exists but is the wrong one, runs instead.
+   Bash reads a `<…>` left in as redirects. When nothing but the line's end or a `&&` follows its `>`, bash refuses the
+   line as a syntax error and runs none of it. When the word after its `<` names no file, the command fails. When it
+   names one, the command runs, with that file as its input, and its `>` first creates or empties a file named for the
+   word after it, which takes the command's output. An example value that looks real (`/path/to/workspace`), or a
+   directory that exists but is the wrong one, also runs, on the wrong value.
 
-   Done when every value of the command is either real or a `<…>` the text names.
+   Done when every value of the command is either real or a `<…>` the text names, and every path is absolute.
 2. **Take the step as done on evidence that it ran.** The evidence is one of:
    - the `<bash-input>` block the conversation shows when the owner runs a command with `!`, with its output;
    - what the agent checks itself: the file at its path; GitHub showing the branch, the pull request or the merge
      (pr-flow.md's steps say what to look at for theirs); for a login, the step that needed it now running.
 
-   Take the step as done only on one of them; an owner's "done" with neither is not taken as done. Look for the result
-   yourself first. When it is not there, the step did not run: say so, and ask the owner to run it again.
+   Take the step as done only on one of them: when the owner says "done", look for it yourself. When it is not there,
+   the step did not run: say so, and ask the owner to run it again.
 
    A wizard the agent writes for the owner to run in a terminal (`mattpocock-skills:wizard`) gives no `<bash-input>`
-   block. Its evidence is a file at its path: a script `scratch/wizard-<name>.sh` writes `scratch/wizard-<name>.log`,
-   the skill's library above the `STAGES` marker left as it is:
+   block. Its evidence is a file at its path: a script `scratch/wizard-<name>.sh` writes `scratch/wizard-<name>.log`
+   from its own stages, below the `STAGES` marker (the library above it is the skill's):
    - each of its own stages writes the stage it reaches, and a `trap … EXIT` set in `run_wizard` the reason it stops
      (a check that failed, a refusal, the owner's "no");
    - for a login it needs, before the step that needs it, the result of the command whose exit says whether the login
@@ -52,5 +58,8 @@ then of the inputs, in this order.
    1. Rename it in `scratch/` to a name that marks it invalid (`<name>.INVALID-<reason>.md`).
    2. Say which sign is missing.
    3. Go back to step 1.
+
+   A step that produces nothing for the agent to use (a push, a merge, a login) has no inputs to check: it ends at
+   step 2.
 
    Done when each input shows its sign, or the output is set aside.
