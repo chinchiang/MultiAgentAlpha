@@ -21,7 +21,7 @@ another. Run in a linked worktree that has no .mara-tools, it first links the ma
             file and their messages, holds no control character (CI runs it on a pull request)
   counts    scripts/commit_counts.py: each commit since the merge base with --base that touches a test file or a
             mutation list gives in its message the counts scripts/change_counts.py gives for it, and no other commit
-            gives one (docs/agents/pr-flow.md step 3)
+            gives one (docs/agents/pr-flow.md step 3; scripts/hooks/commit-msg checks each commit so as it is made)
   mypy     python -m mypy from .venv-typecheck: CPython 3.12 with the hash-pinned closure CI installs (the 3.12 dev
             requirements, the build requirements, this package without its dependencies, the typecheck requirements),
             built on first use and again whenever one of those requirement files changes

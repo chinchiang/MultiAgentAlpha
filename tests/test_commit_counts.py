@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -140,3 +143,34 @@ def test_worktree_is_refused_as_a_working_tree_has_no_message(tmp_path, capsys):
     repo = _repo(tmp_path)
     assert commit_counts.main(["--base", "main", "--worktree", "--repo", str(repo)]) == 2
     assert capsys.readouterr().err == "ERROR: --worktree: a working tree has no message to read\n"
+
+
+def _process(*argv: str) -> subprocess.Popen:
+    """A child whose arguments are `sh -c <script> <argv>`, waited for until its exec shows them; `; :` keeps sh from
+    exec'ing sleep in its place, which would leave only sleep's."""
+    child = subprocess.Popen(["sh", "-c", "sleep 30; :", *argv])
+    cmdline = Path(f"/proc/{child.pid}/cmdline")
+    for _ in range(200):
+        if not cmdline.exists() or cmdline.read_bytes().split(b"\0")[0].endswith(b"sh"):
+            break
+        time.sleep(0.01)
+    return child
+
+
+def test_amending_reads_an_argument_of_the_process_that_is_the_amend_option_or_a_prefix_of_it():
+    for argv, amend in ((("commit", "--amend", "-m", "x"), True), (("commit", "--amen"), True),
+                        (("commit", "-m", "say when --amend runs"), False), (("commit", "--all"), False)):
+        child = _process(*argv)
+        try:
+            assert commit_counts.amending(child.pid) is amend, argv
+        finally:
+            child.kill()
+            child.wait()
+
+
+def test_amending_a_process_whose_arguments_cannot_be_read_is_an_error():
+    child = _process()
+    child.kill()
+    child.wait()
+    with pytest.raises(OSError, match=str(child.pid)):
+        commit_counts.amending(child.pid)

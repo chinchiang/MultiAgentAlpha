@@ -1,0 +1,18 @@
+#!/bin/sh
+# The commit-msg hook of this repository (#816), installed with scripts/hooks/pre-commit as AGENTS.md says: it refuses a
+# commit whose message does not give the Tests: / Mutations: lines docs/agents/pr-flow.md step 3 asks of it, and
+# scripts/commit_counts.py --message, which it runs, says what is wrong. That run counts what the commit stages
+# (GIT_INDEX_FILE, which git sets for `git commit -a` and `git commit <paths>`, is kept) over the parent the commit will
+# have, telling an amend from the arguments of the git that runs this hook ($PPID); its docstring says how, and when it
+# cannot. A repository with no scripts/commit_counts.py, as the tests of scripts/hooks/pre-commit build, has nothing to
+# check. A linked worktree with no executable .venv/bin/python takes the main checkout's, as scripts/hooks/pre-commit does.
+root=$(git rev-parse --show-toplevel) || exit 1
+[ -f "$root/scripts/commit_counts.py" ] || exit 0
+base=$root
+if [ ! -x "$base/.venv/bin/python" ]; then
+  common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+  base=$(dirname "$common")
+fi
+message=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
+cd "$root" || exit 1
+exec "$base/.venv/bin/python" scripts/commit_counts.py --message "$message" --git-pid "$PPID"

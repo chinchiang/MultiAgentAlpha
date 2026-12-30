@@ -20,7 +20,9 @@ by path, a line for each:
   says each);
 - test file (a file named test_*.py under tests/, as pytest collects under testpaths = ["tests"]):
   `<file>: <n> added, <n> changed, <n> removed`, its test functions matched by name (test_functions);
-then `mutations: …` and `tests: …`, the totals. Exit 0 when it printed, 2 when git cannot tell the change
+then `mutations: …` and `tests: …`, the totals. A namespace whose `index` is true (scripts/commit_counts.py --message
+sets it; there is no option for it) counts what the index stages over the merge base, the files read from the index
+(git's `:<path>`), as the commit being made would hold them. Exit 0 when it printed, 2 when git cannot tell the change
 (change_lines.git_error) or a file of it is not YAML or not Python (`ERROR: <path>: …`), and it prints no count.
 
 GLOSSARY.md terms: Mutation list, Change. Not pure: main, count, changed_paths, _text and _git run git in the repository and
@@ -104,18 +106,26 @@ def _git(a: argparse.Namespace, *args: str) -> str:
                           check=True).stdout
 
 
-def changed_paths(a: argparse.Namespace, base: str) -> list[str]:
+def changed_paths(a: argparse.Namespace, base: str, index: bool = False) -> list[str]:
     """The paths the change (GLOSSARY.md) `a` names changes, adds or deletes over the merge base `base`, sorted, a
-    rename as the path it deleted and the one it added."""
+    rename as the path it deleted and the one it added; with `index`, those the index (what a commit would hold) changes
+    over `base`."""
+    if index:
+        names = _git(a, "diff", "--cached", "--name-only", "--no-renames", "-z", base)
+        return sorted(set(filter(None, names.split("\0"))))
     names = _git(a, "diff", "--name-only", "--no-renames", "-z", base if a.worktree else f"{base}..{a.head}")
     if a.worktree:
         names += _git(a, "ls-files", "--others", "--exclude-standard", "-z")
     return sorted(set(filter(None, names.split("\0"))))
 
 
+INDEX, WORKTREE = "", None  # where _text reads a file other than at a ref: the index (git's `:<path>`), the working tree
+
+
 def _text(a: argparse.Namespace, ref: str | None, path: str) -> str | None:
-    """The text of `path` at `ref`, or in the working tree when `ref` is None; None where the file is not."""
-    if ref is None:  # what is not UTF-8 replaced, as in _git's reading of the other side
+    """The text of `path` at `ref`, in the index when `ref` is INDEX (git's `:<path>`), or in the working tree when `ref`
+    is WORKTREE; None where the file is not."""
+    if ref is WORKTREE:  # what is not UTF-8 replaced, as in _git's reading of the other side
         return (a.repo / path).read_text(encoding="utf-8", errors="replace") if (a.repo / path).is_file() else None
     if subprocess.run([*git_prefix(a.repo), "cat-file", "-e", f"{ref}:{path}"], capture_output=True).returncode != 0:
         return None
@@ -131,9 +141,10 @@ def count(a: argparse.Namespace) -> tuple[list[str], dict[str, str]]:
     `tests`, each as `<n> added, <n> changed, <n> removed`), what main prints. CalledProcessError when git fails;
     ValueError, the path first, when a file of the change is not YAML or not Python."""
     base = _git(a, "merge-base", a.base, a.head).strip()
-    after = None if a.worktree else a.head  # the ref the change's side is read at; the working tree when None
+    index = getattr(a, "index", False)  # only scripts/commit_counts.py's check_message sets it; no option does
+    after = INDEX if index else (WORKTREE if a.worktree else a.head)  # where _text reads the change's side
     lines, totals = [], {"mutations": [0, 0, 0], "tests": [0, 0, 0]}
-    for path in changed_paths(a, base):
+    for path in changed_paths(a, base, index):
         try:
             if path.startswith(LISTS) and "/" not in path[len(LISTS):] and path.endswith(".yaml"):
                 base_text, change_text = _text(a, base, path), _text(a, after, path)

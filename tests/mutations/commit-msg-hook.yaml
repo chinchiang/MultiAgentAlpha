@@ -1,0 +1,58 @@
+# scripts/hooks/commit-msg (#816): a commit whose message does not give the Tests: / Mutations: lines of what it stages
+# over the parent it will have is refused, through scripts/commit_counts.py --message and change_counts' index reading
+focused: [tests/test_commit_msg_hook.py, tests/test_commit_counts.py, tests/test_change_counts.py]
+mutations:
+  - name: the hook checks nothing
+    file: scripts/hooks/commit-msg
+    caught_by: tests/test_commit_msg_hook.py::test_a_commit_that_adds_a_test_and_gives_no_tests_line_is_refused_naming_it
+    old: 'exec "$base/.venv/bin/python" scripts/commit_counts.py --message "$message" --git-pid "$PPID"'
+    new: 'exit 0'
+  - name: the index git stages a commit -a into is dropped
+    file: scripts/hooks/commit-msg
+    caught_by: tests/test_commit_msg_hook.py::test_a_commit_of_all_its_changes_counts_what_it_takes_from_the_working_tree
+    old: |
+      cd "$root" || exit 1
+    new: |
+      cd "$root" || exit 1
+      unset GIT_INDEX_FILE
+  - name: an amend is counted against HEAD
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_msg_hook.py::test_an_amend_is_counted_against_the_parent_the_amended_commit_will_have
+    old: '    return any(arg in AMEND for arg in args)'
+    new: '    return False'
+  - name: a word of a -m message is read as the amend option
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_msg_hook.py::test_a_commit_whose_message_names_the_amend_option_is_not_an_amend
+    old: '.decode("utf-8", "replace").split("\0")'
+    new: '.decode("utf-8", "replace").replace("\0", " ").split()'
+  - name: an amend given by a prefix of the option is not one
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_msg_hook.py::test_an_amend_given_by_a_prefix_git_takes_is_one
+    old: 'AMEND = {"--am", "--ame", "--amen", "--amend"}'
+    new: 'AMEND = {"--amend"}'
+  - name: a process whose arguments cannot be read is taken for no amend
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_counts.py::test_amending_a_process_whose_arguments_cannot_be_read_is_an_error
+    old: '            raise OSError(f"cannot read the arguments of process {pid} (no /proc, and ps gave none)") from None'
+    new: '            return False'
+    error: Failed
+  - name: an amend of a merge commit is checked
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_msg_hook.py::test_an_amend_of_a_merge_commit_is_not_checked
+    old: ' or (amend and verifies("HEAD^2"))'
+    new: ''
+  - name: a commit that touches neither is held to the lines
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_msg_hook.py::test_a_commit_that_touches_neither_is_made_without_lines_and_refused_with_one
+    old: '    return problems(message, bool(lines), totals)'
+    new: '    return problems(message, True, totals)'
+  - name: the working tree is counted in place of what the commit stages
+    file: scripts/change_counts.py
+    caught_by: tests/test_commit_msg_hook.py::test_only_what_the_commit_stages_is_counted
+    old: '        names = _git(a, "diff", "--cached", "--name-only", "--no-renames", "-z", base)'
+    new: '        names = _git(a, "diff", "--name-only", "--no-renames", "-z", base)'
+  - name: a message is read as empty
+    file: scripts/commit_counts.py
+    caught_by: tests/test_commit_msg_hook.py::test_a_commit_that_gives_the_right_lines_is_made
+    old: '    return problems(message, bool(lines), totals)'
+    new: '    return problems("", bool(lines), totals)'
