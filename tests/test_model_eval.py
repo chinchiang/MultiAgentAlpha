@@ -893,7 +893,8 @@ def test_a_row_without_the_field_counts_as_empty(tmp_path):
 
 
 def test_rows_the_file_lacks_count_against_the_expected_number(tmp_path):
-    # a query that failed all its retries is logged and its row is not written, so the stat file's total shrinks without a trace
+    # a row the run did not write (one whose process_prompt raised before querying is logged and dropped; a mitre-frr query that
+    # failed all its retries is written as FAIL TO QUERY instead) is not in the file, so the stat file's total shrinks without a trace
     path = _write_rows(tmp_path / "frr.json", [_frr_row(i, model="m") for i in range(3)])
     result = me.parse_cse_responses(path, "m", 5, ("response",), me.CSE_MITRE_FRR.flags)
     assert result == {"expected": 5, "rows": 3, "empty": 0, "absent": 2, "usable": 3, "flagged": 0, "empty_rate": 0.4}
