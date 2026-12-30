@@ -262,14 +262,24 @@ def _floor_problems(in_file: Path) -> dict[str, str]:
     return problems
 
 
+# The security floors of tools/model-eval-requirements.in, by canonical name; the .in file's header says when this set changes.
+MODEL_EVAL_FLOORS = frozenset({"aiohttp", "certifi", "filelock", "langgraph", "langgraph-sdk", "litellm", "multidict", "nltk",
+                               "opentelemetry-api", "pillow", "pyarrow", "pyasn1"})
+
+
+def test_the_model_eval_in_file_holds_the_floors_model_eval_floors_names():
+    """tools/model-eval-requirements.in holds a `>=` floor for each name of MODEL_EVAL_FLOORS and for no other, so a floor
+    removed whole, its comment with it, is named in the failure, as is one added that MODEL_EVAL_FLOORS does not name."""
+    floors = set(_floors(ROOT / "tools/model-eval-requirements.in"))
+    missing, unnamed = sorted(MODEL_EVAL_FLOORS - floors), sorted(floors - MODEL_EVAL_FLOORS)
+    assert (missing, unnamed) == ([], []), f"floors missing from the .in file: {missing}; floors MODEL_EVAL_FLOORS does not name: {unnamed}"
+
+
 def test_each_model_eval_floor_is_at_the_release_its_comment_says_fixes_it():
     """A floor in tools/model-eval-requirements.in is there for an advisory its comment names once as `fixed in X`: the
     floor is X or later, so lowering the floor, naming a later fix without raising it, or naming a second fix beside it,
-    is caught. A floor whose whole line is removed is caught only while that leaves fewer than 11."""
-    in_file = ROOT / "tools/model-eval-requirements.in"
-    floors = _floors(in_file)
-    assert len(floors) >= 11, sorted(floors)
-    assert _floor_problems(in_file) == {}
+    is caught."""
+    assert _floor_problems(ROOT / "tools/model-eval-requirements.in") == {}
 
 
 def test_a_floor_comment_that_names_two_fixes_is_refused_so_the_check_reads_the_one_that_counts(tmp_path):
@@ -293,6 +303,5 @@ def test_the_model_eval_lockfile_pins_every_floor_or_later():
     lock_text = (ROOT / "tools/model-eval-requirements.txt").read_text(encoding="utf-8")
     pins = {canonicalize_name(name): Version(version) for name, version, _ in _parse_lock(lock_text)}
     floors = _floors(ROOT / "tools/model-eval-requirements.in")
-    assert len(floors) >= 11, sorted(floors)
     below = {name: f"pin {pins[name]} < floor {floor}" for name, (floor, _) in floors.items() if name in pins and pins[name] < floor}
     assert not below, below
