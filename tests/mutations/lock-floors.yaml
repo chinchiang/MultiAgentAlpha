@@ -5,6 +5,21 @@ mutations:
     caught_by: tests/test_relock_requirements.py::test_each_model_eval_floor_is_at_the_release_its_comment_says_fixes_it
     old: 'filelock>=4.3.0  # GHSA-567q-5qvw-pf92'
     new: 'filelock>=4.2.12  # GHSA-567q-5qvw-pf92'
+  - name: the model-eval pyarrow floor removed whole
+    file: tools/model-eval-requirements.in
+    caught_by: tests/test_relock_requirements.py::test_the_model_eval_in_file_holds_the_floors_model_eval_floors_names
+    old: |
+      pyarrow>=26.0.1  # GHSA-9v8h-qqgm-4m35 / CVE-2026-111497 (an out-of-bounds write in its bundled Brotli),
+      #   fixed in 26.0.1
+    new: ''
+  - name: a model-eval floor added that MODEL_EVAL_FLOORS does not name
+    file: tools/model-eval-requirements.in
+    caught_by: tests/test_relock_requirements.py::test_the_model_eval_in_file_holds_the_floors_model_eval_floors_names
+    old: |
+      pyarrow>=26.0.1  # GHSA-9v8h-qqgm-4m35 / CVE-2026-111497 (an out-of-bounds write in its bundled Brotli),
+    new: |
+      an-unnamed-package>=9.0  # an advisory, fixed in 9.0
+      pyarrow>=26.0.1  # GHSA-9v8h-qqgm-4m35 / CVE-2026-111497 (an out-of-bounds write in its bundled Brotli),
   - name: a floor comment that names two fixes passes
     file: tests/test_relock_requirements.py
     caught_by: tests/test_relock_requirements.py::test_a_floor_comment_that_names_two_fixes_is_refused_so_the_check_reads_the_one_that_counts
