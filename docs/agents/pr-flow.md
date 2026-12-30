@@ -55,27 +55,29 @@ sections after them, "Reading a catch" and "Rebuilding a branch", are what the s
    two axes reported apart. What the prompts say every time is in `docs/agents/self-review.md`. A review you did not run
    is said so in the body. Then commit, each commit passing the pre-commit hook (`scripts/hooks/pre-commit`, whose
    comment says what it runs), the version commit's and a rebuild's commits included. `scripts/renumber.py`'s
-   `git rebase --continue` runs no pre-commit hook; its `git commit --amend` of the subject does, and when a check fails
-   it stops with a traceback, the rebase done and the commit under its old subject: fix it, then `git commit --amend`.
-   `git commit --no-verify` skips the hook only for a commit that changes no file the checks read, and the body says so.
-   Product code in its own commit; its mutation list and `tests/SEAMS.md` beside it. The version, its CHANGELOG row and
-   the demo page go in **the version commit** (`GLOSSARY.md`, which says what else a minor's holds), the branch's last
-   commit, which may hold nothing else and which `scripts/version_commit.py` makes (its docstring gives its arguments
-   and what it refuses): `scripts/renumber.py` refuses (exit 2) a rebase that stops on a version commit with commits
-   still to apply, so a version commit in the middle is first moved to the end of the branch, by rebuilding it as
-   "Rebuilding a branch" (below) says. Every count of tests or mutations written down in the row and the body is what
-   `scripts/change_counts.py --base origin/main` prints once the change is done (`--worktree` before the commits), its
-   `changed` split by hand into what the change did (its docstring says why). A commit that touches a test file or a
-   mutation list gives that script's two totals for the commit alone, the numbers `--base HEAD --worktree` prints before
-   the commit, each on a line of its own and its first letter capitalised (`Tests: <n> added, <n> changed, <n> removed`
-   and `Mutations: …`, in either order), the split by hand in the sentences after them; a commit that touches neither
-   gives no such line. Step 4's check `counts` (`scripts/commit_counts.py`) holds each commit of the branch to that.
-   Done when `scratch/self-review-<issue>/` holds `standards-report.md` and `spec-report.md`, and
-   `standards-report-2.md` and `spec-report-2.md` after a second review, or `spec-report-2.md` (or the next free
-   number) after a post-review fix that triggers a spec-only look (`docs/agents/self-review.md`), or the body says the
-   review was not run; each mutation of the lists the change adds or edits was caught by its `caught_by` at the
-   assertion its name gives in the run above; every finding of the review is fixed or answered in the body; and the
-   work is committed, each commit through the pre-commit hook.
+   `git rebase --continue` runs no hook; its `git commit --amend` of the subject runs both, and when a check fails it
+   stops with a traceback, the rebase done and the commit under its old subject: fix it, then `git commit --amend`.
+   `git commit --no-verify` skips both hooks (this one and the commit-msg hook below), only for a commit that changes no
+   file the checks read, and the body says so. Product code in its own commit; its mutation list and `tests/SEAMS.md`
+   beside it. The version, its CHANGELOG row and the demo page go in **the version commit** (`GLOSSARY.md`, which says
+   what else a minor's holds), the branch's last commit, which may hold nothing else and which
+   `scripts/version_commit.py` makes (its docstring gives its arguments and what it refuses): `scripts/renumber.py`
+   refuses (exit 2) a rebase that stops on a version commit with commits still to apply, so a version commit in the
+   middle is first moved to the end of the branch, by rebuilding it as "Rebuilding a branch" (below) says. Every count
+   of tests or mutations written down in the row and the body is what `scripts/change_counts.py --base origin/main`
+   prints once the change is done (`--worktree` before the commits), its `changed` split by hand into what the change
+   did (its docstring says why). A commit that touches a test file or a mutation list gives that script's two totals for
+   the commit alone, the numbers `--base HEAD --worktree` prints before the commit, each on a line of its own and its
+   first letter capitalised (`Tests: <n> added, <n> changed, <n> removed` and `Mutations: …`, in either order), the
+   split by hand in the sentences after them; a commit that touches neither gives no such line. The commit-msg hook
+   (`scripts/hooks/commit-msg`, whose comment says what it counts) refuses a commit whose lines are not so
+   (`git rebase`'s squash and fixup run no commit-msg hook); step 4's check `counts` (`scripts/commit_counts.py`) holds
+   each commit of the branch to that. Done when `scratch/self-review-<issue>/` holds `standards-report.md` and
+   `spec-report.md`, and `standards-report-2.md` and `spec-report-2.md` after a second review, or `spec-report-2.md` (or
+   the next free number) after a post-review fix that triggers a spec-only look (`docs/agents/self-review.md`), or the
+   body says the review was not run; each mutation of the lists the change adds or edits was caught by its `caught_by`
+   at the assertion its name gives in the run above; every finding of the review is fixed or answered in the body; and
+   the work is committed, each commit through the hooks.
 4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it, in a main checkout or a
    linked worktree; then `scripts/mutate.py --base origin/main`, whose tests hold no credential whatever environment it
    is run in (`tests/SEAMS.md`, "The credential guard"). Run it in the background, its output to

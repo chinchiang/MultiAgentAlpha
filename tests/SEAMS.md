@@ -1004,6 +1004,19 @@ A hook that ran another interpreter would not reach the stand-in: the throwaway 
 `scripts/check_local.py`, so its commits fail, and the tests with them. The worktree test adds a linked worktree with
 `git worktree add --detach`, which has no `.venv`.
 
+## The commit-msg hook (`scripts/hooks/commit-msg`)
+
+`test_commit_msg_hook.py` commits in a repository below `tmp_path`, under an empty git config, its core.hooksPath a
+directory holding a copy of this checkout's `commit-msg` alone (the checkout's `pre-commit` would run checks the
+repository does not have), and the repository holds copies of `scripts/commit_counts.py`, `scripts/change_counts.py`
+and `scripts/change_lines.py`, which the hook runs with the repository's `.venv/bin/python`, a shell script that execs
+the interpreter running the tests (a link to it would leave its venv). It reads whether git made each commit, and
+what the hook said on a refusal. The hook hands `scripts/commit_counts.py` the pid of the git that runs it, and
+`commit_counts.amending` tells an amend from that git's arguments (/proc/<pid>/cmdline, else `ps`), so the tests run
+`git commit --amend` themselves; `test_commit_counts.py` calls `amending` on the pid of a child `sh` whose arguments it
+gives, waiting for the child's exec to show them, and on the pid of one that has exited. A repository with no
+`scripts/commit_counts.py` is not checked, which is why `test_pre_commit_hook.py`'s repositories commit as before.
+
 ## The counts of a change (`scripts/change_counts.py`)
 
 `test_change_counts.py` imports `scripts/change_counts.py` as a module (`import change_counts`, never
@@ -1026,8 +1039,10 @@ mutation list, and a branch `change`), reading the lines it prints. `commit_coun
 commit and `worktree` False, and relies on it returning (the lines of the files it counts, the totals by `mutations` and
 `tests`, each a string `<n> added, <n> changed, <n> removed`), and on a commit touching a file when the first is not
 empty, and on it raising ValueError, the path first, when a file is not YAML or not Python, which `read_commits` reports
-as one line for the commit; it runs git through `change_counts._git`. A change of `count`'s return reaches those tests,
-and `change_counts.main`'s, which prints both.
+as one line for the commit; it runs git through `change_counts._git`. `commit_counts.check_message` calls it with a
+namespace whose `index` is true (no option sets it; `count` reads it with `getattr`, so a namespace without it counts as
+before), over HEAD, or HEAD^1 for an amend, through `test_commit_msg_hook.py`. A change of `count`'s return reaches
+those tests, and `change_counts.main`'s, which prints both.
 
 ## The mutation runner (`scripts/mutate.py`)
 

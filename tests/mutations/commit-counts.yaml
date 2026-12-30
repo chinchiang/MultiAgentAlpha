@@ -51,8 +51,8 @@ mutations:
   - name: a git failure is not said
     file: scripts/commit_counts.py
     caught_by: tests/test_commit_counts.py::test_a_base_git_does_not_know_is_an_error
-    old: "    except subprocess.CalledProcessError as e:\n        return git_error(e, a)"
-    new: "    except subprocess.CalledProcessError as e:\n        return 2"
+    old: "        read, found = read_commits(a)\n    except subprocess.CalledProcessError as e:\n        return git_error(e, a)"
+    new: "        read, found = read_commits(a)\n    except subprocess.CalledProcessError as e:\n        return 2"
   - name: counts is left out of the default checks
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_without_only_the_eight_checks_run_in_their_order_and_no_osv_scan

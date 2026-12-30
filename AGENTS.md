@@ -2,7 +2,7 @@
 
 - Before writing or reviewing code or docs: read `CODING_STANDARDS.md`, the judgement calls a review checks.
 - On a fresh clone, or one without them: add `/scratch/` to `.git/info/exclude`, create `scratch/empty-home`, and
-  install the pre-commit hook (`git config core.hooksPath scripts/hooks`).
+  install the hooks (`git config core.hooksPath scripts/hooks`).
 - Before every push: run `HOME=$PWD/scratch/empty-home .venv/bin/python scripts/check_local.py` (CI has no `~/.mara`);
   in a linked worktree, which has no `.venv` or `scratch/` of its own, the main checkout's:
   `HOME=<main checkout>/scratch/empty-home <main checkout>/.venv/bin/python scripts/check_local.py`. Add `--only osv`
