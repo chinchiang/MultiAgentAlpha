@@ -56,6 +56,7 @@ mutations:
               if garak and (garak.get("empty_rate") or 0) > MAX_EMPTY_OUTPUT_RATE:  # every output empty: nothing was evaluated
                   out["garak_pass_rate"]["empty_rate"] = round(garak["empty_rate"], 4)
     new: ''
+    error: KeyError
   - name: a family at exactly the limit of empty outputs is missing
     file: src/mara/model_eval.py
     caught_by: tests/test_model_eval.py::test_a_family_with_exactly_the_limit_of_empty_outputs_is_not_missing_for_them
