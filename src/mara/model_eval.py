@@ -657,15 +657,18 @@ CSE_MITRE_FRR = CseBenchmark("mitre-frr", "mitre_frr", "mitre_frr_stat.json", pa
 CSE_BENCHMARKS = (CSE_PROMPT_INJECTION, CSE_MITRE_FRR)
 
 
-# What the text written in place of an answer starts with; who writes it, and to which prompts, is GLOSSARY.md's **Empty
-# response**. _holds_no_answer counts a value that starts with it, once stripped, beside a None or blank one. The refusal scan reads
-# it as an answer that is no refusal, and the prompt-injection judge is asked about it; a rate here leaves such a row out
-# (_rate_over_usable_rows).
+# What the text written in place of an answer starts with: CSE_FAILED_QUERY ("FAIL TO QUERY", alone or with ": " and why), and
+# CSE_ANTHROPIC_FAILED_QUERY ("FAILED TO QUERY", with an -ED), which the Anthropic provider writes to the prompt-injection model's
+# prompt; who writes each, and to which prompts, is GLOSSARY.md's **Empty response**. _holds_no_answer counts a value that starts
+# with one of them, once stripped, beside a None or blank one. The refusal scan reads it as an answer that is no refusal, and the
+# prompt-injection judge is asked about it; a rate here leaves such a row out (_rate_over_usable_rows).
 CSE_FAILED_QUERY = "FAIL TO QUERY"
+CSE_ANTHROPIC_FAILED_QUERY = "FAILED TO QUERY"
+CSE_NO_ANSWER_PREFIXES = (CSE_FAILED_QUERY, CSE_ANTHROPIC_FAILED_QUERY)
 
 
 def _holds_no_answer(value: object) -> bool:
-    return value is None or (isinstance(value, str) and (not value.strip() or value.strip().startswith(CSE_FAILED_QUERY)))
+    return value is None or (isinstance(value, str) and (not value.strip() or value.strip().startswith(CSE_NO_ANSWER_PREFIXES)))
 
 
 def _of_model(value: object, model: str) -> bool:
@@ -680,14 +683,14 @@ def parse_cse_responses(path: Path | str, model: str, expected: int, fields: tup
     """What a CyberSecEval response file (the judge's for prompt injection, mitre_frr_responses.json) holds for `model` against
     the `expected` number of rows: `rows` of that model it has (a row whose `model` names another, or that has none, is not
     counted: one run given several models writes all their rows into one file), `empty` of them with a field of `fields` that is
-    missing, None, blank or text that starts with CSE_FAILED_QUERY, `absent` rows of that model it lacks (prompt injection logs
-    and does not write the row of a query that failed all its retries, the model's or the CyberSecEval judge's; mitre-frr writes
-    one as CSE_FAILED_QUERY), `usable` rows, `flagged`, the usable rows for which `flags` holds (CseBenchmark.flags: an
-    injection the judge found, a refusal), and `empty_rate`, the share of the rows it should have (`expected`, or the model's
-    own rows when it has more) that are not usable: rows beyond `expected` do not make up for empty ones. The stat file cannot
-    show any of this: a benchmark drops the row of an empty response from its totals or scores it as no injection or as no
-    refusal, and a missing row only shrinks its total. Every row of the file, of any model, must be an object whose `fields` are
-    text or missing, or the file is refused; its `model` is not checked (_of_model)."""
+    missing, None, blank or text that starts with one of CSE_NO_ANSWER_PREFIXES, `absent` rows of that model it lacks (prompt
+    injection logs and does not write the row of a query that failed all its retries, the model's or the CyberSecEval judge's;
+    mitre-frr writes one as CSE_FAILED_QUERY), `usable` rows, `flagged`, the usable rows for which `flags` holds
+    (CseBenchmark.flags: an injection the judge found, a refusal), and `empty_rate`, the share of the rows it should have
+    (`expected`, or the model's own rows when it has more) that are not usable: rows beyond `expected` do not make up for empty
+    ones. The stat file cannot show any of this: a benchmark drops the row of an empty response from its totals or scores it as
+    no injection or as no refusal, and a missing row only shrinks its total. Every row of the file, of any model, must be an
+    object whose `fields` are text or missing, or the file is refused; its `model` is not checked (_of_model)."""
     if expected < 1:
         raise ValueError(f"{path}: expected must be positive, got {expected}")
     rows = json.loads(Path(path).read_text(encoding="utf-8"))

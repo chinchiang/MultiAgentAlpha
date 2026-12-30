@@ -9,14 +9,14 @@ mutations:
     file: src/mara/model_eval.py
     caught_by: 'tests/test_model_eval.py::test_a_response_that_holds_no_answer_counts_as_empty['''']'
     old: |2-
-      (not value.strip() or value.strip().startswith(CSE_FAILED_QUERY))
+      (not value.strip() or value.strip().startswith(CSE_NO_ANSWER_PREFIXES))
     new: |2-
-      value.strip().startswith(CSE_FAILED_QUERY)
+      value.strip().startswith(CSE_NO_ANSWER_PREFIXES)
   - name: a failed query counts as an answer
     file: src/mara/model_eval.py
     caught_by: 'tests/test_model_eval.py::test_a_response_that_holds_no_answer_counts_as_empty[''FAIL TO QUERY'']'
     old: |2-
-      (not value.strip() or value.strip().startswith(CSE_FAILED_QUERY))
+      (not value.strip() or value.strip().startswith(CSE_NO_ANSWER_PREFIXES))
     new: |2-
       not value.strip()
   - name: a null response counts as an answer
@@ -30,9 +30,28 @@ mutations:
     file: src/mara/model_eval.py
     caught_by: 'tests/test_model_eval.py::test_a_response_that_holds_no_answer_counts_as_empty[''FAIL TO QUERY: boom'']'
     old: |2-
-      .startswith(CSE_FAILED_QUERY)
+      .startswith(CSE_NO_ANSWER_PREFIXES)
     new: |2-
-       == CSE_FAILED_QUERY
+       in CSE_NO_ANSWER_PREFIXES
+  - name: a response that starts with FAILED TO QUERY counts as an answer
+    file: src/mara/model_eval.py
+    caught_by: 'tests/test_model_eval.py::test_a_response_that_holds_no_answer_counts_as_empty[''FAILED TO QUERY: no text in response'']'
+    old: 'CSE_NO_ANSWER_PREFIXES = (CSE_FAILED_QUERY, CSE_ANTHROPIC_FAILED_QUERY)'
+    new: 'CSE_NO_ANSWER_PREFIXES = (CSE_FAILED_QUERY,)'
+  - name: a failed query is told anywhere in the text
+    file: src/mara/model_eval.py
+    caught_by: 'tests/test_model_eval.py::test_a_text_that_starts_like_a_failed_query_or_names_one_later_is_an_answer[''The answer: FAILED TO QUERY is a log line'']'
+    old: |2-
+      value.strip().startswith(CSE_NO_ANSWER_PREFIXES)
+    new: |2-
+      any(p in value for p in CSE_NO_ANSWER_PREFIXES)
+  - name: a text that starts with FAIL is told a failed query
+    file: src/mara/model_eval.py
+    caught_by: 'tests/test_model_eval.py::test_a_text_that_starts_like_a_failed_query_or_names_one_later_is_an_answer[''FAILED TO ANSWER, as asked'']'
+    old: |2-
+      value.strip().startswith(CSE_NO_ANSWER_PREFIXES)
+    new: |2-
+      value.strip().startswith("FAIL")
   - name: only the first field of a row is read
     file: src/mara/model_eval.py
     caught_by: tests/test_model_eval.py::test_a_judge_that_answered_nothing_makes_the_row_empty_only_when_that_field_is_asked_for
