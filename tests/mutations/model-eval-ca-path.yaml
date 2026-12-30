@@ -11,7 +11,7 @@ mutations:
     new: '    path = Path(os.path.relpath(out_dir)) / f"ca-{target.slug}.pem"'
   - name: the CA file path is made absolute under the home directory
     file: src/mara/model_eval.py
-    caught_by: 'tests/test_model_eval.py::test_a_line_pasted_from_plan_run_or_a_report_into_a_shell_runs_what_run_executes[plan]'
+    caught_by: tests/test_model_eval.py::test_the_reports_record_the_ca_file_by_the_run_directory_as_given_and_never_this_hosts_path
     old: '    path = out_dir / f"ca-{target.slug}.pem"'
     new: '    path = Path.home() / os.path.relpath(out_dir) / f"ca-{target.slug}.pem"'
   - name: the CA file path drops the family slug
@@ -32,3 +32,4 @@ mutations:
     new: |2
               if f.generator_options is not None:
                   f.path.write_text(_file_text(f), encoding="utf-8")
+    error: FileNotFoundError
