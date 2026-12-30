@@ -32,3 +32,5 @@ langgraph-sdk>=0.4.6  # the same advisory, fixed in 0.4.6
 pyasn1>=0.6.5  # GHSA-fm9c-5rcf-2q5p / CVE-2026-119194, GHSA-9m75-vc3g-4x39 / CVE-2026-119195,
 #   GHSA-2qm8-x737-gmw5 / CVE-2026-119196, GHSA-mm57-4v3p-rchx / CVE-2026-119197 (quadratic-time decoding of
 #   crafted BER/CER/DER input), fixed in 0.6.5
+pyarrow>=26.0.1  # GHSA-9v8h-qqgm-4m35 / CVE-2026-111497 (an out-of-bounds write in its bundled Brotli),
+#   fixed in 26.0.1

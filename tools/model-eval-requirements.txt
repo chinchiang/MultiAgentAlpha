@@ -4,9 +4,9 @@
 # Install: python3 -m pip install --require-hashes --no-build-isolation -r <this file>
 # Preinstall the hash-pinned tools/build-requirements.txt closure before resolving or installing sdists.
 # Source distributions (no wheel published; built at install time, see scripts/relock_requirements.py): ecoji==0.1.1, langdetect==1.0.9
-# Hand-applied, the one exception to the rule above (a full relock could not run: the CUDA wheels download too slowly
-# from the authoring host; the .in file's floors keep it, and the next relock drops this note). It takes the index's
-# SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
+# Hand-applied, the two exceptions to the rule above (a full relock could not run: the CUDA wheels download too slowly
+# from the authoring host; the .in file's floors keep them, and the next relock drops these notes). Each takes the
+# index's SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
 # - 2026-12-06: filelock 4.2.6 -> 4.3.0 (GHSA-22wc-j8c9-7gxg / CVE-2026-144395, GHSA-386w-3w6q-9c53 / CVE-2026-144405,
 #   GHSA-57mc-wxv7-332q / CVE-2026-144339, GHSA-5qxg-3g64-7g62 / CVE-2026-144338,
 #   GHSA-69rv-9gxw-r2jh / CVE-2026-144351, GHSA-6hxh-7x44-pwfg / CVE-2026-144389,
@@ -25,6 +25,9 @@
 #   in 4.2.12), the SHA-256 of its one wheel, filelock-4.3.0-py3-none-any.whl; its requirements are 4.2.6's, and its
 #   dependents outside extras the closure does not install, datasets 5.1.0 (filelock), huggingface-hub 2.4.0
 #   (filelock>=3.10.0) and torch 2.15.0 (filelock), accept it.
+# - 2026-12-30: pyarrow 26.0.0 -> 26.0.1 (GHSA-9v8h-qqgm-4m35 / CVE-2026-111497, an out-of-bounds write in its
+#   bundled Brotli), the SHA-256 of pyarrow-26.0.1-cp311-cp311-manylinux_2_28_x86_64.whl; its requirements are 26.0.0's,
+#   and datasets 5.1.0 (pyarrow>=24.0.0), its one dependent outside extras the closure does not install, accepts it.
 accelerate==1.15.0 \
     --hash=sha256:97eacca0b73e45cb867dbf8c5d5d4dc32219544300e0c8992c7334dc2ef33cec
 aiohappyeyeballs==2.7.1 \
@@ -295,8 +298,8 @@ puremagic==1.30 \
     --hash=sha256:5eeeb2dd86f335b9cfe8e205346612197af3500c6872dffebf26929f56e9d3c1
 py-markdown-table==2.0.0 \
     --hash=sha256:ff56dffa8d7b00bc88ac5faa42652debcde19fed46179f3637e3df9364c9aa78
-pyarrow==26.0.0 \
-    --hash=sha256:6e89dee53aaeb50505ed6152ea55bc7ddfd4f4df264f5427ea255288d8f0e580
+pyarrow==26.0.1 \
+    --hash=sha256:39cb0f2418282c24bea6ceda77b03e5a8f0a5766b63a8bf194d4e2a2c423548c
 pyasn1==0.6.5 \
     --hash=sha256:4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587
 pyasn1_modules==0.4.2 \
