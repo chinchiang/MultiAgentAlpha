@@ -56,8 +56,8 @@ mutations:
   - name: G-13 reads the register in the root
     file: scripts/governance_check.py
     caught_by: tests/test_governance_workspace.py::test_g13_reads_the_register_in_the_workspace_and_not_the_one_in_the_root
-    old: '    register_path = ws / "training" / "records.yaml"'
-    new: '    register_path = root / "training" / "records.yaml"'
+    old: '    register_path = tr.register_path(ws)'
+    new: '    register_path = tr.register_path(root)'
   - name: G-13 reads the curriculum in the workspace
     file: scripts/governance_check.py
     caught_by: tests/test_governance_workspace.py::test_g13_reads_the_curriculum_in_the_root_and_not_the_one_in_the_workspace

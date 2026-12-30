@@ -15,7 +15,7 @@ human-queue tickets. Half a day per person; owner: HR and the PSO.
 | `training/records.yaml` | the register: one record per person (GitHub login), role and curriculum version, with score, assessor, evidence and expiry. Empty in this repository |
 | `scripts/training_register.py` | `show-quiz`, `assess` (grade and record on a pass), `add` (instructor-led session), `check` (coverage per role, expiries), `status` (one person, one role) |
 | `src/mara/training.py` | the library the script, the human-queue sync, calibration and governance check G-13 share |
-| `training:` in `config/mara.yaml` | register path (`register_file`, read by `mara review` when it applies human decisions, by `scripts/calibrate.py`, `scripts/tool_triage.py` and `scripts/rollout_phase.py baseline`; the human-queue sync (`--register`) and governance check G-13 read `training/records.yaml` in the MARA workspace), `require_trained_adjudicator`, `required_roles` |
+| `training:` in `config/mara.yaml` | register path (`register_file`; who writes and reads it: `TrainingConfig` in `src/mara/config.py`), `require_trained_adjudicator`, `required_roles` |
 
 ## 2. How a record comes to exist
 

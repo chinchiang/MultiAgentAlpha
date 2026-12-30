@@ -341,13 +341,17 @@ with `-p tests.locked_tools` on a test file of its own, so no conftest of this r
   `rollout_phase` and `model_eval` put it on the parsed arguments, as their `workspace` attribute, so a subcommand's
   function reads it from there and its signature stays `(a)`; the others (`csp_ci`, `gitleaks_ci`, `osv_ci`,
   `scorecard_ci`, `semgrep_ci`, `zizmor_ci`, `trivy_ci`, `live_smoke`, `calibration_run`, `calibrate`,
-  `human_queue_issues`, `training_register`, `governance_check`, `governance_weekly`, `pilot_poller`) hold it in `main` and pass it down; `compare_reviews`
-  builds it where it loads the one config, in its `tightened` scenario. A function a script's tests call takes it as a
-  parameter: `check_pins(workspace)` of `scripts/semgrep_ci.py` and of `scripts/csp_ci.py`, `pinned_trivy(workspace)` of
-  `scripts/trivy_db.py`, `anchor_paths(workspace)`, `load_model_eval(workspace)` and `training_requirement(workspace,
-  config=None)` of `scripts/calibrate.py`, `_ledger_path(cfg, workspace)` of `scripts/psirt_ops.py`, and
-  `load_runs(out_dir, samples_dir, decisions_dir, training)` of `scripts/calibrate.py`, which no longer looks up the last
-  two. A test that runs a script's `main` (a subprocess, or `main()` called with the argument vector patched) keeps
+  `human_queue_issues`, `training_register`, `governance_check`, `governance_weekly`, `pilot_poller`) hold it in `main`
+  and pass it down (`human_queue_issues` and `training_register` resolve their `--register` default below it, from their
+  `--config`'s `TrainingConfig.register_file`: `test_training.py` runs `training_register` with MARA_HOME set and no
+  `--register`, and calls `human_queue_issues.main` with its argument vector patched and `sync_decisions` replaced,
+  reading the register it is handed, its sixth positional argument); `compare_reviews` builds it where it loads the one
+  config, in its `tightened` scenario. A function a script's tests call takes it as a parameter: `check_pins(workspace)`
+  of `scripts/semgrep_ci.py` and of `scripts/csp_ci.py`, `pinned_trivy(workspace)` of `scripts/trivy_db.py`,
+  `anchor_paths(workspace)`, `load_model_eval(workspace)` and `training_requirement(workspace, config=None)` of
+  `scripts/calibrate.py`, `_ledger_path(cfg, workspace)` of `scripts/psirt_ops.py`, and
+  `load_runs(out_dir, samples_dir, decisions_dir, training)` of `scripts/calibrate.py`, which no longer looks up the
+  last two. A test that runs a script's `main` (a subprocess, or `main()` called with the argument vector patched) keeps
   setting MARA_HOME and MARA_TOOLS_DIR; a test of a function that takes the workspace passes one, `Workspace.from_env()`
   where the fixture has set MARA_HOME. A fake of `tool_path`, `installed_version` or `check_pins` accepts what the script
   now passes (`workspace=`). `test_workspace_anchors.py` holds the guard: one test per `scripts/*.py` reads the file's

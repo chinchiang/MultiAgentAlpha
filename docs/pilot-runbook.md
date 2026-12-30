@@ -12,8 +12,8 @@ real host, repository or installation: those go in the README of the Ticket repo
 - **The Ticket repository**: a private repository open to the security team only. Its issues are where the tickets
   are filed, and a clone of it on the host is the **MARA workspace** (`MARA_HOME`): the reviews and the poller's files
   under `pilot/`, the backlog and the decision records under `calib/decisions/`, and the training register
-  `training/records.yaml`. Nothing of it is copied into this repository: a decision record names the file, line, CWE
-  and adjudicator of a finding.
+  (`training.register_file`, `training/records.yaml` by default). Nothing of it is copied into this repository: a
+  decision record names the file, line, CWE and adjudicator of a finding.
 - **The host**: a Linux x86_64 machine inside the network of the self-hosted endpoints, as section 1 of
   `docs/model-eval-runbook.md` describes, running unattended.
 
@@ -36,9 +36,10 @@ real host, repository or installation: those go in the README of the Ticket repo
    `GH_TOKEN`, minted from the App's key; `gh auth setup-git` lets git fetch and push with it.
 4. The Ticket repository cloned on the host as the workspace, its commits made by the App's identity
    (`git config user.name`, `user.email` in that clone).
-5. The adjudicator's training recorded in the workspace's `training/records.yaml` (`scripts/training_register.py`,
-   with `MARA_HOME` set): a decision by an adjudicator untrained on its day answers its ticket and is not used for
-   calibration (`docs/adr/0002-usable-decisions.md`).
+5. The adjudicator's training recorded in the workspace's register, `training/records.yaml` unless the config's
+   `training.register_file` names another (`scripts/training_register.py`, with `MARA_HOME` set): a decision by an
+   adjudicator untrained on its day answers its ticket and is not used for calibration
+   (`docs/adr/0002-usable-decisions.md`).
 6. A clone directory outside the workspace (the poller refuses one inside it, or holding it, with exit 2). A clone
    the poller made before v0.24.1 took the host's git template (hooks and config); empty the directory once on that
    upgrade, and the poller makes each clone again without it.
