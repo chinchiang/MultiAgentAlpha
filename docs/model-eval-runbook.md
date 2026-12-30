@@ -83,7 +83,7 @@ virtual environment of its own: its pins disagree with the garak closure (boto3,
 What was run on it (2026-11-12 and 2026-12-09): the install with `--require-hashes`; `import CybersecurityBenchmarks.benchmark.run`
 and `--help` from the PurpleLlama checkout; `model_eval.py plan` under that environment's interpreter with
 `PYTHONPATH=<repo>/src`; and on 2026-12-09 a 20-prompt live sample trial of `prompt-injection` and `mitre-frr` across
-all three families (the Bedrock shim budget fix in v0.21.33 has not yet been re-tested on Bedrock). It starts
+all three families (what is still to be re-tested is in section 4). It starts
 CyberSecEval with its own interpreter and the working directory it was started in, so run it with that environment's
 Python, from the PurpleLlama checkout, with an absolute `--out`.
 

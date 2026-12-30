@@ -38,7 +38,7 @@ mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sampl
 ```
 
 It writes `out/report.md`, `report.json`, `report.sarif`, `pipeline.log`, `report-publication.json`, `human_queue.md`,
-`human_queue.json`, and (when the context agent runs) `context.json`. Where to read next:
+`human_queue.json`, and (when the context agent produces a context view) `context.json`. Where to read next:
 [Architecture](#architecture) for how a review runs, [Live mode](#live-mode) for real models,
 [Status](#status) for what has and has not been validated, and [INSTALL.md](INSTALL.md) for every installation layer.
 The sections in between are reference material for one subject each.
@@ -146,7 +146,7 @@ flowchart LR
     poll["Pilot poller<br/>scripts/pilot_poller.py, cron"]
   end
   wb -- "starts a run (subprocess)" --> cli
-  cal -- "one review per sample<br/>resolve AWS credentials first for Bedrock" --> cli
+  cal -- "one review per sample; before each live one:<br/>AWS credentials for Bedrock, then the Endpoint check" --> cli
   ci -- "mock review of fixtures/vuln-sample" --> cli
   ci --> scan["Separate L0 job on the checkout"]
   scan -. "upload job" .-> cs["Code Scanning"]
@@ -450,9 +450,9 @@ What the first live reviews against these endpoints showed (2026-10-07), each fi
 - **Canary reports read as echoes.** Every model reported the planted canary file as a prompt-injection
   attempt and quoted it, token included, next to its real findings; the substring check dropped every
   finding of the call. Findings and context facts that cite the planted file are now set aside and counted
-  (`canary_reports`, `[CANARY REPORTED]`), and an `aside` (such as prose around a Bedrock tool call) or a refusal that
-  names both the token and the planted file is likewise a canary report; the token anywhere else without the planted
-  file still drops the whole call.
+  (`canary_reports` for the reviewers, `context_canary_reports` for the context agent; `[CANARY REPORTED]` in the log),
+  and an `aside` (such as prose around a Bedrock tool call) or a refusal that names both the token and the planted file
+  is likewise a canary report; the token anywhere else without the planted file still drops the whole call.
 - **Full-match patterns.** A grammar-constrained decoder (the gateway's strict `json_schema`) matches a
   `pattern` against the whole string, so the prefix-only `^CVSS:4\.0/` admitted nothing but `CVSS:4.0/` and
   every gateway finding failed validation. The CVSS pattern is anchored at both ends now.
@@ -508,10 +508,10 @@ come from the repository - is inside `<untrusted_repository_data>`, and derived 
 for the reviewers, the findings with their verbatim quotes for the skeptic, red team and judges - inside
 `<derived_data kind="...">` with `<`, `>` and `&` escaped (`tests/test_prompt_fences.py` plants a sentinel in
 every repository-derived field and checks every role's prompt). The OpenAI-compatible provider never uses the
-`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` environment variables: its endpoints are on-prem, and a proxy
-would receive the source code (in cleartext for an `http://` loopback endpoint). `SSL_CERT_FILE` and
-`SSL_CERT_DIR` still apply, for an internal CA; with `ca_bundle` set, only `SSL_CERT_FILE` (or certifi's bundle) is
-read, and the bundle's CA is added to it.
+`HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` environment variables: its endpoints are on-prem or a contracted vendor host
+(policy P5), and a proxy would receive the source code (in cleartext for an `http://` loopback endpoint).
+`SSL_CERT_FILE` and `SSL_CERT_DIR` still apply, for an internal CA; with `ca_bundle` set, only `SSL_CERT_FILE` (or
+certifi's bundle) is read, and the bundle's CA is added to it.
 
 ### Incremental review
 
@@ -524,10 +524,11 @@ decided by `mara.context.repo_map.build_and_dependency_kind`).
 The target must have a clean working tree and index. Commit local changes first, or omit `--base` for a full review.
 Everything else is excluded with the reason `out_of_increment` in the report's coverage section —
 never silently kept, and a file outside the increment that the full bundle could not show no longer
-makes the run incomplete; a changed file the full bundle left out only for the repository size budget
-is read again for the narrowed bundle. A changed file the bundle still cannot show (including one that still does not fit)
-fails the run. Files the increment
-deletes are listed under `deleted`, and their remaining importers are in scope. An unresolvable ref is a usage error.
+makes the run incomplete; a file of the increment (a changed file, an import neighbour or a build and dependency file)
+that the full bundle left out only for the repository size budget is read again for the narrowed bundle. A file of the
+increment that the bundle still cannot show (including one that still does not fit) leaves the review incomplete. Files
+the increment deletes are listed under `deleted`, and their remaining importers are in scope. An unresolvable ref is a
+usage error.
 
 ```bash
 mara review path/to/repo --config config/local/mara.yaml --base origin/main --out out
@@ -717,19 +718,19 @@ complete closure of `pyproject.toml`'s dependencies plus the `dev` extra, every 
 SHA-256, and `tools/model-eval-requirements.txt` is the closure of `garak==0.17.1`
 (two entries are sdists because no wheel exists). Both are written by
 `scripts/relock_requirements.py` from a `pip install --dry-run --report` resolution on CPython 3.11 /
-Linux x86_64 and installed with `--require-hashes`. `tools/dev-requirements-py312.txt` is the same
-closure for CPython 3.12, resolved with `--same-versions-as tools/dev-requirements.txt` so only the
-wheels and hashes differ; the `tests (CPython 3.12)` job installs it and runs the test suite, and runs
-`mypy` (configured in `pyproject.toml`) from `tools/typecheck-requirements.txt`, a third closure pinned to the
-same versions for every package it shares; the workflows then add this repository's own
-code with `pip install --no-deps --no-build-isolation -e .` after installing the hashed
-`tools/build-requirements.txt` closure. The runtime CI path does not let build isolation resolve
-unpinned backends. `tools/dev-requirements-py313.txt` is the same closure for CPython 3.13, resolved the same
-way; the `tests (CPython 3.13)` job installs it and runs the test suite only, and is not a required check.
-`tools/cyberseceval-requirements.txt` is the closure of CyberSecEval's requirements (wheels only), installed in a virtual
-environment of its own. The separate model-evaluation closure contains two source distributions;
-the runbook also uses the hashed build closure with `--no-build-isolation`. Both sdists were
-successfully built this way; a full live evaluation still requires the deployment environment.
+Linux x86_64, apart from any entry applied by hand between relocks, which that file's header then names, and installed
+with `--require-hashes`. `tools/dev-requirements-py312.txt` is the same closure for CPython 3.12, resolved with
+`--same-versions-as tools/dev-requirements.txt` so only the wheels and hashes differ; the `tests (CPython 3.12)` job
+installs it and runs the test suite, and runs `mypy` (configured in `pyproject.toml`) from
+`tools/typecheck-requirements.txt`, a third closure pinned to the same versions for every package it shares; the
+workflows then add this repository's own code with `pip install --no-deps --no-build-isolation -e .` after installing
+the hashed `tools/build-requirements.txt` closure. The runtime CI path does not let build isolation resolve unpinned
+backends. `tools/dev-requirements-py313.txt` is the same closure for CPython 3.13, resolved the same way; the
+`tests (CPython 3.13)` job installs it and runs the test suite only. Neither it nor `tests (CPython 3.12)` is a required
+check (`GLOSSARY.md`, **Required check**). `tools/cyberseceval-requirements.txt` is the closure of CyberSecEval's
+requirements (wheels only), installed in a virtual environment of its own. The separate model-evaluation closure
+contains two source distributions; the runbook also uses the hashed build closure with `--no-build-isolation`. Both
+sdists were successfully built this way; a full live evaluation still requires the deployment environment.
 
 ## semgrep and osv-scanner in CI (L0 job)
 
@@ -766,10 +767,12 @@ scan found advisories or did not complete, and the `scripts/advisory_facts.py` c
 what a relock or a dated exception needs. A run that finds advisories is red as well.
 
 semgrep runs with `--metrics=off --disable-version-check` and explicit local rule directories (never `--config auto`),
-so nothing is sent to semgrep.dev; osv-scanner runs `scan source --no-resolve`, so only package names and versions go to
-api.osv.dev and nothing to deps.dev. All SARIF files (listed in `.github/workflows/mara-review.yml`'s `l0-sarif`
-upload) land in the `l0-sarif` artifact, and the scans of this repository (listed in that workflow's "Prepare Code
-Scanning data with a read-only token" step) are also uploaded to GitHub Code Scanning (see below). `mara review` uses the same pinned rulesets by default (`MARA_SEMGREP_CONFIG`
+so nothing is sent to semgrep.dev. In CI, `scripts/osv_ci.py` runs osv-scanner `scan source --no-resolve`, so only
+package names and versions go to api.osv.dev and nothing to deps.dev; `mara review` runs `scan source` without
+`--no-resolve`, and offline only on an in-country site (below). All SARIF files (listed in
+`.github/workflows/mara-review.yml`'s `l0-sarif` upload) land in the `l0-sarif` artifact, and the scans of this
+repository (listed in that workflow's "Prepare Code Scanning data with a read-only token" step) are also uploaded to
+GitHub Code Scanning (see below). `mara review` uses the same pinned rulesets by default (`MARA_SEMGREP_CONFIG`
 overrides them, but such a run is labelled `UNPINNED rules` in the tool note, the pipeline log and the report's
 `tool_health`, with a warning, and a registry config such as `p/default` or `auto` is named as fetched from
 semgrep.dev). Every tool subprocess gets an allowlisted environment (`runner.TOOL_ENV_ALLOWLIST`: search path, home,
@@ -941,11 +944,11 @@ Gemini through its OpenAI-compatible endpoint; CyberSecEval reaches Gemini the s
 provider would put the key in the URL) and GLM with `SSL_CERT_FILE` set to the public roots plus `ca_bundle`; when
 `model_eval.judge_ca_bundle` names the CA of the CyberSecEval judge's endpoint, every family's run gets it in that file too.
 CyberSecEval at the pinned ref has no built-in Bedrock provider, so MARA registers a boto3 Converse shim at run time
-(`_BEDROCK_SHIM`, `CSE_BEDROCK_MAX_TOKENS = 16384`) for Claude on Bedrock; full live garak and CyberSecEval runs across
-all three families have not yet been completed, so G-8 stays red until they are recorded.
-`fixtures/model-eval/` holds synthetic outputs for the parser tests. The first live calibration ran on
-2026-10-08 (about four hours for the five samples); a truncation is never a canary echo, because three of
-GLM's four echoes in that run were truncated calls quoting a canary report that never closed. A reply that
+(`_BEDROCK_SHIM`, `CSE_BEDROCK_MAX_TOKENS = 16384`) for Claude on Bedrock. G-8 stays red until full live garak and
+CyberSecEval runs across all three families are recorded; what has run so far, and what is missing, is in
+`docs/model-eval-runbook.md` section 4. `fixtures/model-eval/` holds synthetic outputs for the parser tests. The first
+live calibration ran on 2026-10-08 (about four hours for the five samples); a truncation is never a canary echo, because
+three of GLM's four echoes in that run were truncated calls quoting a canary report that never closed. A reply that
 ended normally in plain text is read as prose: the token with the planted file is a canary report, the
 token alone an echo (before v0.4.26 such a reply was filed as a truncation and an echo in it went unrecorded).
 See `docs/model-eval-runbook.md`.
@@ -1112,15 +1115,19 @@ python scripts/count_words.py            # 字數統計（正體中文計字，�
 config/            mara.yaml (live topology), mara.test.yaml (live test panel), mara.mock.yaml (offline), examples/ (standby, PRC site, policy cases)
 src/mara/          the prototype (layers: see table above; web/ the local workbench, progress.py the progress record)
 fixtures/          vuln-sample app, mock-responses, pre-recorded SARIF, synthetic model-eval outputs
-calib/             labelled calibration samples, human decisions (calib/decisions/)
+calib/             labelled calibration samples, human decisions (calib/decisions/), the evidence record of the latest
+                   live calibration (latest.json) and the history of the live calibrations (history.json)
 tests/             unit + end-to-end tests (no network)
 out/               reports of a plain review; runs/ and jobs/ of the workbench (git-ignored)
-docs/              the report (Markdown + HTML), dated records, runbooks, Appendix E prompt kit, Appendix D questionnaire, workbench/ demo
+docs/              the report (Markdown + HTML), ADRs (adr/), agent guidance (agents/), dated records, runbooks,
+                   Appendix E prompt kit, Appendix D questionnaire, workbench/ demo
 scripts/           CI wrappers (*_ci.py), tool installer, governance, calibration, rollout and report scripts
 tools/             versions.lock, hash-pinned Python closures, triage / ignore / policy files
 sbom/              ML-BOM manifest (models.yaml) and the CycloneDX BOM
 ops/               model-swap drill register, PSIRT records
 training/          AI-literacy curriculum, quiz and register (G-13)
+.agents/           agent skills
+.out-of-scope/     records of requests decided out of scope
 .github/workflows  five hardened workflows: mara-review, scorecard, governance, docs-check, osv-watch (SHA-pinned, least privilege)
 ```
 
