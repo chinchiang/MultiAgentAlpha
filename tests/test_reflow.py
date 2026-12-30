@@ -163,6 +163,67 @@ def test_an_html_line_a_thematic_break_and_a_setext_underline_bound_the_paragrap
     assert reflow.reflow(text, "The text", 30).text == "Title\n===\nThe text more here\n", "an underline above"
 
 
+CONTINUED = "Run\nthe command `pr_checks.py\n<n>` and\nread the log.\n"
+
+
+@pytest.mark.parametrize("phrase", ["Run", "<n>` and", "read the log"])
+def test_a_line_inside_a_paragraph_that_starts_with_a_less_than_sign_goes_on_the_paragraph(phrase):
+    assert reflow.reflow(CONTINUED, phrase, 60) == ("Run the command `pr_checks.py <n>` and read the log.\n", 1, 4)
+
+
+# a line of each kind of HTML block CommonMark lets interrupt a paragraph, 1 to 6, the tag names in any case
+INTERRUPTING = ["<pre>", "<SCRIPT src=x>", "<style", "<textarea>", "<!-- x -->", "<?x?>", "<!DOCTYPE x>",
+                "<![CDATA[x]]>", "<div>", "</p>", "<Table class=x>", "<hr/>", "<base>", "  <li>"]
+
+
+@pytest.mark.parametrize("line", INTERRUPTING)
+def test_a_line_inside_a_paragraph_that_starts_an_html_block_that_interrupts_one_bounds_it_and_is_refused(line):
+    text = f"The text\nmore\n{line} two\nend here\n"
+    assert reflow.reflow(text, "The text", 60) == (f"The text more\n{line} two\nend here\n", 1, 2)
+    with pytest.raises(reflow.Refused) as caught:
+        reflow.reflow(text, "two", 60)
+    assert str(caught.value) == "line 3 is an HTML line"
+
+
+@pytest.mark.parametrize("line", ["<span>", "<a href=x>", "<pree>", "<divx>", "<scripts>", "<!-x>", "<!1>", "<bases>", "<![cdata[x]]>",
+                                  "<n>"])
+def test_a_line_inside_a_paragraph_that_starts_any_other_tag_goes_on_the_paragraph(line):
+    assert reflow.reflow(f"The text\n{line} two\n", "two", 60) == (f"The text {line} two\n", 1, 2)
+
+
+def test_a_line_of_a_docstring_that_starts_with_a_less_than_sign_goes_on_its_paragraph_as_in_markdown():
+    src = 'def f():\n    """Run `pr_checks.py\n    <n>` and\n    read the log."""\n'
+    assert reflow.reflow_python(src, "<n>", 60).text == 'def f():\n    """Run `pr_checks.py <n>` and read the log."""\n'
+    src = 'def f():\n    """Run.\n\n    <div> two\n    """\n'
+    with pytest.raises(reflow.Refused) as caught:
+        reflow.reflow_python(src, "two", 60)
+    assert str(caught.value) == "line 4 is an HTML line"
+
+
+def test_a_line_that_starts_with_a_less_than_sign_after_an_indented_code_block_is_an_html_line():
+    """A line of an indented code block is None to reflow, yet a line after it that starts with `<` is an HTML line; a
+    paragraph's line indented 4 is no such line."""
+    text = "para\n\n    code line\n<n>\nfoo bar\n"
+    assert reflow.reflow(text, "foo", 60) == (text, 5, 5)
+    with pytest.raises(reflow.Refused) as caught:
+        reflow.reflow("    code\n<b> x\nmore\n", "x", 60)
+    assert str(caught.value) == "line 2 is an HTML line"
+    assert reflow.reflow("- a\n    b\n<n> c\n", "c", 60) == ("- a\n    b\n<n> c\n", 3, 3), "a paragraph's line indented 4"
+
+
+def test_a_phrase_of_spaces_alone_on_a_blank_line_is_left_as_it_is():
+    assert reflow.reflow("a\n \nb\n", " ", 20) == ("a\n \nb\n", 2, 2)
+
+
+def test_a_line_that_starts_with_a_less_than_sign_after_a_blank_line_or_an_html_line_is_an_html_line():
+    for text, why in (("one\n\n<n> two\n", "line 3 is an HTML line"), ("<n> two\n", "line 1 is an HTML line"),
+                      ("<!-- x -->\n<n> two\n", "line 2 is an HTML line"), ("# Title\n<n> two\n", "line 2 is an HTML line"),
+                      ("```\nx\n```\n<n> two\n", "line 4 is an HTML line")):
+        with pytest.raises(reflow.Refused) as caught:
+            reflow.reflow(text, "two", 60)
+        assert str(caught.value) == why, text
+
+
 def test_a_word_longer_than_the_width_stays_whole_on_its_own_line():
     text = "a `scripts/a_very_long_name_indeed.py` b\n"
     assert reflow.reflow(text, "long", 10).text == "a\n`scripts/a_very_long_name_indeed.py`\nb\n"
@@ -230,17 +291,21 @@ def test_a_code_span_in_a_docstring_is_no_place_to_break():
 
 # How Markdown reads the start of a line, written apart from reflow's patterns, which hold more words to the one
 # before them (any word of `-`, `=`, `*` and `_` alone): a list item, a heading, a block quote, a table row, an HTML
-# line, a fence, a thematic break (three or more of `-`, `*` or `_`) or a setext underline; and, as GLOSSARY.md writes
-# an entry, a line of its term alone or of one of its fields
+# line (any `<`, as reflow puts no word that starts with one first on a line but the first), a fence, a thematic break
+# (three or more of `-`, `*` or `_`) or a setext underline; and, as GLOSSARY.md writes an entry, a line of its term
+# alone or of one of its fields
 MARKDOWN_BLOCK = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?: |$)|#{1,6}(?: |$)|[>|<]|```|~~~"
                             r"|- *- *-[- ]*$|\* *\* *\*[* ]*$|_ *_ *_[_ ]*$|=+ *$|-+ *$"
                             r"|\*\*[^*]+\*\*:$|_[^_ ]+_:(?: |$)")
+# of GENERATED_WORDS that start with `<`, those that start an HTML block CommonMark lets interrupt a paragraph; the
+# others go on the paragraph a line that starts with them is in
+INTERRUPTS = re.compile(r"<div>|<!--")
 # words of every kind the module's docstring names: plain, block-starting (`######` and `10.` among them), a fence's
 # marks, `-`, `=`, `*`, `_` alone, a backslash at the end, East Asian, code spans (one holding a space, one of two
 # backticks holding one), an escaped backtick, two words parted by two spaces, a glossary term or field's name of one
 # word, and the words that open and close a term of two
 GENERATED_WORDS = ["a", "bb", "ccc", "-", "*", "+", "1.", "10.", "2)", "#", "######", "###x", ">", ">=3", "|", "|a|",
-                   "<b>", "```", "~~~x", "---", "===", "_", "**", "__", "***", "x\\", "中", "文字", "`c`", "q  r",
+                   "<b>", "<div>", "<!--x", "```", "~~~x", "---", "===", "_", "**", "__", "***", "x\\", "中", "文字", "`c`", "q  r",
                    "**T**:", "_Av_:", "**Re", "ro**:", "`d e`", "``f ` g``", "\\`h"]
 GENERATED_MARKERS = ["", "   ", "- ", "10. ", "  - "]  # the paragraph's first line: plain, indented, a list item's
 
@@ -261,8 +326,8 @@ def _east_asian(char: str) -> bool:
 def _generated_paragraph(rng: random.Random) -> tuple[str, int]:
     """A paragraph of 1 to 13 words, "zq" among them, broken into ragged lines at its marker's hanging indent, and the
     indent. A line breaks only where reflow neither refuses nor ends the paragraph: not before a word Markdown would
-    read as a block, nor after a backslash, nor between two East Asian words, nor before the first line holds a word
-    of its own."""
+    read as a block after a paragraph's line (one that starts with `<` only where INTERRUPTS says so), nor after a
+    backslash, nor between two East Asian words, nor before the first line holds a word of its own."""
     marker = rng.choice(GENERATED_MARKERS)
     words = [rng.choice(GENERATED_WORDS) for _ in range(rng.randint(0, 12))]
     words.insert(rng.randint(0, len(words)), "zq")
@@ -270,15 +335,19 @@ def _generated_paragraph(rng: random.Random) -> tuple[str, int]:
         words.insert(0, "a")  # a line of no marker opens no block: the paragraph's own first word is plain
     indent = len(marker)
     lines = [marker + words[0]]
+
+    def block(text: str) -> bool:  # a line after a paragraph's line that starts so is in no paragraph
+        return bool(MARKDOWN_BLOCK.match(text)) and (not text.startswith("<") or bool(INTERRUPTS.match(text)))
+
     for before, word in zip(words, words[1:], strict=False):
-        free = not (MARKDOWN_BLOCK.match(word) or before.endswith("\\") or (_east_asian(before[-1]) and _east_asian(word[0])))
+        free = not (block(word) or before.endswith("\\") or (_east_asian(before[-1]) and _east_asian(word[0])))
         if free and len(lines) == 1:  # nor before the first line holds a word of its own: `  - ---` is a thematic break
             free = any(not MARKDOWN_BLOCK.match(w) and not re.fullmatch(r"[-=*_]+", w) for w in lines[0][indent:].split())
         if free and rng.random() < 0.3:
             lines.append(" " * indent + word)
         else:
             lines[-1] += " " + word
-    while blocks := [n for n in range(1, len(lines)) if MARKDOWN_BLOCK.match(lines[n][indent:])]:
+    while blocks := [n for n in range(1, len(lines)) if block(lines[n][indent:])]:
         lines[blocks[0] - 1] += " " + lines.pop(blocks[0])[indent:]  # a whole line Markdown reads as a block (`** *`)
     return "\n".join(lines) + "\n", indent
 
