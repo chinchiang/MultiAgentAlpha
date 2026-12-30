@@ -7,8 +7,8 @@
   in a linked worktree, which has no `.venv` or `scratch/` of its own, the main checkout's:
   `HOME=<main checkout>/scratch/empty-home <main checkout>/.venv/bin/python scripts/check_local.py`. Add `--only osv`
   (network) when a change touches `tools/*requirements*.txt` or `tools/osv-*.toml`, or when L0 fails on osv.
-- Before moving, renaming or re-signing a function in `src/mara` or `scripts/`: read `tests/SEAMS.md`, what the tests
-  patch or read and the shape each relies on.
+- Before moving, renaming or re-signing a function in `src/mara` or `scripts/`: search `tests/SEAMS.md` for its name,
+  and read every section it is in, for what the tests patch or read and the shape the code keeps for them.
 - Before starting a change you will push: read `docs/agents/pr-flow.md`, the steps from a branch to a merged pull request.
 - Before giving the owner a step to run, or taking one the owner ran as done: read `docs/agents/owner-steps.md`, how
   to give it and the evidence it needs.

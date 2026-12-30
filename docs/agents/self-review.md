@@ -98,8 +98,9 @@ body says which fixes were not read again, and why.
 ## The standards sub-agent
 
 Does the change follow what the repository writes down about how code and documents are written? Sources:
-`CODING_STANDARDS.md`, `GLOSSARY.md` and `AGENTS.md`, always; `tests/SEAMS.md` when the change touches a function that
-tests patch or read; `docs/CHANGELOG.md` "版本規則" when it adds a row; `docs/agents/` when it edits them.
+`CODING_STANDARDS.md`, `GLOSSARY.md` and `AGENTS.md`, always; `tests/SEAMS.md` (its opening says how to find a name's
+sections) when the change touches a function that tests patch or read; `docs/CHANGELOG.md` "版本規則" when it adds a row;
+`docs/agents/` when it edits them.
 
 Report, per file or hunk: (a) each place the change violates a documented standard, citing the file and the rule, as a
 hard violation or a judgement call; (b) each smell of the list below that you find, quoting the hunk. A smell is always
