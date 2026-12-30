@@ -1,7 +1,11 @@
 """Search the files git tracks for each wording given, the search docs/agents/issue-tracker.md, "Every place a rule or
 a concept is described", asks of triage, and print each place found under a group decided by its path.
 
-  python3 scripts/wording_search.py <wording>... [--words]
+  python3 scripts/wording_search.py [--words] [--] <wording>...
+
+Every argument is a wording but `--words`, `-h`, `--help` and the first `--`, each of the three options spelled out in
+full and wherever it stands before that `--`: a wording that starts with `-` (`--body-file`) is searched as given, and
+so is `--wor`. Every argument after the first `--` is a wording, `--words` and a second `--` among them.
 
 A wording is found whether it sits on one line or is split:
 - in a Python file (a path ending `.py`), across adjacent string literals, which Python joins into one string, with
@@ -36,8 +40,8 @@ comments on consecutive lines; a line of any other file.
 
 The files are those `git ls-files` lists in the working directory's repository, read from its root and named by their
 paths from it, wherever below the root it runs: text files alone, one holding a NUL byte or not UTF-8 left out, and one
-git lists that the working tree no longer holds. Exit 0 when the search ran, whether it found anything or not; 2 on a usage error, such as no
-wording (argparse).
+git lists that the working tree no longer holds. Exit 0 when the search ran, whether it found anything or not; 2 on a
+usage error, such as no wording (argparse), as with `--words` or `--` alone.
 
 GLOSSARY.md terms: Dated record. It follows no ADR. Pure, except that main runs git, reads the files git lists and prints.
 """
@@ -49,6 +53,7 @@ import functools
 import io
 import re
 import subprocess
+import sys
 import tokenize
 import unicodedata
 from pathlib import Path, PurePosixPath
@@ -58,6 +63,7 @@ DATED = "dated records"
 ADR = "ADRs"
 BUILT = "built files"
 GROUPS = (LIVING, DATED, ADR, BUILT)  # the order they print in
+OPTIONS = ("--words", "-h", "--help")  # main's parser's options, no wording except after a `--`; the two change together
 WIDTH = 160  # of a place's text as it prints
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _VERSION_ROW = re.compile(r"^\| \d{4}-\d{2}-\d{2} \| v\d")
@@ -237,13 +243,22 @@ def _place(path: str, n: int, lines: list[str]) -> str:
     return f"  {path}:{n}: {text if len(text) <= WIDTH else text[:WIDTH] + '…'}"
 
 
+def _options_first(argv: list[str]) -> list[str]:
+    """The arguments of `argv` for main's parser: those before `argv`'s first `--` that are OPTIONS, spelled out in full,
+    then `--`, then the others before it and every argument after it, each group in its order, that first `--` left out.
+    Argparse then reads every argument after the `--` it puts in as a wording, one that starts with `-` too."""
+    end = argv.index("--") if "--" in argv else len(argv)
+    options = [a for a in argv[:end] if a in OPTIONS]
+    return [*options, "--", *(a for a in argv[:end] if a not in OPTIONS), *argv[end + 1:]]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Print the places of each wording, grouped, and with --words the units its words are apart in."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("wordings", nargs="+", metavar="wording")
     parser.add_argument("--words", action="store_true",
                         help="also list each joined unit that holds every word of a wording but not the whole of it")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_options_first(sys.argv[1:] if argv is None else argv))
     texts = [(path, text, text.split("\n")) for path, text in tracked_texts()]
     for wording in args.wordings:
         found: dict[str, list[str]] = {g: [] for g in GROUPS}

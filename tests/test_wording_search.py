@@ -4,8 +4,11 @@ on this repository (tests/SEAMS.md, "The wording search")."""
 
 from __future__ import annotations
 
+import random
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -190,3 +193,86 @@ def test_main_lists_a_line_once_among_the_words_apart_however_many_units_start_o
     monkeypatch.chdir(tmp_path)
     assert wording_search.main(["weekly governance check", "--words"]) == 0
     assert _places(capsys.readouterr().out) == ['  a.py:1: x = "check governance weekly"  # weekly check, governance']
+
+
+DASH_FILES = {"a.md": "run gh with --body-file\n", "b.md": "git commit --amend, then --words and\n--amend again\n",
+          "c.md": "a --wor\nx\n"}
+
+
+def _heading_lines(out: str) -> list[str]:
+    """The lines that open each wording's places, `== <wording>`, and, with --words, its `words apart (<count>)`."""
+    return [line for line in out.splitlines() if line.startswith("== ") or line.startswith("words apart (")]
+
+
+def test_main_searches_a_wording_that_starts_with_a_dash_as_given(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(_repo(tmp_path, DASH_FILES))
+    assert wording_search.main(["--body-file"]) == 0
+    out = capsys.readouterr().out
+    assert _heading_lines(out) == ["== --body-file"]
+    assert _places(out) == ["  a.md:1: run gh with --body-file"]
+
+
+@pytest.mark.parametrize("argv", [["--words", "--amend"], ["--amend", "--words"]])
+def test_main_takes_words_wherever_it_stands_beside_a_wording_that_starts_with_a_dash(tmp_path, capsys, monkeypatch, argv):
+    monkeypatch.chdir(_repo(tmp_path, DASH_FILES))
+    assert wording_search.main(argv) == 0
+    out = capsys.readouterr().out
+    assert _heading_lines(out) == ["== --amend", "words apart (0)"]
+    assert _places(out) == ["  b.md:1: git commit --amend, then --words and", "  b.md:2: --amend again"]
+
+
+def test_main_takes_no_abbreviation_of_words_so_one_is_a_wording(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(_repo(tmp_path, DASH_FILES))
+    assert wording_search.main(["--wor", "x"]) == 0
+    assert _heading_lines(capsys.readouterr().out) == ["== --wor", "== x"]
+
+
+def test_main_searches_words_itself_after_a_double_dash(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(_repo(tmp_path, DASH_FILES))
+    assert wording_search.main(["--", "--words"]) == 0
+    out = capsys.readouterr().out
+    assert _heading_lines(out) == ["== --words"]
+    assert _places(out) == ["  b.md:1: git commit --amend, then --words and"]
+
+
+@pytest.mark.parametrize("argv", [["--words"], ["--"]])
+def test_main_exits_2_when_no_wording_is_left(capsys, argv):
+    with pytest.raises(SystemExit) as exited:
+        wording_search.main(argv)
+    assert exited.value.code == 2
+    assert "required: wording" in capsys.readouterr().err
+
+
+def test_main_prints_its_help_for_help_after_a_wording_and_searches_it_after_a_double_dash(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(_repo(tmp_path, DASH_FILES))
+    with pytest.raises(SystemExit) as exited:
+        wording_search.main(["x", "--help"])
+    assert exited.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: ")
+    assert wording_search.main(["--", "--help"]) == 0
+    assert _heading_lines(capsys.readouterr().out) == ["== --help"]
+
+
+def test_on_generated_arguments_every_one_is_a_wording_but_words_before_the_first_double_dash_and_that_double_dash(
+        tmp_path, capsys, monkeypatch):
+    """The docstring's rule for `--words` and `--`, on 300 lists drawn from a fixed seed over plain words, words that
+    start with `-` (an abbreviation of --words among them), `--words` and `--`: the wordings, in their order, are every
+    argument but the `--words` before the first `--` and that `--`, and --words is on where one stands before it."""
+    monkeypatch.chdir(_repo(tmp_path, {"a.md": "a\n"}))
+    rng = random.Random(822)
+    pool = ["a", "b c", "-", "-n", "--amend", "--wor", "--words=x", "--words", "--words", "--", "--"]
+    for _ in range(300):
+        argv = [rng.choice(pool) for _ in range(rng.randint(0, 6))]
+        end = next((n for n, a in enumerate(argv) if a == "--"), len(argv))
+        wordings = [a for a in argv[:end] if a != "--words"] + argv[end + 1:]
+        words = "--words" in argv[:end]
+        if not wordings:
+            with pytest.raises(SystemExit) as exited:
+                wording_search.main(argv)
+            assert exited.value.code == 2, argv
+            capsys.readouterr()
+            continue
+        assert wording_search.main(argv) == 0, argv
+        lines = _heading_lines(capsys.readouterr().out)
+        expected = [line for w in wordings for line in [f"== {w}", *(["words apart (0)"] * words)]]
+        assert lines == expected, argv

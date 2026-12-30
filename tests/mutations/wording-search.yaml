@@ -100,3 +100,36 @@ mutations:
     caught_by: tests/test_wording_search.py::test_a_string_literal_boundary_joins_without_a_space_and_only_in_python_and_an_english_word_is_not_split_by_a_break
     old: '    space = f"(?:{literal})*(?:[ \\t]+|{_BREAK})(?:[ \\t]|{literal})*"'
     new: '    space = f"(?:{literal})*(?:[ \\t]+|{_BREAK})(?:[ \\t]|{_BREAK}|{literal})*"'
+  - name: a wording that starts with a dash is read as an option
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_searches_a_wording_that_starts_with_a_dash_as_given
+    error: SystemExit
+    old: '    return [*options, "--", *(a for a in argv[:end] if a not in OPTIONS), *argv[end + 1:]]'
+    new: '    return argv'
+  - name: '--words is an option only before every wording'
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_takes_words_wherever_it_stands_beside_a_wording_that_starts_with_a_dash
+    old: '    options = [a for a in argv[:end] if a in OPTIONS]'
+    new: '    options = [a for a in argv[:1] if a in OPTIONS]'
+  - name: an abbreviation of --words is --words
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_takes_no_abbreviation_of_words_so_one_is_a_wording
+    old: '    options = [a for a in argv[:end] if a in OPTIONS]'
+    new: '    options = [a for a in argv[:end] if a in OPTIONS or "--words".startswith(a) and len(a) > 2]'
+  - name: an argument after a double dash may be an option
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_searches_words_itself_after_a_double_dash
+    old: '    end = argv.index("--") if "--" in argv else len(argv)'
+    new: '    end = len(argv)'
+  - name: no wording left is searched for nothing and exits 0
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_exits_2_when_no_wording_is_left
+    error: Failed
+    old: '    parser.add_argument("wordings", nargs="+", metavar="wording")'
+    new: '    parser.add_argument("wordings", nargs="*", metavar="wording")'
+  - name: --help after a wording is searched as one
+    file: scripts/wording_search.py
+    caught_by: tests/test_wording_search.py::test_main_prints_its_help_for_help_after_a_wording_and_searches_it_after_a_double_dash
+    error: Failed
+    old: 'OPTIONS = ("--words", "-h", "--help")'
+    new: 'OPTIONS = ("--words", "-h")'
