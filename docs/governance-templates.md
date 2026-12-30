@@ -41,7 +41,7 @@ not started, so all three fail today with precise reasons.
   `standby-for-gemini.yaml`, `standby-for-glm.yaml`. Each passes `mara check-config`. The served
   model ids are to be confirmed against the deployment, and the weights behind `deepseek` need an ML-BOM entry with
   a confirmed source before a swap makes them a production model (`docs/ml-bom.md`, section 5).
-  `llama`, `mistral` and `qwen` remain available families for other standbys.
+  `llama`, `mistral`, `qwen`, `nemotron` and `openai` remain available families for other standbys.
 - A family may have more than one standby: further ones are `standby-for-<family>.<name>.yaml`
   (e.g. `standby-for-glm.lmstudio.yaml`), the file without a name being the primary. The family in
   the file name must equal the file's `standby_for`. Every standby of a family must load and swap

@@ -47,7 +47,7 @@ High 以上的 finding，人工確認為真陽性且達同一嚴重度的 findin
 ## 4. 資料駐留與模型使用
 
 <!-- policy:S5 -->
-原始碼只得送往自架端點或具零資料保留條款的供應商 API；DeepSeek 與 Qwen 只得以自架權重使用；
+原始碼只得送往自架端點或具零資料保留條款的供應商 API；DeepSeek、Qwen 與 GLM 只得以自架權重使用；
 Fable／Mythos 級模型不得用於本審查；上海與重慶廠區使用境內管線。任何例外須依第 6 條辦理。
 
 核定前請比對 README 的「Policies enforced by the config」。載入設定時，P1 有授權途徑，P5 接受附核准參照的有限期保留

@@ -18,11 +18,10 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 
 ## 1. What the pipeline is, and what a pass means (all roles, 45 min)
 
-- Six layers: deterministic tools (L0) anchor the language models; reviewers (L2) from at least
-  three model families find; a skeptic and a red team (L3), each from a family outside the finding's
-  finders where one is available, refute and exploit; a blinded jury (L4) votes forward and reverse;
-  scoring (L5) is computed by code, never declared by a model. Report Part III;
-  `src/mara/pipeline.py`.
+- Six layers: deterministic tools (L0) anchor the language models; reviewers (L2) from at least three model families
+  (two only with a stated `reduced_panel_reason`, policy P3) find; a skeptic and a red team (L3), each from a family
+  outside the finding's finders where one is available, refute and exploit; a blinded jury (L4) votes forward and
+  reverse; scoring (L5) is computed by code, never declared by a model. Report Part III; `src/mara/pipeline.py`.
 - **A pass is not a proof of security.** The gate blocks only on accepted tier A/B findings at
   High or Critical severity, on a finding a human confirmed as a true positive at that severity (whatever its tier),
   on an incomplete review and on dimension scores below the minimum (`gate` in `config/mara.yaml`). Everything the models did not find, everything below the threshold and
@@ -37,17 +36,19 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 
 - Tiers, `src/mara/scoring/tiers.py`, report section 11.2:
   - **A** a deterministic tool and a model both reported it;
-  - **B** several families agree and the path is reachable;
-  - **C** a single family; accepted only above the consensus threshold and never counted as strong
-    evidence (score coefficient 0.4);
+  - **B** two or more families agree, the path is reachable or conditional, and the skeptic neither
+    refuted nor abstained;
+  - **C** any other verified finding whose weighted score reaches the accept threshold
+    (`gate.accept_threshold`), never counted as strong evidence (score coefficient 0.4);
   - **D** provenance unverified (quote not in the file at the line), refuted by the skeptic without
     crossing the accept threshold, or below the accept threshold (`src/mara/scoring/tiers.py`).
     Never accepted, scores 0.
 - CVSS 4.0 vectors are proposed by models; the score is computed (`src/mara/scoring/cvss4.py`).
   SSVC gives the action (Track, Track*, Attend, Act). Report section 11.1.
 - The bias audit at the end of every `report.md` is the integrity record of the run:
-  `pairwise_family_agreement` (high agreement can mean correlated errors, not more evidence),
-  `dropped_unverified_provenance`, canary hits (prompt-injection attempts through the code). The
+  `judge_agreement[a~b]` (the judge families' pairwise agreement; high agreement can mean correlated
+  errors, not more evidence), `findings_with_unverified_quotes`, and the canary echoes and reports
+  (`canary_echoes`, `canary_reports`: prompt-injection attempts through the code). The
   human queue's tightening and the ML-BOM status are report metadata beside it: `report.md` shows
   them in its human queue and model provenance sections. Report chapter 13; `src/mara/bias/`.
 - Exercise: open `out/report.md` from `mara review fixtures/vuln-sample --provider mock …` and
@@ -63,9 +64,11 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 
 ## 4. Deciding human-queue tickets (adjudicators and security, 60 min)
 
-- What arrives: any L5 human reason — judge majority `needs_human`, the per-finding agreement proxy
-  (`agreement_proxy`) below the threshold, too few independent judges, position inconsistency, a
-  skeptic refutation the jury overrode, tier C at High or above — and, while policy P8 is locked, as it
+- What arrives: every finding with a human reason (`JURY_HUMAN_REASONS` in `src/mara/scoring/outcome.py`,
+  among them an unverified quote, a spliced finding, a skeptic abstention, too few independent judges,
+  invalid or incomplete judge passes, the per-finding agreement proxy (`agreement_proxy`) below the
+  threshold, a judge majority `needs_human`, position inconsistency, tier C at High or above, and a
+  skeptic refutation the jury overrode) and, while policy P8 is locked, as it
   stays on the shipped panel (`docs/adr/0005-jury-outcome.md`, amended 2026-11-29), every rejected or
   dropped finding, for its rejection review. The ticket carries everything the judges were not allowed to see: finder families,
   the skeptic's verdict and named control, the red team's preconditions, every judge vote in both
@@ -89,7 +92,7 @@ Records expire after `validity_days` (365) and are invalidated by a new curricul
 
 - Policies P1–P9 (`mara check-config`): covered models, DeepSeek/Qwen/GLM on-prem only, panel size,
   gate bounds, data residency, PSIRT scope, ML-BOM, unsupervised rejection (AAT), and in-country
-  isolation (`site: prc`). `docs/…` and report chapter 25.
+  isolation (`site: prc`). `README.md`, "Policies enforced by the config", and report chapter 25.
 - Calibration (`scripts/calibrate.py`, report section 15.3): quarterly and after any model upgrade;
   inputs are seeded samples and human decisions; outputs are weights and family agreement. The
   Alternative Annotator Test cannot pass on the shipped panel, so P8 stays locked

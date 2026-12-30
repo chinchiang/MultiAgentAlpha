@@ -41,6 +41,6 @@ python3 scripts/human_queue_issues.py --repo owner/repo --sync-decisions --dry-r
 
 開啟的工單數超過 `human_queue.backlog_limit` 才收緊。正式設定的上限為 20，第 21 張起收緊。
 `tighten_alpha_step` 為 0，一致度門檻不變。`tighten_exclude_tier_c: true` 使 C 級 finding 不再單因達指定嚴重度而須由人工裁決。
-其他須由人工裁決的情況與不採納覆核仍適用。審查報告的 `human_queue_tightening` 記錄當時的 backlog（未知時為 null）、是否收緊與生效的門檻，`report.md` 的 Human queue 一節列出同一行。歷史設定名 `gate.human_threshold_alpha`／`tighten_alpha_step` 暫保留相容性；待判結果始終保留在佇列中。`human_queue.enabled: false` 只關閉佇列檔案，不能關閉阻擋判定。
+其他須由人工裁決的情況與不採納覆核仍適用。審查報告的 `human_queue_tightening` 記錄當時的 backlog（未知時為 null）、是否收緊與生效的門檻，`report.md` 的 Human queue 一節列出同一行。歷史設定名 `gate.human_threshold_alpha`／`tighten_alpha_step` 暫保留相容性；啟用佇列時，待判結果始終保留在佇列中。`human_queue.enabled: false` 讓審查不建立佇列（報告的 `human_queue` 為空、不寫佇列檔案）、不依 backlog 收緊，工單腳本也不開單、不同步；它不能關閉阻擋判定。
 
 CI 的 human-queue job 僅於 main push、測試通過後執行，具 `issues: write` 而無 `contents: write`。除非儲存庫變數 `MARA_HUMAN_QUEUE_ISSUES=true`，它維持 dry-run。裁決 artifact 必須由負責人核對後保存；本 repo 尚未建立對外工單，訓練登錄表也是空的（`training/records.yaml`）。

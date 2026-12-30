@@ -81,7 +81,8 @@ hashing a directory and when they appear in a BOM, so a BOM cannot bless a pickl
    python3 scripts/ml_bom.py sign-command --bom sbom/ml-bom.cdx.json
    ```
 
-   prints `cosign sign-blob --bundle sbom/ml-bom.cdx.json.sigstore.json sbom/ml-bom.cdx.json`.
+   prints `<tool directory>/bin/cosign sign-blob --bundle sbom/ml-bom.cdx.json.sigstore.json sbom/ml-bom.cdx.json`, the
+   locked cosign, and on stderr a comment on the OIDC flow and the config keys to set.
    Commit the bundle next to the BOM.
 5. In `config/mara.yaml` set `ml_bom.required: true`, `require_signature: true`,
    `certificate_identity` and `certificate_oidc_issuer`. From then on policy P7 refuses the
@@ -112,18 +113,19 @@ not reach huggingface.co, hf-mirror or NGC to fetch registry hashes (`registry-h
 that reason and was tested against a simulated registry; its first real run has to happen on a host
 with access). The manifest therefore carries
 the source and licence for DeepSeek-V3.2 (the Hugging Face repository `deepseek-ai/DeepSeek-V3.2`, with its GitHub
-repository as `vcs`, MIT; the formal source of the V4 weights could not be confirmed, report Appendix B item 20,
-source A78) and Nemotron 3 Super (NVIDIA Open Model License; exact repository and licence text still to be
-confirmed, Appendix B items 39 and 21) with empty `files:`.
-The BOM is built with `--allow-pending`, its components are marked `mara:status=pending`, policy P7
-reports them, and governance check G-7 fails naming the production model and the procedure above.
-The GLM entry carries no source, revision or licence at all: the platform team that runs
-the on-prem gateway has to record what it deployed, and nothing was filled in from guesswork. The
-cold standbys use the gateway's `deepseek` model (since 2026-10-07 the same endpoint and key as GLM; the
-gateway does not name the release behind the alias). If it is the V4 build, its formal source is exactly
-what Appendix B item 20 could not confirm; it has no entry yet and needs one, with a confirmed source and
-release, before a standby swap makes it a production model. No
-placeholder hash was written anywhere; hashes appear only once someone has computed them.
+repository as `vcs`, MIT; Appendix B item 20 confirmed on 2026-10-06 that the V4 weights are published at the Hugging
+Face repository `deepseek-ai/DeepSeek-V4-Pro` (MIT, safetensors; source A78), but the manifest has no V4 entry) and
+Nemotron 3 Super (recorded as `NVIDIA Open Model License`; its Hugging Face model card names the NVIDIA Nemotron Open
+Model License, Appendix B item 21, closed 2026-10-06; the licence text is still unread, item 39, and the repository the
+deployment downloads from is not recorded) with empty `files:`. The BOM is built with `--allow-pending`, its components
+are marked `mara:status=pending`, policy P7 reports them, and governance check G-7 fails naming the production model and
+the procedure above. The GLM entry carries no source, revision or licence at all: the platform team that runs the
+on-prem gateway has to record what it deployed, and nothing was filled in from guesswork. The cold standbys use the
+gateway's `deepseek` model (since 2026-10-07 the same endpoint and key as GLM; the gateway does not name the release
+behind the alias). If it is a V4 build, Appendix B item 20 has confirmed where V4 is published
+(`deepseek-ai/DeepSeek-V4-Pro`, A78), but not which release the gateway serves; it has no entry yet and needs one, with
+that release confirmed, before a standby swap makes it a production model. No placeholder hash was written anywhere;
+hashes appear only once someone has computed them.
 
 ## 6. Schema provenance
 
