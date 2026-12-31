@@ -1,0 +1,14 @@
+focused: [tests/test_mutate.py::test_a_run_of_one_list_that_catches_all_exits_1_on_a_marked_catch_and_0_on_none]
+# scripts/mutate.py exits 1 on a marked catch (GLOSSARY.md), as on a miss, though every mutation is caught, and 0 on a
+# run whose catches are all unmarked (#818). Each mutation lets a mark pass, or fails a run that has none.
+mutations:
+  - name: a marked catch leaves the run at exit 0
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_run_of_one_list_that_catches_all_exits_1_on_a_marked_catch_and_0_on_none
+    old: "MutationListRun(0 if caught == len(results) and not marked else 1,"
+    new: "MutationListRun(0 if caught == len(results) else 1,"
+  - name: a run with no mark exits 1
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_run_of_one_list_that_catches_all_exits_1_on_a_marked_catch_and_0_on_none
+    old: "MutationListRun(0 if caught == len(results) and not marked else 1,"
+    new: "MutationListRun(0 if caught == len(results) and marked is None else 1,"

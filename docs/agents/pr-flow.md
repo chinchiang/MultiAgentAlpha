@@ -76,8 +76,8 @@ sections after them, "Reading a catch" and "Rebuilding a branch", are what the s
    `spec-report.md`, and `standards-report-2.md` and `spec-report-2.md` after a second review, or `spec-report-2.md` (or
    the next free number) after a post-review fix that triggers a spec-only look (`docs/agents/self-review.md`), or the
    body says the review was not run; each mutation of the lists the change adds or edits was caught by its `caught_by`
-   at the assertion its name gives in the run above; every finding of the review is fixed or answered in the body; and
-   the work is committed, each commit through the hooks.
+   at the assertion its name gives in the run above, and each list's run exited 0; every finding of the review is fixed
+   or answered in the body; and the work is committed, each commit through the hooks.
 4. **Run the checks, one after the other.** `scripts/check_local.py` as `AGENTS.md` gives it, in a main checkout or a
    linked worktree; then `scripts/mutate.py --base origin/main`, whose tests hold no credential whatever environment it
    is run in (`tests/SEAMS.md`, "The credential guard"). Run it in the background, its output to
@@ -98,11 +98,11 @@ sections after them, "Reading a catch" and "Rebuilding a branch", are what the s
 
    Then give the `--base` run `--python scratch/venv313/bin/python`. A mutation edits the files its list names (not only
    `src/`), so never run two of these at once. Done when every check `check_local.py` runs is `ok`, its osv scans
-   included when `AGENTS.md` asks for them, and every mutation of those lists is caught for the reason its name says.
-   Read the catches as "Reading a catch" (below) says. A fix made after this step goes into the commit it belongs to,
-   rebuilt as "Rebuilding a branch" (below) says, so the version commit stays last, and this step runs again on the
-   branch head; the numbers in the body are those of that run, and a fix the sub-agents did not see is said so in the
-   body.
+   included when `AGENTS.md` asks for them, and `scripts/mutate.py --base` exits 0, every mutation of those lists caught
+   for the reason its name says. Read the catches as "Reading a catch" (below) says. A fix made after this step goes
+   into the commit it belongs to, rebuilt as "Rebuilding a branch" (below) says, so the version commit stays last, and
+   this step runs again on the branch head; the numbers in the body are those of that run, and a fix the sub-agents did
+   not see is said so in the body.
 5. **Write the body** to `scratch/pr-body-<name>.md` (`mattpocock-skills:pr`), in English, ending with the attribution
    line; check it for control characters (`.venv/bin/python scripts/control_chars.py --file
    scratch/pr-body-<name>.md`, exit 0). Show what the change does before and after, and what you did not run.
@@ -170,7 +170,9 @@ sections after them, "Reading a catch" and "Rebuilding a branch", are what the s
 Steps 3 and 4 read a run of `scripts/mutate.py` as follows. Every mutation the change adds or edits is read as below; of
 every other mutation of the lists the change touches, each marked catch and each `LEFT` line the summary gathers, as a
 change of the code or of a test can make a `caught_by` miss an old mutation (which is why a list touched through one of
-its focused test files runs). Of the endings of an `(expected …)` mark (**Marked catch**, `GLOSSARY.md`), `passes` asks
+its focused test files runs). A marked catch, in a list the change touches as in one it adds or edits, fails the run
+(`scripts/mutate.py`'s docstring gives the exit), and the change clears it before the push: it changes the list or the
+test until no catch is marked. Of the endings of an `(expected …)` mark (**Marked catch**, `GLOSSARY.md`), `passes` asks
 for the test or the `caught_by` to be fixed, the `caught_by` missing the fault; `pytest exit <n>`, for the `caught_by`
 to name a test pytest runs.
 

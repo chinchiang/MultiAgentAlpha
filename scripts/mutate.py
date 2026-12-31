@@ -72,7 +72,8 @@ names one. A failure with no such line, as an ExceptionGroup's, has no exception
 named, it has no mark. A catch is marked with `(expected <caught_by>, alone: …)` when a run other than its alone run
 caught it (the focused tests or the whole suite): the mark ends with what the alone run gave, `passes`, or `pytest exit
 <n>` for any other exit; what each asks is in docs/agents/pr-flow.md, "Reading a catch". A marked catch is still a
-catch: whether it is the fault the name says is for the reader to judge.
+catch, counted among the caught, but it fails the run as a miss does (exit 1, below): whether it is the fault the name
+says is for the reader to judge (docs/agents/pr-flow.md, "Reading a catch").
 It reads git status (untracked files one by one) before the runs without a mutation, after them, and after each run
 with one; every path it lists that it did not list before, outside the run's own directory, is a left path, printed
 after the last mutation as `LEFT <path>  (<the mutation, or baseline>)`, and neither removed nor counted against the
@@ -82,7 +83,9 @@ A run of one list ends on `<caught> of <total> caught; <results.json>`, then on 
 skipped, <caught> of <total> caught, <m> marked, <u> with no at:, <l> left` (totals): the lists run (here 1) and those
 skipped (0), the mutations caught and run, and the marked catches, the catches with no `at:` and the LEFT lines. A list
 whose baseline failed prints its ERROR on stderr and the line of totals alone, counted among the lists and adding no
-mutation (`1 lists, 0 skipped, 0 of 0 caught, ...`). A run refused before its baseline prints neither.
+mutation (`1 lists, 0 skipped, 0 of 0 caught, ...`). A run refused before its baseline prints neither. A run of one
+list exits 0 when it caught every mutation and marked none, 1 when it missed or marked one or met an error, and 2 when
+its baseline failed or it was refused.
 Each run writes out/mutations/<UTC time>/results.json (one entry per mutation: caught, by which test, where (its alone
 run `alone`, the focused tests `focused` or the whole suite `suite`), pytest's exit code, the logs it wrote, at,
 first_diff and error (null when the output holds none, as for a failure with pytrace=False, or for a mutation not
@@ -118,9 +121,9 @@ requires-python neither the interpreter running mutate.py nor --python's takes i
 run), and, across all of them, the marked
 catches, the catches with no `at:` and the LEFT lines, each after its list, then, last of every summary, the line of
 totals over the lists run, as a run of one list ends on it (above), `<s>` the lists not run for their Python (run_base).
-It exits 0 when every list caught all, 1 when a mutation was missed or an error, 2 when a list or dirty tree was refused
-(none runs) or a baseline failed (the other lists still run), 130 on interrupt, whatever the lists it skipped; a change
-that touches no list is said so, exit 0.
+It exits 0 when every list caught all and marked none, 1 when a mutation was missed or marked or an error, 2 when a list
+or dirty tree was refused (none runs) or a baseline failed (the other lists still run), 130 on interrupt, whatever the
+lists it skipped; a change that touches no list is said so, exit 0.
 With --realign it runs no mutation. It first restores what a killed run left (restore_left, as every run does), then,
 for each stale mutation (GLOSSARY.md; stale) of the list, or of those --only names, it searches every file git tracks,
 or that is untracked and not ignored, apart from tests/mutations/. When the `old` occurs exactly once in exactly one
@@ -639,10 +642,11 @@ def error_mark(r: dict) -> str:
 
 @dataclass
 class MutationListRun:
-    """What a run of one list gives a run of many (--base): its exit code (0 every mutation caught, 1 one missed or an
-    error, 2 its baseline failed), its last line (`<caught> of <total> caught; <results.json>`, or the error that stopped
-    it), and its marked catches, its catches with no `at:` and its LEFT lines, each as it printed them; and the counts of
-    its last line, its caught and its total (both 0 for a baseline that failed)."""
+    """What a run of one list gives a run of many (--base): its exit code (0 every mutation caught and none marked, 1
+    one missed or marked or an error, 2 its baseline failed), its last line
+    (`<caught> of <total> caught; <results.json>`, or the error that stopped it), and its marked catches, its catches
+    with no `at:` and its LEFT lines, each as it printed them; and the counts of its last line, its caught and its total
+    (both 0 for a baseline that failed)."""
     code: int
     last: str
     marked: list[str] = field(default_factory=list)
@@ -708,7 +712,8 @@ def run_mutation_list(path: Path, focused: list[str], mutations: list[dict], roo
     caught = sum(r["caught"] for r in results)
     last = f"{caught} of {len(results)} caught; {run_dir / 'results.json'}"
     print(last)
-    return MutationListRun(0 if caught == len(results) else 1, last, marked, unplaced, left_lines, caught=caught, total=len(results))
+    return MutationListRun(0 if caught == len(results) and not marked else 1, last, marked, unplaced, left_lines, caught=caught,
+                           total=len(results))
 
 
 def totals(list_runs: list[MutationListRun], skipped: int) -> str:

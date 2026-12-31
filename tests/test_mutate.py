@@ -137,7 +137,8 @@ def test_a_catch_at_a_list_comparison_says_the_first_item_that_differs_and_one_a
 
 
 def test_a_mutation_caught_by_an_error_of_the_code_under_test_is_marked_with_the_error(tmp_path, capsys):
-    """Still a catch: whether a KeyError is the fault the name says is for the reader of the line to judge."""
+    """Still a catch, and the run exits 1: whether a KeyError is the fault the name says is for the reader of the line to
+    judge, and a mark is cleared in the list."""
     root = _repo(tmp_path)
     (root / "src" / "window.py").write_text('SIZES = {"window": 3}\n\n\ndef limit():\n    return SIZES["window"]\n', encoding="utf-8")
     mutations = [{"name": "the door's size", "file": "src/window.py", "old": 'SIZES["window"]', "new": 'SIZES["door"]'}]
@@ -145,7 +146,7 @@ def test_a_mutation_caught_by_an_error_of_the_code_under_test_is_marked_with_the
                         "--focused-only"])
     (run,) = (tmp_path / "runs").iterdir()
     (result,) = json.loads((run / "results.json").read_text(encoding="utf-8"))
-    assert (code, result["caught"], result["at"], result["error"]) == (0, True, "assert limit() == 3", "KeyError")
+    assert (code, result["caught"], result["at"], result["error"]) == (1, True, "assert limit() == 3", "KeyError")
     assert capsys.readouterr().out.splitlines()[0] == ("CAUGHT the door's size  <- tests/test_window.py::test_limit  "
                                                        "at: assert limit() == 3  raised: src/window.py:5  (KeyError)")
 
@@ -185,7 +186,7 @@ def test_a_run_of_one_list_ends_on_the_line_of_totals_its_marks_included(tmp_pat
             ("the wall's sizes", '{"window": 3}', '{"wall": 3}', "FileNotFoundError")]
     mutations = [{"name": n, "file": "src/window.py", "old": o, "new": w, "error": e} for n, o, w, e in made]
     assert mutate.main([str(_list(tmp_path, mutations, ["tests/test_window.py"])), "--root", str(root), "--runs", str(tmp_path / "runs"),
-                        "--focused-only"]) == 0
+                        "--focused-only"]) == 1
     (run,) = (tmp_path / "runs").iterdir()
     out = capsys.readouterr().out.splitlines()
     assert out[-1] == "1 lists, 0 skipped, 2 of 2 caught, 1 marked, 0 with no at:, 0 left"
@@ -199,6 +200,20 @@ def test_a_run_of_one_list_with_a_miss_and_no_mark_ends_on_its_totals_all_the_sa
     assert mutate.main([str(_list(tmp_path, mutations, ["tests/test_window.py"])), "--root", str(root), "--runs", str(tmp_path / "runs"),
                         "--focused-only"]) == 1
     assert capsys.readouterr().out.splitlines()[-1] == "1 lists, 0 skipped, 1 of 2 caught, 0 marked, 0 with no at:, 0 left"
+
+
+@pytest.mark.parametrize("mark, extra, marked, code", [
+    ("none", {}, 0, 0),
+    ("another error than it names", {"error": "KeyError"}, 1, 1),
+    ("a catch by another test than its caught_by", {"caught_by": "tests/test_door.py::test_width"}, 1, 1)])
+def test_a_run_of_one_list_that_catches_all_exits_1_on_a_marked_catch_and_0_on_none(tmp_path, capsys, mark, extra, marked, code):
+    """A marked catch is counted among the caught, and fails the run as a miss does."""
+    root = _repo(tmp_path)
+    (root / "tests" / "test_door.py").write_text("def test_width():\n    pass\n", encoding="utf-8")
+    mutations = [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 4", **extra}]
+    assert mutate.main([str(_list(tmp_path, mutations, ["tests/test_window.py"])), "--root", str(root), "--runs", str(tmp_path / "runs"),
+                        "--focused-only"]) == code, mark
+    assert capsys.readouterr().out.splitlines()[-1] == f"1 lists, 0 skipped, 1 of 1 caught, {marked} marked, 0 with no at:, 0 left"
 
 
 def test_a_run_of_one_list_whose_baseline_fails_ends_on_totals_of_none_and_a_refused_one_prints_no_totals(tmp_path, capsys):
@@ -363,7 +378,7 @@ def test_a_catch_by_another_test_than_the_one_caught_by_names_is_marked_and_stil
         f"CAUGHT its file{caught}", f"CAUGHT its test{caught}", f"CAUGHT its parameters{caught}",
         f"CAUGHT other parameters{caught}  (expected tests/test_window.py::test_limit[4], alone: pytest exit 4)",
         f"CAUGHT another test{caught}  (expected tests/test_door.py::test_width, alone: passes)"]
-    assert code == 0
+    assert code == 1, "two catches are marked"
 
 
 def test_a_mutation_s_caught_by_runs_first_alone_so_an_earlier_test_of_its_file_does_not_catch_it_first(tmp_path, capsys):
@@ -382,7 +397,7 @@ def test_a_mutation_s_caught_by_runs_first_alone_so_an_earlier_test_of_its_file_
                   "caught_by": "tests/test_window.py::test_not_seven"}]
     code = mutate.main([str(_list(tmp_path, mutations, ["tests/test_window.py"])), "--root", str(root), "--runs", str(tmp_path / "runs"),
                         "--focused-only"])
-    assert code == 0
+    assert code == 1, "four's catch is marked"
     assert (root / "src" / "window.py").read_text(encoding="utf-8") == SOURCE
     assert capsys.readouterr().out.splitlines()[:3] == [
         f"CAUGHT five  <- {alone}  at: assert limit() < 5",
@@ -1074,6 +1089,24 @@ def test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_
     assert code == 1, "b-door.yaml missed its mutation"
 
 
+def test_base_exits_1_on_a_marked_catch_of_one_list_runs_and_sums_up_the_other_and_exits_2_on_a_failing_baseline(tmp_path, capsys):
+    """a-window.yaml catches all, one catch marked; c-wall.yaml catches all, none marked. A baseline that fails as well
+    (b-door.yaml's) makes it 2."""
+    root = _base_repo(tmp_path)
+    (root / "src" / "window.py").write_text(SOURCE + "# a change\n", encoding="utf-8")
+    (root / "src" / "wall.py").write_text("WALL = 1  # a change\n", encoding="utf-8")
+    _commit(root)
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 1
+    summary = capsys.readouterr().out.split("\nsummary\n")[1].splitlines()
+    a, c = (f"tests/mutations/{name}.yaml" for name in ("a-window", "c-wall"))
+    assert summary[0].startswith(f"{a}: 2 of 2 caught; ") and summary[1].startswith(f"{c}: 1 of 1 caught; ")
+    assert summary[2] == "marked:" and summary[3].startswith(f"{a}: CAUGHT a wider window  <- tests/test_window.py::test_limit")
+    assert summary[-1] == "2 lists, 0 skipped, 3 of 3 caught, 1 marked, 1 with no at:, 0 left"
+    (root / "tests" / "test_door.py").write_text("import door\n\n\ndef test_door():\n    assert door.DOOR == 2\n", encoding="utf-8")
+    _commit(root)
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 2, "b-door.yaml's baseline fails"
+
+
 def test_base_reprints_where_a_marked_catch_was_raised(tmp_path, capsys):
     root = _git_repo(tmp_path)
     (root / "src" / "window.py").write_text(SIZES_SOURCE, encoding="utf-8")
@@ -1089,7 +1122,7 @@ def test_base_reprints_where_a_marked_catch_was_raised(tmp_path, capsys):
     _git(root, "tag", "base")
     (root / "src" / "window.py").write_text(SIZES_SOURCE + "# a change\n", encoding="utf-8")
     _commit(root)
-    assert mutate.main(["--base", "base", "--root", str(root)]) == 0
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 1
     out = capsys.readouterr().out
     summary = out[out.index("\nsummary\n") + 1:].splitlines()
     assert summary[2:] == ["marked:", "tests/mutations/sizes.yaml: CAUGHT a plural size  <- tests/test_window.py::test_limit  "
@@ -1170,7 +1203,7 @@ def test_base_gathers_a_catch_marked_for_another_error_than_its_mutation_names_a
     (root / "tests" / "mutations" / "c-wall.yaml").write_text(json.dumps({"focused": ["tests/test_wall.py"], "mutations": mutations}),
                                                                encoding="utf-8")
     _commit(root)
-    assert mutate.main(["--base", "base", "--root", str(root)]) == 0
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 1
     summary = capsys.readouterr().out.split("\nsummary\n")[1].splitlines()
     assert summary[0].startswith("tests/mutations/c-wall.yaml: 2 of 2 caught; ")
     assert summary[1:] == ["marked:", "tests/mutations/c-wall.yaml: CAUGHT a wider wall  <- tests/test_wall.py::test_wall  "
