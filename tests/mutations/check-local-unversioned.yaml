@@ -1,22 +1,23 @@
 focused: [tests/test_check_local.py]
-# check_local warns when the change since --base changes a script, product code or a workflow and adds no CHANGELOG row
-# (unversioned): each mutation breaks one part of that, what a script, product code or a workflow is, what a row is, or the warning.
+# check_local warns when the change since --base changes a script, product code, a workflow, a locked tool closure's lock
+# file or a dated exception file and adds no CHANGELOG row (unversioned): each mutation breaks one part of that, what each
+# of those is, what a row is, or the warning.
 mutations:
   - name: a test counts as a script
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_is_unversioned
-    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+")'
-    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+|tests/.+")'
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+"'
+    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+|tests/.+"'
   - name: a file deeper below scripts/ counts as a script
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_is_unversioned
-    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+")'
-    new: 'VERSIONED = re.compile(r"scripts/.+\.py|src/.+|\.github/workflows/.+")'
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+"'
+    new: 'VERSIONED = re.compile(r"scripts/.+\.py|src/.+|\.github/workflows/.+"'
   - name: product code takes no version
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_is_unversioned
-    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+")'
-    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|\.github/workflows/.+")'
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+"'
+    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|\.github/workflows/.+"'
   - name: any line of the CHANGELOG counts as a row
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_is_unversioned
@@ -56,10 +57,45 @@ mutations:
   - name: a workflow takes no version
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_is_unversioned
-    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+")'
-    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+")'
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+"'
+    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+"'
   - name: any file of .github/ counts as a workflow
     file: scripts/check_local.py
     caught_by: tests/test_check_local.py::test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_is_unversioned
-    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+")'
-    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/.+")'
+    old: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/workflows/.+"'
+    new: 'VERSIONED = re.compile(r"scripts/[^/]+\.py|src/.+|\.github/.+"'
+  - name: a closure's lock file takes no version
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned
+    old: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+    new: '                       r"|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+  - name: an osv exception file takes no version
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned
+    old: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+    new: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/trivyignore\.yaml")'
+  - name: the trivy exception file takes no version
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned
+    old: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+    new: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml")'
+  - name: a closure's .in counts as its lock file
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned
+    old: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+    new: '                       r"|tools/[^/]*requirements[^/]*\.(txt|in)|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+  - name: a lock file deeper below tools/ counts as a closure's
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned
+    old: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+    new: '                       r"|tools/.*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+  - name: an osv file that is no .toml counts as an exception file
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned
+    old: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+    new: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*|tools/trivyignore\.yaml")'
+  - name: an osv file deeper below tools/ counts as an exception file
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned
+    old: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/osv-[^/]*\.toml|tools/trivyignore\.yaml")'
+    new: '                       r"|tools/[^/]*requirements[^/]*\.txt|tools/(.+/)?osv-[^/]*\.toml|tools/trivyignore\.yaml")'
