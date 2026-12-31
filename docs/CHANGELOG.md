@@ -379,8 +379,8 @@
 
 ## 版本規則
 
-- 報告正文（第一到十部、附錄A、C、D、E）任何實質變更升 minor（v0.2.0）；附錄B 的缺口關閉、ground truth 查證日期、結構、腳本或 workflow 變更升 patch。報告正文的變更屬「僅用語替換」，且每一句的意思都不變（例如依 `GLOSSARY.md` 換詞，前例 v0.30.1）時，不算實質變更，升 patch；其餘的報告正文變更都算實質變更，包括改變一句的意思（前例 v0.33.0）、新增或刪除內容（前例 v0.32.0）、依程式或紀錄修正事實（前例 v0.30.0），以及更新數字或次數（前例 v0.29.0）。
-- 不升版、不加列的變更：只改測試（含 `tests/mutations/`）；只改報告正文與附錄以外的文件（例如 `docs/agents/`、`CODING_STANDARDS.md`、`GLOSSARY.md`、`tests/SEAMS.md`）；改舊列的文字；純重構（行為不變，既有測試照樣通過，例如把一段程式抽成函式）。腳本或產品程式碼的純重構不算第一條的「腳本變更」，不升 patch。一個變更同時有這些與升版的部分時，照升版的部分升。
+- 報告正文（第一到十部、附錄A、C、D、E）任何實質變更升 minor（v0.2.0）；附錄B 的缺口關閉、ground truth 查證日期、結構、腳本或 workflow 變更升 patch。鎖定工具閉包有兩種變更也升 patch：閉包的鎖定檔（`tools/*requirements*.txt`）換了釘選（前例 v0.38.15），不論是否一併改它的 `.in`（`tools/*requirements*.in`）；以及 `tools/osv-*.toml`、`tools/trivyignore.yaml` 新增、續期或移除有期限例外而未換釘選（前例 v0.33.1）。報告正文的變更屬「僅用語替換」，且每一句的意思都不變（例如依 `GLOSSARY.md` 換詞，前例 v0.30.1）時，不算實質變更，升 patch；其餘的報告正文變更都算實質變更，包括改變一句的意思（前例 v0.33.0）、新增或刪除內容（前例 v0.32.0）、依程式或紀錄修正事實（前例 v0.30.0），以及更新數字或次數（前例 v0.29.0）。
+- 不升版、不加列的變更：只改測試（含 `tests/mutations/`）；只改報告正文與附錄以外的文件（例如 `docs/agents/`、`CODING_STANDARDS.md`、`GLOSSARY.md`、`tests/SEAMS.md`）；改舊列的文字；只改 `.in` 的註解，閉包的鎖定檔不變；純重構（行為不變，既有測試照樣通過，例如把一段程式抽成函式）。腳本或產品程式碼的純重構不算第一條的「腳本變更」，不升 patch。一個變更同時有這些與升版的部分時，照升版的部分升。
 - 附錄B 的缺口被關閉（「已於 <日期> 關閉」）時，在查證狀態欄更新關閉數；ground truth 的季度更新（prompt 2）另產生 `docs/groundtruth-diff-<日期>.md` 並在此加一列。
 - 版本號在合併時才確定。版本號、這一列與展示頁放在分支最後一個**版本 commit**（見 `GLOSSARY.md` 的 **Version commit**，不含其他變更，由 `scripts/version_commit.py` 建立）。兩個 PR 取了同一個版本號時，先合併的保留；另一個 rebase 到 `main`，停在衝突時以 `.venv/bin/python scripts/renumber.py` 改用下一號並完成 rebase，再 `git push --force-with-lease`（詳見 `scripts/renumber.py` docstring）。`tests/test_version.py` 檢查各列版本由上往下遞減。
 - 第一條的例外：Dependabot 對 GitHub Actions 的升版不加列、不升版。它的 PR、merge commit 與各 workflow 的 `# vX.Y.Z` 註解就是紀錄；文件不寫這些 action 的版本（`CODING_STANDARDS.md`「A doc names no version Dependabot bumps」），所以升版不會讓文件過時。
