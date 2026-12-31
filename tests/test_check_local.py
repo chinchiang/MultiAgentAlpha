@@ -31,7 +31,7 @@ POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="the account's h
 @pytest.fixture(autouse=True)
 def _no_environment_or_branch_warnings(monkeypatch):
     """main warns when this interpreter's environment differs from its dev requirements (venv_drift), and when the
-    change since --base changes a script, product code or a workflow with no CHANGELOG row (unversioned); a test of
+    change since --base changes a file that may take a version with no CHANGELOG row (unversioned); a test of
     another part of the summary is not to see those warnings, whatever environment or branch runs it; nor is main to
     link .mara-tools into the checkout that runs the tests (share_tools)."""
     monkeypatch.setattr(check_local, "venv_drift", lambda: (None, []))
@@ -569,6 +569,37 @@ def test_a_change_of_a_script_product_code_or_a_workflow_with_no_changelog_row_i
     assert UNVERSIONED("main", repo) == []
     with pytest.raises(ValueError, match="merge-base"):
         UNVERSIONED("no-such-branch", repo)
+
+
+def test_a_change_of_a_closure_s_lock_file_or_a_dated_exception_file_with_no_changelog_row_is_unversioned(tmp_path):
+    """A locked tool closure's lock file is a *requirements*.txt directly under tools/, a dated exception file a
+    tools/osv-*.toml or tools/trivyignore.yaml directly under it; which of their changes take a version is
+    docs/CHANGELOG.md's 版本規則. A closure's .in is neither, nor are tools/versions.lock and tools/osv-db.yaml."""
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    (repo / "tools" / "sub").mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "t@example.invalid")
+    _git(repo, "config", "user.name", "t")
+    changelog = "| 日期 | 版本 |\n|---|---|\n| 2026-12-05 | v0.1.0 |\n"
+    (repo / "docs" / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    matched = ["tools/dev-requirements.txt", "tools/dev-requirements-py313.txt", "tools/build-requirements.txt",
+               "tools/osv-model-eval.toml", "tools/osv-scanner.toml", "tools/trivyignore.yaml"]
+    unmatched = ["tools/model-eval-requirements.in", "tools/versions.lock", "tools/osv-db.yaml",
+                 "tools/sub/dev-requirements.txt", "tools/sub/osv-x.toml"]
+    for f in matched + unmatched:
+        (repo / f).write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "switch", "-q", "-c", "work")
+    for f in matched + unmatched:
+        (repo / f).write_text("x = 2\n", encoding="utf-8")
+        assert UNVERSIONED("main", repo) == ([f] if f in matched else []), f
+        _git(repo, "checkout", "-q", "--", f)
+    (repo / "tools" / "osv-model-eval.toml").write_text("x = 2\n", encoding="utf-8")
+    (repo / "docs" / "CHANGELOG.md").write_text(changelog.replace("|---|---|\n", "|---|---|\n| 2026-12-06 | v0.1.1 |\n"),
+                                               encoding="utf-8")
+    assert UNVERSIONED("main", repo) == [], "a new row versions it"
 
 
 def test_a_change_with_no_changelog_row_is_warned_of_and_one_git_cannot_read_too(tmp_path, monkeypatch, capsys):
