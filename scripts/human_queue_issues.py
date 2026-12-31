@@ -38,6 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from mara.config import HumanQueueConfig, TrainingConfig  # noqa: E402
 from mara.decisions import Decision  # noqa: E402
 from mara.decisions import read as read_decision  # noqa: E402
 from mara.human_queue import queue_key  # noqa: E402
@@ -356,16 +357,24 @@ def sync_decisions(repo: str, label: str, decisions_dir: Path, backlog_file: Pat
     return written, open_count, unrecorded
 
 
-def queue_settings(config: Path):
-    """The config's human_queue block (structure only: the policies are check-config's job)."""
+def _settings(config: Path):
+    """The config at `config` (structure only: the policies are check-config's job), or None when there is no file."""
     import yaml
 
-    from mara.config import HumanQueueConfig, MaraConfig
+    from mara.config import MaraConfig
 
     if not config.is_file():
-        return HumanQueueConfig()
+        return None
     raw = yaml.safe_load(config.read_text(encoding="utf-8")) or {}
-    return MaraConfig.model_validate(raw, context={"skip_policies": True}).human_queue
+    return MaraConfig.model_validate(raw, context={"skip_policies": True})
+
+
+def queue_settings(config: Path):
+    """The config's human_queue block, its defaults when there is no file (_settings)."""
+    from mara.config import HumanQueueConfig
+
+    cfg = _settings(config)
+    return cfg.human_queue if cfg else HumanQueueConfig()
 
 
 def main() -> int:
@@ -380,11 +389,14 @@ def main() -> int:
     ap.add_argument("--decisions-dir", type=Path, default=resolve("calib/decisions", ws.root))
     ap.add_argument("--backlog-file", type=Path, default=None, help="default: <workspace>/<human_queue.backlog_file>")
     ap.add_argument("--sync-decisions", action="store_true")
-    ap.add_argument("--register", type=Path, default=resolve("training/records.yaml", ws.root),
-                    help="AI-literacy register (G-13); decisions by people without a valid adjudicator record are flagged")
+    ap.add_argument("--register", type=Path, default=None,
+                    help="AI-literacy register (G-13); decisions by people without a valid adjudicator record are flagged "
+                         "(default: the config's training.register_file, below the workspace)")
     ap.add_argument("--dry-run", action="store_true", help="print the gh commands instead of running the mutating ones")
     args = ap.parse_args()
-    hq = queue_settings(args.config)
+    cfg = _settings(args.config)
+    hq = cfg.human_queue if cfg else HumanQueueConfig()
+    args.register = args.register or (cfg.training if cfg else TrainingConfig()).register_path(ws.root)
     if hq.ticketing != "github_issues" or not hq.enabled:
         print(f"human_queue.ticketing is {hq.ticketing!r} (enabled: {hq.enabled}) in {args.config}: no tickets filed or synced")
         return 0

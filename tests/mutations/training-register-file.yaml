@@ -1,0 +1,45 @@
+focused: [tests/test_training.py]
+# The AI-literacy training register is the one the config's training.register_file names, below the MARA workspace, for
+# every reader and the writer (#828). Each mutation makes one of them read training/records.yaml again, or the config win
+# over a --register given, or an unreadable training block pass.
+mutations:
+  - name: G-13 reads training/records.yaml whatever the config names
+    file: scripts/governance_check.py
+    caught_by: tests/test_training.py::test_g13_reads_the_register_the_config_names
+    old: '    register_path = tr.register_path(ws)'
+    new: '    register_path = ws / "training" / "records.yaml"'
+  - name: G-13 names training/records.yaml as the missing register
+    file: scripts/governance_check.py
+    caught_by: tests/test_training.py::test_g13_reads_the_register_the_config_names
+    old: '        return CheckResult("G-13", FAIL, f"有課程但沒有訓練登錄簿 `{tr.register_file}`。{need}")'
+    new: '        return CheckResult("G-13", FAIL, f"有課程但沒有訓練登錄簿 `training/records.yaml`。{need}")'
+  - name: training_register.py writes training/records.yaml whatever the config names
+    file: scripts/training_register.py
+    caught_by: tests/test_training.py::test_training_register_writes_and_reads_the_register_the_config_names
+    old: '        a.register = a.register or training_block(a.config).register_path(ws.root)'
+    new: '        a.register = a.register or ws.root / "training" / "records.yaml"'
+  - name: training_register.py takes the config's register over the one given
+    file: scripts/training_register.py
+    caught_by: tests/test_training.py::test_training_register_takes_the_register_given_over_the_config_s
+    old: '        a.register = a.register or training_block(a.config).register_path(ws.root)'
+    new: '        a.register = training_block(a.config).register_path(ws.root)'
+  - name: the human-queue sync reads training/records.yaml whatever the config names
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_training.py::test_the_human_queue_sync_reads_the_register_the_config_names_unless_one_is_given
+    old: '    args.register = args.register or (cfg.training if cfg else TrainingConfig()).register_path(ws.root)'
+    new: '    args.register = args.register or resolve("training/records.yaml", ws.root)'
+  - name: the human-queue sync takes the config's register over the one given
+    file: scripts/human_queue_issues.py
+    caught_by: tests/test_training.py::test_the_human_queue_sync_reads_the_register_the_config_names_unless_one_is_given
+    old: '    args.register = args.register or (cfg.training if cfg else TrainingConfig()).register_path(ws.root)'
+    new: '    args.register = (cfg.training if cfg else TrainingConfig()).register_path(ws.root)'
+  - name: a training block that cannot be read gives the defaults
+    file: src/mara/config.py
+    caught_by: tests/test_training.py::test_training_register_refuses_a_config_whose_training_block_it_cannot_read
+    old: '        raise ValueError(f"the training block of {path} cannot be read: {e}") from e'
+    new: '        return TrainingConfig()'
+  - name: a config that is no mapping is read as one
+    file: src/mara/config.py
+    caught_by: tests/test_training.py::test_training_register_refuses_a_config_whose_training_block_it_cannot_read
+    old: '            raise ValueError(f"the config is a {type(raw).__name__}, not a mapping")'
+    new: '            raw = {}'

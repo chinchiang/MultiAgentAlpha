@@ -185,7 +185,6 @@ class TrainingRequirement:
 
         from .config import TrainingConfig
         from .training import load_register
-        from .workspace import resolve
 
         try:
             raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
@@ -196,9 +195,8 @@ class TrainingRequirement:
             why = ""
         if not cfg.require_trained_adjudicator:
             return cls(required=False)
-        register_path = resolve(cfg.register_file, root)
         try:
-            return cls(required=True, register=load_register(register_path), problem=why)
+            return cls(required=True, register=load_register(cfg.register_path(root)), problem=why)
         except (OSError, ValueError, KeyError, TypeError) as e:
             return cls(required=True, problem=f"{why}; " * bool(why) + f"training register {cfg.register_file} unavailable ({e})")
 
@@ -206,12 +204,11 @@ class TrainingRequirement:
     def from_config(cls, cfg: TrainingConfig, root: Path) -> TrainingRequirement:
         """From an already loaded `training` block; the register resolves below `root`, the root of the MARA workspace."""
         from .training import load_register
-        from .workspace import resolve
 
         if not cfg.require_trained_adjudicator:
             return cls(required=False)
         try:
-            return cls(required=True, register=load_register(resolve(cfg.register_file, root)))
+            return cls(required=True, register=load_register(cfg.register_path(root)))
         except (OSError, ValueError, KeyError, TypeError) as e:
             return cls(required=True, problem=f"training register {cfg.register_file} unavailable ({e})")
 

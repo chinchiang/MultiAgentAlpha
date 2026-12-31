@@ -1,7 +1,9 @@
 """G-13: AI-literacy training register (EU AI Act Article 4): quiz grading, record validity and
-expiry, coverage per role, CLI exit codes, governance check G-13, and the config block."""
+expiry, coverage per role, CLI exit codes, governance check G-13, the config block, and the register the config names
+for G-13, the register script and the human-queue sync."""
 
 import datetime as dt
+import os
 import re
 import subprocess
 import sys
@@ -156,3 +158,85 @@ def test_config_training_block():
     cfg = load_config(ROOT / "config" / "mara.yaml", Workspace(ROOT))
     assert cfg.training.register_file == "training/records.yaml" and cfg.training.require_trained_adjudicator
     assert cfg.training.required_roles == ["developer", "security", "adjudicator"]
+
+
+ELSEWHERE = "people/register.yaml"  # a training.register_file other than the default, below the workspace
+
+
+def _workspace_with_register_elsewhere(tmp_path: Path) -> Path:
+    """A workspace whose config names ELSEWHERE as the register, with the curriculum and an empty register there."""
+    root = tmp_path / "ws"
+    (root / "training").mkdir(parents=True)
+    (root / "config").mkdir()
+    (root / "training" / "curriculum.md").write_text("# curriculum\n", encoding="utf-8")
+    (root / "config" / "mara.yaml").write_text(yaml.safe_dump({"training": {"register_file": ELSEWHERE}}), encoding="utf-8")
+    (root / ELSEWHERE).parent.mkdir(parents=True)
+    _register(root / "training").rename(root / ELSEWHERE)
+    return root
+
+
+def test_g13_reads_the_register_the_config_names(tmp_path):
+    import governance_check as gc
+
+    root = _workspace_with_register_elsewhere(tmp_path)
+    loaded = training.load_register(root / ELSEWHERE)
+    for person, role in (("a", "developer"), ("b", "security"), ("c", "adjudicator")):
+        training.add_record(loaded, person, role, TODAY, score=1.0, assessor="quiz", evidence="quiz")
+    training.save_register(loaded)
+    r = gc.check_g13(root, TODAY, root / "config" / "mara.yaml", workspace=Workspace(root))
+    assert r.status == gc.PASS, r.evidence
+    (root / "training" / "records.yaml").write_text((root / ELSEWHERE).read_text(encoding="utf-8"), encoding="utf-8")
+    (root / ELSEWHERE).unlink()
+    r = gc.check_g13(root, TODAY, root / "config" / "mara.yaml", workspace=Workspace(root))
+    assert r.status == gc.FAIL and f"`{ELSEWHERE}`" in r.evidence and "`training/records.yaml`" not in r.evidence, r.evidence
+
+
+def _training_register(root: Path, *argv: str) -> subprocess.CompletedProcess:
+    env = os.environ | {"MARA_HOME": str(root)}
+    return subprocess.run([sys.executable, str(SCRIPT), "--today", "2026-09-12", *argv], capture_output=True, text=True, env=env)
+
+
+def test_training_register_writes_and_reads_the_register_the_config_names(tmp_path):
+    root = _workspace_with_register_elsewhere(tmp_path)
+    r = _training_register(root, "add", "--person", "erin", "--role", "security", "--assessor", "frank", "--evidence", "TRN-7")
+    assert r.returncode == 0, r.stderr
+    assert [x.person for x in training.load_register(root / ELSEWHERE).records] == ["erin"]
+    assert not (root / "training" / "records.yaml").exists()
+    assert "security: 1 valid (erin)" in _training_register(root, "check").stdout
+
+
+def test_training_register_takes_the_register_given_over_the_config_s(tmp_path):
+    root = _workspace_with_register_elsewhere(tmp_path)
+    given = _register(tmp_path)
+    r = _training_register(root, "--register", str(given), "add", "--person", "erin", "--role", "security",
+                           "--assessor", "frank", "--evidence", "TRN-7")
+    assert r.returncode == 0, r.stderr
+    assert [x.person for x in training.load_register(given).records] == ["erin"]
+    assert training.load_register(root / ELSEWHERE).records == []
+
+
+def test_training_register_refuses_a_config_whose_training_block_it_cannot_read(tmp_path):
+    root = _workspace_with_register_elsewhere(tmp_path)
+    for text in ("training: {register_file: [not, a, path]}\n", "training: just-a-string\n", "- a list\n", "training: [1, 2\n"):
+        (root / "config" / "mara.yaml").write_text(text, encoding="utf-8")
+        r = _training_register(root, "check")
+        assert r.returncode == 2 and r.stderr.startswith("ERROR: ") and "mara.yaml" in r.stderr, (text, r.stderr)
+
+
+@pytest.mark.parametrize("given", [False, True])
+def test_the_human_queue_sync_reads_the_register_the_config_names_unless_one_is_given(tmp_path, monkeypatch, given):
+    import human_queue_issues as hq
+
+    root = _workspace_with_register_elsewhere(tmp_path)
+    cfg = yaml.safe_load((ROOT / "config" / "mara.mock.yaml").read_text(encoding="utf-8"))
+    cfg["training"] = {**cfg.get("training", {}), "register_file": ELSEWHERE}
+    cfg["human_queue"] = {**cfg.get("human_queue", {}), "enabled": True, "ticketing": "github_issues"}
+    (root / "config" / "mara.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    seen = []
+    monkeypatch.setattr(hq, "sync_decisions", lambda *a, **k: seen.append(a[5]) or (0, 0, []))
+    monkeypatch.setenv("MARA_HOME", str(root))
+    argv = ["human_queue_issues.py", "--repo", "o/r", "--sync-decisions", "--dry-run"]
+    argv += ["--register", str(tmp_path / "given.yaml")] if given else []
+    monkeypatch.setattr(sys, "argv", argv)
+    assert hq.main() == 0
+    assert seen == [tmp_path / "given.yaml" if given else root / ELSEWHERE]

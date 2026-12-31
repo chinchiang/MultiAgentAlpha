@@ -247,15 +247,39 @@ class ToolTriageConfig(BaseModel):
 
 class TrainingConfig(BaseModel):
     """G-13 (EU AI Act Article 4): the people operating the pipeline hold a valid AI-literacy
-    record in training/records.yaml. Human-queue decisions taken by someone without a valid
+    record in the register `register_file` names. Human-queue decisions taken by someone without a valid
     adjudicator record are recorded but not applied to calibration."""
 
     model_config = ConfigDict(extra="forbid")
 
-    register_file: str = Field(default="training/records.yaml", description="Written by scripts/training_register.py")
+    register_file: str = Field(default="training/records.yaml",
+                               description="The register, below the MARA workspace (register_path): scripts/training_register.py "
+                                           "writes it; governance check G-13, the human-queue sync and mara.decisions read it")
     require_trained_adjudicator: bool = Field(default=True, description="Calibration applies only decisions by trained adjudicators")
     required_roles: list[str] = Field(default_factory=lambda: ["developer", "security", "adjudicator"],
                                       description="Roles that must each have a valid record for governance check G-13")
+
+    def register_path(self, root: Path) -> Path:
+        """The register's path: `register_file` as given when absolute, else below `root`, the MARA workspace's root."""
+        from .workspace import resolve
+
+        return resolve(self.register_file, root)
+
+
+def training_block(path: Path) -> TrainingConfig:
+    """The `training` block of the config at `path`, its defaults where the file or the block is missing; only that block
+    need be valid. A file that cannot be read or is no mapping, and a block that is no mapping or not a valid
+    TrainingConfig, raise ValueError naming the file."""
+    if not path.is_file():
+        return TrainingConfig()
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if raw is not None and not isinstance(raw, dict):
+            raise ValueError(f"the config is a {type(raw).__name__}, not a mapping")
+        block = (raw or {}).get("training")
+        return TrainingConfig.model_validate({} if block is None else block)
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        raise ValueError(f"the training block of {path} cannot be read: {e}") from e
 
 
 class LimitsConfig(BaseModel):

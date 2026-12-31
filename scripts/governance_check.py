@@ -768,25 +768,24 @@ def check_g12(root: Path, config_path: Path) -> CheckResult:
 def check_g13(root: Path, today: dt.date, config_path: Path | None = None, workspace: Workspace | None = None) -> CheckResult:
     """Training: the root's curriculum, and in the workspace's training register a valid record for each role the config
     requires; the workspace's decisions whose adjudicator held no valid record on the decision day are named."""
+    from mara.config import TrainingConfig
     from mara.training import ROLES, is_trained, load_register
 
+    tr = _block(config_path, "training", TrainingConfig) if config_path else TrainingConfig()
     need = ("需要：每個角色（developer、security、adjudicator）至少一人在一年內完成 `training/curriculum.md` 的訓練並以 "
-            "`scripts/training_register.py assess`／`add` 寫入 `training/records.yaml`；人工裁決者必須有有效的 adjudicator 紀錄，否則其裁決不進校準")
+            f"`scripts/training_register.py assess`／`add` 寫入 `{tr.register_file}`；人工裁決者必須有有效的 adjudicator 紀錄，否則其裁決不進校準")
     ws = _workspace(workspace).root
     curriculum = root / "training" / "curriculum.md"
-    register_path = ws / "training" / "records.yaml"
-    from mara.config import TrainingConfig
-
-    tr = _block(config_path, "training", TrainingConfig) if config_path else TrainingConfig()
+    register_path = tr.register_path(ws)
     roles = tuple(tr.required_roles or ROLES)
     if not curriculum.exists():
         return CheckResult("G-13", FAIL, f"沒有課程 `training/curriculum.md`（證據層級、偏誤稽核、「通過不等於安全」、人工裁決）。{need}")
     if not register_path.exists():
-        return CheckResult("G-13", FAIL, f"有課程但沒有訓練登錄簿 `training/records.yaml`。{need}")
+        return CheckResult("G-13", FAIL, f"有課程但沒有訓練登錄簿 `{tr.register_file}`。{need}")
     try:
         reg = load_register(register_path)
     except (OSError, ValueError) as e:
-        return CheckResult("G-13", FAIL, f"`training/records.yaml` 無法讀取：{e}。{need}")
+        return CheckResult("G-13", FAIL, f"`{tr.register_file}` 無法讀取：{e}。{need}")
     ev = [f"課程 `training/curriculum.md` 版本 {reg.curriculum_version}，紀錄有效 {reg.validity_days} 天，共 {len(reg.records)} 筆"]
     missing = []
     for role in roles:
