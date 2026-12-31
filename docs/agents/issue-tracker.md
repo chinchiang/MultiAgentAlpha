@@ -46,7 +46,18 @@ sections below ask, and posted first.
    format (a file a tool writes, a report, a config), not only those the issue names. A reader of a caller's output is
    not required. For an issue that corrects how a rule or a concept is described, the places that describe it are found
    as "Every place a rule or a concept is described" (below) says.
-3. Run what can be run (the failing case, the command), and write the commit it ran on as a `run:` (below).
+3. When the brief states what a value is or who writes it (a string a tool returns, a field of a report, an exit code),
+   find every writer of that value, searched by the value itself and by the field the code reads it from (each function
+   that fills that field, and each value those functions return in it), in this repository with `git grep`, and in the
+   source of each third-party program that can write it (a tool MARA runs, an evaluation framework, a library) at the
+   version this repository pins (`config/mara.yaml`'s `model_eval` block, a closure's lock file, `tools/versions.lock`).
+   Source not on hand is fetched into `scratch/` at that version first; a statement about a writer it could not be
+   fetched for is `carried:` (below). The brief lists each writer found, its `run:` (below) giving the version searched.
+   Done when the value, and the field it is read from, have been searched for in the program that hands it to the code
+   the brief describes, and in each program that program takes it from. #802's brief named one return of CyberSecEval's
+   Anthropic provider, its query's `FAIL TO QUERY: …`; the provider's other query methods, in the same pinned
+   anthropic.py, return `FAILED TO QUERY: …`, which #808's spec review found (#812).
+4. Run what can be run (the failing case, the command), and write the commit it ran on as a `run:` (below).
 
 ### How each statement was established
 
