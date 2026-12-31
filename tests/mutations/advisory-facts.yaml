@@ -53,6 +53,7 @@ mutations:
   - name: a package missing from the lockfile not refused
     file: scripts/advisory_facts.py
     caught_by: tests/test_advisory_facts.py::test_a_package_the_lockfile_does_not_pin_is_a_usage_error
+    error: KeyError
     old: '    if missing := [p for p in packages if canonicalize_name(p) not in pins]:'
     new: '    if missing := []:'
   - name: osv_ci names no command for one lockfile
@@ -68,5 +69,6 @@ mutations:
   - name: the network adapter opens any URL
     file: scripts/advisory_facts.py
     caught_by: 'tests/test_advisory_facts.py::test_the_network_adapter_reads_only_osv_dev_and_pypi_over_https[https://example.com/pypi/mcp/1.29.0/json]'
+    error: Failed
     old: '    if not url.startswith(ALLOWED):'
     new: '    if False:'

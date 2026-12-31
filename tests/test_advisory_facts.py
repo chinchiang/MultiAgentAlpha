@@ -6,7 +6,9 @@ trimmed); a request the recording lacks fails the test, so nothing here touches 
 
 from __future__ import annotations
 
+import io
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -201,7 +203,196 @@ def test_without_a_release_that_clears_every_advisory_it_says_so(tmp_path, capsy
 
 @pytest.mark.parametrize("url", ["https://example.com/pypi/mcp/1.29.0/json", "http://pypi.org/pypi/mcp/1.29.0/json",
                                  "https://pypi.org.example.com/pypi/x/1/json", "file:///etc/passwd"])
-def test_the_network_adapter_reads_only_osv_dev_and_pypi_over_https(url):
-    """tools/semgrep-triage.yaml accepts this file's urlopen because these two prefixes are the only URLs it opens."""
+def test_the_network_adapter_reads_only_osv_dev_and_pypi_over_https(url, monkeypatch):
+    """tools/semgrep-triage.yaml accepts this file's urlopen because these two prefixes are the only URLs it opens. The
+    urlopen it would reach answers `{}` without the network, so an adapter that opens the URL is met at pytest.raises."""
+    monkeypatch.setattr(advisory_facts.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b"{}"))
     with pytest.raises(ValueError, match="only osv.dev and PyPI"):
         advisory_facts.fetch_json(url)
+
+
+class Downloads:
+    """A stand-in for the pip download --verify runs: each call's requirements line and target, and the answers given
+    in turn (accepted once they run out)."""
+
+    def __init__(self, *answers: tuple[bool, str]):
+        self.answers = list(answers)
+        self.calls: list[tuple[str, tuple[str, str, list[str]] | None]] = []
+
+    def __call__(self, line: str, target: tuple[str, str, list[str]] | None) -> tuple[bool, str]:
+        self.calls.append((line, target))
+        return self.answers.pop(0) if self.answers else (True, "")
+
+
+def verify(tmp_path: Path, lock: str, *packages: str, download, fetch=recorded) -> int:
+    lockfile = tmp_path / "requirements.txt"
+    lockfile.write_text(lock, encoding="utf-8")
+    return advisory_facts.main(["--lockfile", str(lockfile), *packages, "--verify"], fetch=fetch, download=download)
+
+
+LITELLM_FIX = "f6d4781771a209b74162d3f44ac7f894974ed61184702cdc5903442916869cf2"
+
+
+def test_verify_accepts_the_fix_s_hash_and_refuses_it_with_one_digit_changed(tmp_path, capsys):
+    """The fix's file is downloaded by its reported SHA-256, for the Python, ABI and platform of its tags, and again with
+    one hex digit of that SHA-256 changed: the first accepted and the second refused is the one passing outcome."""
+    download = Downloads((True, ""), (False, "ERROR: THESE PACKAGES DO NOT MATCH THE HASHES"))
+    assert verify(tmp_path, LITELLM_LOCK, "litellm", download=download) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    (line, target), (tampered, again) = download.calls
+    assert line == f"litellm==1.101.3 --hash=sha256:{LITELLM_FIX}"
+    assert target == again == ("3.10", "abi3", ["manylinux_2_28_x86_64"])
+    digest = tampered.rsplit(":", 1)[1]
+    assert tampered.startswith("litellm==1.101.3 --hash=sha256:") and len(digest) == 64
+    assert all(c in "0123456789abcdef" for c in digest)
+    assert sum(a != b for a, b in zip(digest, LITELLM_FIX, strict=True)) == 1
+    assert ("verify litellm-1.101.3-cp310-abi3-manylinux_2_28_x86_64.whl: its SHA-256 accepted by pip --require-hashes, "
+            "one digit changed refused (ERROR: THESE PACKAGES DO NOT MATCH THE HASHES)") in out
+
+
+def test_verify_gives_a_universal_wheel_no_target(tmp_path, capsys):
+    download = Downloads((True, ""), (False, "hash mismatch"))
+    code = verify(tmp_path, LANGGRAPH_LOCK, "langgraph-sdk", download=download)
+    assert [target for _, target in download.calls] == [None, None]
+    assert code == 0
+
+
+@pytest.mark.parametrize(("answers", "said"), [
+    (((False, "ERROR: hash mismatch"), (False, "ERROR: hash mismatch")), "its SHA-256 refused (ERROR: hash mismatch)"),
+    (((True, ""), (True, "")), "its SHA-256 accepted, one digit changed accepted"),
+])
+def test_verify_fails_when_the_hash_is_refused_or_a_changed_one_accepted(tmp_path, capsys, answers, said):
+    assert verify(tmp_path, LITELLM_LOCK, "litellm", download=Downloads(*answers)) == 1
+    out = " ".join(capsys.readouterr().out.split())
+    assert f"verify litellm-1.101.3-cp310-abi3-manylinux_2_28_x86_64.whl: {said}" in out
+
+
+def _release(files: list[tuple[str, str, str]]) -> dict:
+    return {"info": {"requires_dist": []}, "urls": [{"filename": f, "packagetype": t, "digests": {"sha256": d}}
+                                                     for f, t, d in files]}
+
+
+SDIST_LOCK = "mcp==1.29.0 \\\n    --hash=sha256:" + "a" * 64 + "\n"
+
+
+PP = "pp39-pypy39_pp73-manylinux_2_17_x86_64"
+
+
+@pytest.mark.parametrize(("lock", "pinned", "fixed", "why"), [
+    (LANGGRAPH_LOCK, None, None, "langchain: cannot verify, osv.dev lists no advisory on it"),
+    (SDIST_LOCK, [("mcp-1.29.0.tar.gz", "sdist", "a" * 64)], [("mcp-1.30.0.tar.gz", "sdist", "b" * 64)],
+     "mcp: cannot verify, the pinned file is an sdist"),
+    (SDIST_LOCK, [("mcp-1.29.0-py3-none-any.whl", "bdist_wheel", "a" * 64)],
+     [("mcp-1.30.0-cp312-cp312-win_amd64.whl", "bdist_wheel", "b" * 64)],
+     "mcp: cannot verify, none with the tags of mcp-1.29.0-py3-none-any.whl"),
+    (SDIST_LOCK, [("mcp-1.29.0-py3-none-any.whl", "bdist_wheel", "c" * 64)],
+     [("mcp-1.30.0-py3-none-any.whl", "bdist_wheel", "b" * 64)],
+     "mcp: cannot verify, the pinned hash matches no file of the pinned release on PyPI"),
+    (SDIST_LOCK, [(f"mcp-1.29.0-{PP}.whl", "bdist_wheel", "a" * 64)], [(f"mcp-1.30.0-{PP}.whl", "bdist_wheel", "b" * 64)],
+     f"mcp: cannot verify, mcp-1.30.0-{PP}.whl: pip download is given a CPython version, and pp39 is none"),
+    (SDIST_LOCK, [("mcp-1.29.0-py3-none-any.whl", "bdist_wheel", "a" * 64)],
+     [("mcp-1.30.0-py3-none-any.whl", "bdist_wheel", "b" * 32 + "\n--index-url https://example.com/" + "b" * 16)],
+     "mcp: cannot verify, PyPI gives mcp-1.30.0-py3-none-any.whl no SHA-256 of 64 lowercase hex digits"),
+])
+def test_verify_fails_naming_a_package_it_cannot_check_and_downloads_nothing_for_it(tmp_path, capsys, lock, pinned,
+                                                                                     fixed, why):
+    """No advisory, a pinned sdist (pip would build it to download it), no file of the fix with the pinned file's tags,
+    a pinned hash PyPI does not know, a wheel for a platform whose Python tag is no CPython version, or a SHA-256 that
+    is not 64 lowercase hex digits (one with a line break would add a line to pip's requirements file)."""
+    fix = {"vulns": [{"id": "SYN-1", "summary": "s", "affected": [{"package": {"name": "mcp", "ecosystem": "PyPI"},
+                      "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.30.0"}]}]}]}]}
+
+    def made_up(url: str, body: dict | None = None) -> dict:
+        if pinned is None:
+            return recorded(url, body)
+        if body is not None:
+            return fix
+        return _release(pinned if "/1.29.0/" in url else fixed)
+
+    download = Downloads()
+    name = "langchain" if pinned is None else "mcp"
+    code = verify(tmp_path, lock, name, download=download, fetch=made_up)
+    assert download.calls == []
+    assert why in " ".join(capsys.readouterr().out.split())
+    assert code == 1
+
+
+def test_verify_with_an_interpreter_that_has_no_pip_is_refused_before_anything_is_read(tmp_path, capsys, monkeypatch):
+    reads: list[str] = []
+
+    def counted(url: str, body: dict | None = None) -> dict:
+        reads.append(url)
+        return recorded(url, body)
+
+    monkeypatch.setattr(advisory_facts, "pip_available", lambda: False)
+    monkeypatch.setattr(advisory_facts, "pip_download", Downloads())  # so that no pip runs if the refusal is skipped
+    lockfile = tmp_path / "requirements.txt"
+    lockfile.write_text(LITELLM_LOCK, encoding="utf-8")
+    assert advisory_facts.main(["--lockfile", str(lockfile), "litellm", "--verify"], fetch=counted) == 2
+    captured = capsys.readouterr()
+    assert "has no pip" in captured.err and "python3" in captured.err and captured.out == "" and reads == []
+
+
+def test_the_pip_download_runs_pip_with_the_hash_into_a_directory_it_removes(tmp_path):
+    """A stand-in for `<python> -m pip` records its argv and the requirements file it was given, and exits 0, or 1 with a
+    line on stderr; the directory it was told to download into is gone afterwards."""
+    fake = tmp_path / "python"
+    record = tmp_path / "argv.json"
+    fake.write_text(f"""#!{sys.executable}
+import json, sys
+argv = sys.argv[1:]
+req = open(argv[argv.index("-r") + 1], encoding="utf-8").read()
+json.dump({{"argv": argv, "req": req}}, open({str(record)!r}, "w", encoding="utf-8"))
+if "0" * 64 in req:
+    print("Using cached x-1-py3-none-any.whl")
+    print("ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE. If you have updated the package "
+          "versions, please update the hashes.", file=sys.stderr)
+    print("    x==1 from https://files.pythonhosted.org/x-1-py3-none-any.whl:", file=sys.stderr)
+    print("        Expected sha256 " + "0" * 64, file=sys.stderr)
+    sys.exit(1)
+if "1" * 64 in req:
+    print("Collecting x==1", file=sys.stderr)
+    print("  No matching distribution found for x==1", file=sys.stderr)
+    sys.exit(1)
+""", encoding="utf-8")
+    fake.chmod(0o755)
+    line = "litellm==1.101.3 --hash=sha256:" + "f" * 64
+    assert advisory_facts.pip_download(line, ("3.10", "abi3", ["manylinux_2_28_x86_64"]), python=str(fake)) == (True, "")
+    seen = json.loads(record.read_text(encoding="utf-8"))
+    argv = seen["argv"]
+    assert seen["req"].strip() == line
+    assert argv[:2] == ["-m", "pip"] and "download" in argv
+    assert {"--no-deps", "--require-hashes", "--only-binary=:all:"} <= set(argv)
+    assert argv[argv.index("--python-version") + 1] == "3.10" and argv[argv.index("--abi") + 1] == "abi3"
+    assert [argv[i + 1] for i, a in enumerate(argv) if a == "--platform"] == ["manylinux_2_28_x86_64"]
+    dest = Path(argv[argv.index("-d") + 1])
+    assert not dest.exists() and not Path(argv[argv.index("-r") + 1]).exists()
+    assert advisory_facts.pip_download("x==1 --hash=sha256:" + "0" * 64, None, python=str(fake)) == (
+        False, "ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE."), "the ERROR line's first sentence"
+    argv = json.loads(record.read_text(encoding="utf-8"))["argv"]
+    assert "--platform" not in argv and "--python-version" not in argv and "--abi" not in argv
+    assert advisory_facts.pip_download("x==1 --hash=sha256:" + "1" * 64, None, python=str(fake)) == (
+        False, "No matching distribution found for x==1"), "with no ERROR line, the last line of stderr"
+
+
+def test_pip_is_given_a_cpython_wheel_s_version_abi_and_each_platform_and_nothing_for_one_of_any_platform():
+    """A wheel tagged for several platforms (`a.b`) gives each; one of another Python than CPython cannot be asked for."""
+    assert advisory_facts.pip_target("x-1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl") == (
+        "3.12", "cp312", ["manylinux_2_17_x86_64", "manylinux2014_x86_64"])
+    assert advisory_facts.pip_target("x-1-py2.py3-none-any.whl") is None
+    assert advisory_facts.pip_target("x-1.tar.gz") is None
+    with pytest.raises(ValueError, match="pp39 is none"):
+        advisory_facts.pip_target("x-1-pp39-pypy39_pp73-manylinux_2_17_x86_64.whl")
+
+
+def test_the_changed_sha256_differs_from_any_sha256_in_its_last_hex_digit_alone():
+    """tampered's docstring states it of every SHA-256: drawn from a fixed seed, each of the sixteen last digits
+    included, the result is 64 lowercase hex digits, equal to the input but for its last, and that one the next."""
+    rng = random.Random(820)
+    hexdigits = "0123456789abcdef"
+    for i in range(4000):
+        digest = "".join(rng.choice(hexdigits) for _ in range(63)) + hexdigits[i % 16]
+        changed = advisory_facts.tampered(digest)
+        assert len(changed) == 64 and set(changed) <= set(hexdigits), digest
+        assert changed[:63] == digest[:63], digest
+        assert changed[63] == hexdigits[(hexdigits.index(digest[63]) + 1) % 16], digest
