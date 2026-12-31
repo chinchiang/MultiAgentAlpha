@@ -115,17 +115,17 @@ with access). The manifest therefore carries
 the source and licence for DeepSeek-V3.2 (the Hugging Face repository `deepseek-ai/DeepSeek-V3.2`, with its GitHub
 repository as `vcs`, MIT; Appendix B item 20 confirmed on 2026-10-06 that the V4 weights are published at the Hugging
 Face repository `deepseek-ai/DeepSeek-V4-Pro` (MIT, safetensors; source A78), but the manifest has no V4 entry) and
-Nemotron 3 Super (recorded as `NVIDIA Open Model License`; its Hugging Face model card names the NVIDIA Nemotron Open
-Model License, Appendix B item 21, closed 2026-10-06; the licence text is still unread, item 39, and the repository the
-deployment downloads from is not recorded) with empty `files:`. The BOM is built with `--allow-pending`, its components
-are marked `mara:status=pending`, policy P7 reports them, and governance check G-7 fails naming the production model and
-the procedure above. The GLM entry carries no source, revision or licence at all: the platform team that runs the
-on-prem gateway has to record what it deployed, and nothing was filled in from guesswork. The cold standbys use the
-gateway's `deepseek` model (since 2026-10-07 the same endpoint and key as GLM; the gateway does not name the release
-behind the alias). If it is a V4 build, Appendix B item 20 has confirmed where V4 is published
-(`deepseek-ai/DeepSeek-V4-Pro`, A78), but not which release the gateway serves; it has no entry yet and needs one, with
-that release confirmed, before a standby swap makes it a production model. No placeholder hash was written anywhere;
-hashes appear only once someone has computed them.
+Nemotron 3 Super (the NVIDIA Nemotron Open Model License, the name its Hugging Face model card gives, Appendix B item
+21, closed 2026-10-06; the licence text is still unread, item 39, and the repository the deployment downloads from is
+not recorded) with empty `files:`. The BOM is built with `--allow-pending`, its components are marked
+`mara:status=pending`, policy P7 reports them, and governance check G-7 fails naming the production model and the
+procedure above. The GLM entry carries no source, revision or licence at all: the platform team that runs the on-prem
+gateway has to record what it deployed, and nothing was filled in from guesswork. The cold standbys use the gateway's
+`deepseek` model (since 2026-10-07 the same endpoint and key as GLM; the gateway does not name the release behind the
+alias). If it is a V4 build, Appendix B item 20 has confirmed where V4 is published (`deepseek-ai/DeepSeek-V4-Pro`,
+A78), but not which release the gateway serves; it has no entry yet and needs one, with that release confirmed, before a
+standby swap makes it a production model. No placeholder hash was written anywhere; hashes appear only once someone has
+computed them.
 
 ## 6. Schema provenance
 
