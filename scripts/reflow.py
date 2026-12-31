@@ -16,13 +16,15 @@ or `<textarea`, then a space, a tab, `>` or the line's end; `<!--`; `<?`; `<!` a
 the line's end; the tag names of kinds 1 and 6 in any case), or where no paragraph's line comes before it (it is the
 first line, or one after a blank line, a code fence, a line of those above or a line that may be an indented code
 block's, no list item, indented 4 or more after no paragraph's line); else it is a paragraph's line, as a placeholder
-such as `<n>` is, and goes on the paragraph before it when it shares that paragraph's text indent. Refused too: a
-paragraph indented 4 or more whose first line is no list item, as it may be an indented code block; one whose first line
-is a list item's marker alone; and one the line after it may underline as a setext heading's text. The paragraph is the
-run of lines around that line that share its text's indent, bounded by a blank line, a code fence, one of those lines, a
-line that starts a list item (`-`, `*`, `+`, `<n>.` or `<n>)`, then spaces or the line's end, after its indent) or a
-line of another indent. A list item's first line opens a paragraph whose other lines take the item's text indent, where
-its marker and the spaces after it end (a hanging indent, as pr-flow's steps have it); a nested list item bounds the
+such as `<n>` is, and goes on the paragraph before it when it shares that paragraph's text indent. In these two places,
+the indented code block's line here and the paragraph indented 4 or more below, an indent is counted as CommonMark
+counts it, a tab up to the next multiple of 4 columns; everywhere else it is its spaces. Refused too: a paragraph
+indented 4 or more whose first line is no list item, as it may be an indented code block; one whose first line is a list
+item's marker alone; and one the line after it may underline as a setext heading's text. The paragraph is the run of
+lines around that line that share its text's indent, bounded by a blank line, a code fence, one of those lines, a line
+that starts a list item (`-`, `*`, `+`, `<n>.` or `<n>)`, then spaces or the line's end, after its indent) or a line of
+another indent. A list item's first line opens a paragraph whose other lines take the item's text indent, where its
+marker and the spaces after it end (a hanging indent, as pr-flow's steps have it); a nested list item bounds the
 paragraph and is left as it is. A list item with no blank line in it is one paragraph, however its lines were broken:
 without `--lines`, the whole of it is rewrapped.
 
@@ -64,8 +66,9 @@ command in backticks can be copied from one line; one that crosses a line a rang
 holding such a unit may run past the width. A paragraph, range or docstring this has rewrapped, rewrapped again at the
 same width, is unchanged. It refuses a paragraph (or range) whose wrapping would change more than its line breaks and
 spaces: one with a hard line break (a line, not its last, ending in two spaces or a backslash), one where a line ends
-and the next begins with an East Asian wide character, which a space would part, and one whose words, joined on its
-first line, would make that line a glossary term's line alone.
+and the next begins with an East Asian wide character, which a space would part, one holding a line whose indent holds a
+tab, which a rewrap would drop, and one whose words, joined on its first line, would make that line a glossary term's
+line alone.
 
 It writes the file in place and prints `<file>: lines <a>-<b> rewrapped`, the lines before they were rewrapped (the
 paragraph's, the `--lines` range's, or lines `a` to `b` of `--from`), or `already wrapped` when nothing changed
@@ -142,6 +145,19 @@ def _text_indent(line: str) -> int:
     return len(m[0]) if m else len(line) - len(line.lstrip(" "))
 
 
+def _indent(line: str) -> str:
+    """A line's indent: its leading spaces and tabs."""
+    return line[:len(line) - len(line.lstrip(" \t"))]
+
+
+def _indent_columns(line: str) -> int:
+    """The columns a line's indent spans as CommonMark counts them: a space one, a tab up to the next multiple of 4."""
+    col = 0
+    for char in _indent(line):
+        col = col + 1 if char == " " else (col // 4 + 1) * 4
+    return col
+
+
 def _in_code_fence(lines: list[str]) -> list[bool]:
     """Whether each line is in a code fence, the fence's own lines included."""
     inside, out = False, []
@@ -169,7 +185,7 @@ def _no_paragraph_lines(lines: list[str], in_fence: list[bool]) -> list[str | No
         if why == "an HTML line" and after_paragraph and not HTML_INTERRUPT.match(line):
             why = None
         out.append("in a code fence" if in_fence[k] else "blank" if not line.strip() else why)
-        code = not after_paragraph and not ITEM.match(line) and _text_indent(line) >= CODE_INDENT
+        code = not after_paragraph and not ITEM.match(line) and _indent_columns(line) >= CODE_INDENT
         paragraph.append(out[k] is None and not code)
     return out
 
@@ -314,8 +330,9 @@ def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, 
     indent, item = _text_indent(lines[start]), ITEM.match(lines[start])
     if item and not item[3]:
         raise Refused(f"line {start + base_line} is a list item's marker alone")
-    if indent >= CODE_INDENT and not item:
-        raise Refused(f"line {start + base_line} is indented {indent}, as an indented code block may be")
+    columns = _indent_columns(lines[start])
+    if columns >= CODE_INDENT and not item:
+        raise Refused(f"line {start + base_line} is indented {columns}, as an indented code block may be")
     if from_line is not None and line_range is not None:
         raise Refused("--from and --lines do not go together")
     if from_line is not None:
@@ -363,6 +380,9 @@ def _reflow_block(lines: list[str], at: int, width: int, line_range: tuple[int, 
                                  min(len(whole), len(old)))
         hi = next(h for h in range(max(at, min(first_change, end)), end + 1)
                   if (part := rewrap(h)) == whole[:len(part)])
+    for n in range(lo, hi + 1):  # a tab a rewrap would drop, its indent being spaces
+        if "\t" in _indent(lines[n]):
+            raise Refused(f"line {n + base_line}'s indent holds a tab")
     for n in range(lo, hi):
         if HARD_BREAK.search(lines[n]):
             raise Refused(f"line {n + base_line} ends in a hard line break")

@@ -211,6 +211,50 @@ def test_a_line_that_starts_with_a_less_than_sign_after_an_indented_code_block_i
     assert reflow.reflow("- a\n    b\n<n> c\n", "c", 60) == ("- a\n    b\n<n> c\n", 3, 3), "a paragraph's line indented 4"
 
 
+@pytest.mark.parametrize("text, phrase, why", [
+    ("para\n\n\tcode\nfoo\n", "foo", "line 3 is indented 4, as an indented code block may be"),
+    ("\t\tcode two\n", "two", "line 1 is indented 8, as an indented code block may be"),
+    ("  \tcode two\n", "two", "line 1 is indented 4, as an indented code block may be"),
+    ("para\n\n\tcode\n<n> x\n", "x", "line 4 is an HTML line"),
+    ("one two\n\tthree\n", "two", "line 2's indent holds a tab"),
+], ids=["a tab-indented code line before a paragraph", "two tabs", "spaces then a tab", "before a < line",
+        "a tab-indented continuation"])
+def test_a_tab_in_a_line_s_indent_counts_to_the_next_multiple_of_4_and_is_never_rewrapped(text, phrase, why):
+    with pytest.raises(reflow.Refused) as caught:
+        reflow.reflow(text, phrase, 60)
+    assert str(caught.value) == why
+
+
+def test_a_docstring_takes_the_same_rules_for_a_tab_in_an_indent():
+    for src, phrase, why in (('def f():\n    """Run one\n    \ttwo."""\n', "one", "line 3's indent holds a tab"),
+                             ('def f():\n    """Run one.\n\n    \tcode\n    more\n    """\n', "more",
+                              "line 4 is indented 4, as an indented code block may be")):
+        with pytest.raises(reflow.Refused) as caught:
+            reflow.reflow_python(src, phrase, 60)
+        assert str(caught.value) == why, src
+
+
+def test_a_code_line_of_four_spaces_before_a_paragraph_is_left_as_it_was():
+    text = "para\n\n    code\nfoo\n"
+    assert reflow.reflow(text, "foo", 60) == (text, 4, 4)
+
+
+def test_a_range_that_leaves_a_tab_indented_line_out_is_not_refused_for_it():
+    text = "one\ntwo\n\tthree\n"
+    assert reflow.reflow(text, "one", 60, lines=(1, 2)).text == "one two\n\tthree\n"
+    for option in ({"from_line": 1}, {"lines": (1, 3)}):
+        with pytest.raises(reflow.Refused) as caught:
+            reflow.reflow(text, "one", 60, **option)
+        assert str(caught.value) == "line 3's indent holds a tab", option
+    before = "one\n\ttwo\nthree four\n"  # the tab-indented line before the lines rewrapped
+    for option in ({"lines": (3, 3)}, {"from_line": 3}):
+        assert reflow.reflow(before, "three", 60, **option).text == before, option
+
+
+def test_a_tab_inside_a_line_s_text_is_as_before():
+    assert reflow.reflow("one\ttwo\nthree\n", "three", 60).text == "one\ttwo three\n"
+
+
 def test_a_phrase_of_spaces_alone_on_a_blank_line_is_left_as_it_is():
     assert reflow.reflow("a\n \nb\n", " ", 20) == ("a\n \nb\n", 2, 2)
 
@@ -302,11 +346,11 @@ MARKDOWN_BLOCK = re.compile(r"(?:[-*+]|\d{1,9}[.)])(?: |$)|#{1,6}(?: |$)|[>|<]|`
 INTERRUPTS = re.compile(r"<div>|<!--")
 # words of every kind the module's docstring names: plain, block-starting (`######` and `10.` among them), a fence's
 # marks, `-`, `=`, `*`, `_` alone, a backslash at the end, East Asian, code spans (one holding a space, one of two
-# backticks holding one), an escaped backtick, two words parted by two spaces, a glossary term or field's name of one
-# word, and the words that open and close a term of two
+# backticks holding one), an escaped backtick, two words parted by two spaces, a word with a tab inside it, a glossary
+# term or field's name of one word, and the words that open and close a term of two
 GENERATED_WORDS = ["a", "bb", "ccc", "-", "*", "+", "1.", "10.", "2)", "#", "######", "###x", ">", ">=3", "|", "|a|",
                    "<b>", "<div>", "<!--x", "```", "~~~x", "---", "===", "_", "**", "__", "***", "x\\", "中", "文字", "`c`", "q  r",
-                   "**T**:", "_Av_:", "**Re", "ro**:", "`d e`", "``f ` g``", "\\`h"]
+                   "**T**:", "_Av_:", "**Re", "ro**:", "`d e`", "``f ` g``", "\\`h", "t\tu"]
 GENERATED_MARKERS = ["", "   ", "- ", "10. ", "  - "]  # the paragraph's first line: plain, indented, a list item's
 
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.S)  # CommonMark's: a run of backticks to the next as long
@@ -365,6 +409,7 @@ def test_on_generated_paragraphs_the_words_are_kept_no_line_but_the_first_starts
         out = reflow.reflow(text, "zq", width).text
         failure = f"{text!r} at width {width}: {out!r}"
         assert out.split() == text.split(), failure
+        assert re.sub(r"[ \n]", "", out) == re.sub(r"[ \n]", "", text), failure  # a tab inside a word kept
         first, *rest = out.rstrip("\n").split("\n")
         assert not any(MARKDOWN_BLOCK.match(line[indent:]) for line in rest), failure
         assert not rest or not re.fullmatch(r"(?:[-*+]|\d{1,9}[.)]|#{1,6}|[-=*_ ]+)", first[indent:]), failure
@@ -388,13 +433,14 @@ REFUSED = [
     ("Title words\n===\n", "Title", "line 2 may underline the paragraph as a heading"),
     ("*\n foo bar\n", "foo", "line 1 is a list item's marker alone"),
     ("    two\n    three\n", "two", "line 1 is indented 4, as an indented code block may be"),
+    ("para\n\n\tcode\nfoo\n", "foo", "line 3 is indented 4, as an indented code block may be"),
     ("**two**:\nthree\n", "two", "line 1 is a glossary term line"),
     ("one\n_Avoid_: two\n", "two", "line 2 is a glossary field line"),
     ("see\n\n**Reviewer\nround**:\n", "round", "lines 3-4 would join into a glossary term line"),
 ]
 REFUSED_IDS = ["no line", "two lines", "a fence", "a table row", "a heading", "a block quote", "a hard break",
                "East Asian text", "an HTML line", "a thematic break", "a setext underline", "a line of dashes",
-               "a setext heading", "a marker alone", "an indented code block", "a glossary term", "a glossary field",
+               "a setext heading", "a marker alone", "an indented code block", "a tab-indented code block", "a glossary term", "a glossary field",
                "a term written over lines"]
 
 
@@ -665,7 +711,7 @@ def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempot
             after_count = len(plines) - 1 - hi
             if after_count:
                 assert out_lines[-after_count:] == plines[hi + 1:]
-            assert res.text.split() == para.split()
+            assert res.text.split() == para.split() and re.sub(r"[ \n]", "", res.text) == re.sub(r"[ \n]", "", para)
             assert _broken_code_spans(res.text) <= _broken_code_spans(para)  # one the lines kept part may stay parted
             new_hi = len(out_lines) - after_count
             assert reflow.reflow(res.text, "zq", width, lines=(lo + 1, new_hi)).text == res.text
@@ -675,6 +721,7 @@ def test_generated_lines_and_docstrings_keep_words_surrounding_lines_and_idempot
             res = reflow.reflow(para, "zq", width, from_line=a + 1)
             out_lines = res.text.rstrip("\n").split("\n")
             assert out_lines[:a] == plines[:a] and res.text.split() == para.split()
+            assert re.sub(r"[ \n]", "", res.text) == re.sub(r"[ \n]", "", para)
             assert _broken_code_spans(res.text) <= _broken_code_spans(para)
             after_count = len(plines) - res.last
             assert out_lines[len(out_lines) - after_count:] == plines[res.last:]
