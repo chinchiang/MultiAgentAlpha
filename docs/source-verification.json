@@ -2277,9 +2277,9 @@
       "source_type": "廠商資料",
       "verification_status": "原文核對",
       "access_record": "是",
-      "checked_at": "2026-10-06",
+      "checked_at": "2026-12-31",
       "reviewer": "Claude Code 代理（WebFetch／官方 API 讀取；未經人工複核）",
-      "claim_excerpt": "Nano: \"governed by the NVIDIA Nemotron Open Model License.\" / Super: \"120B (12B active)\", \"March 11, 2026\" / Ultra: \"governed by the OpenMDW License Agreement, version 1.1\", \"June 4, 2026\""
+      "claim_excerpt": "Nano: \"governed by the NVIDIA Nemotron Open Model License.\" / Super: \"governed by the NVIDIA Nemotron Open Model License.\", \"120B (12B active)\", \"March 11, 2026\" / Ultra: \"governed by the OpenMDW License Agreement, version 1.1\", \"June 4, 2026\""
     },
     {
       "id": "B132",
