@@ -303,6 +303,18 @@ mutations:
     error: Refused
     old: '    for n in range(lo, hi + 1):  # a tab a rewrap would drop, its indent being spaces'
     new: '    for n in range(start, hi + 1):  # a tab a rewrap would drop, its indent being spaces'
+  - name: a docstring's opening line whose indent holds a tab is rewrapped
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_docstring_whose_opening_line_s_indent_holds_a_tab_is_not_rewrapped_through_that_line
+    error: Failed
+    old: '    if lo == 0 and "\t" in src[d0][:ds_col]:  # open_prefix writes the opening line''s indent as spaces'
+    new: '    if False:'
+  - name: a rewrap that leaves the opening line as it was is refused for its tab
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_rewrap_that_leaves_a_tab_indented_opening_line_as_it_was_is_not_refused_for_it
+    error: Refused
+    old: '    if lo == 0 and "\t" in src[d0][:ds_col]:  # open_prefix writes the opening line''s indent as spaces'
+    new: '    if "\t" in src[d0][:ds_col]:  # open_prefix writes the opening line''s indent as spaces'
   - name: a thematic break is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
