@@ -1,0 +1,26 @@
+focused: [tests/test_mutate.py]
+# mutate.py --all runs every list of tests/mutations/ as --base runs the lists a change touches (run_base, all_lists),
+# and takes no list, --base, --lists-for, --only or --focused-only: each mutation breaks one part of that.
+mutations:
+  - name: --all runs only the lists a change touches
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_all_runs_every_list_as_base_runs_the_lists_a_change_touches_even_one_no_change_touches
+    old: '        names = all_lists(root) if base is None else lists_for(base, root)'
+    new: '        names = lists_for(base or "HEAD", root)'
+  - name: every list but the first is run
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_all_runs_every_list_as_base_runs_the_lists_a_change_touches_even_one_no_change_touches
+    old: '    return [path.relative_to(root).as_posix() for path in sorted((root / "tests" / "mutations").glob("*.yaml"))]'
+    new: '    return [path.relative_to(root).as_posix() for path in sorted((root / "tests" / "mutations").glob("*.yaml"))[1:]]'
+  - name: --all is taken with --base
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_all_takes_no_list_and_neither_base_nor_lists_for_nor_only_nor_focused_only
+    error: Failed
+    old: '    if a.all and (a.mutations is not None or a.base is not None or a.lists_for is not None or a.only or a.focused_only):'
+    new: '    if a.all and (a.mutations is not None or a.lists_for is not None or a.only or a.focused_only):'
+  - name: --all is taken with a list
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_all_takes_no_list_and_neither_base_nor_lists_for_nor_only_nor_focused_only
+    error: Failed
+    old: '    if a.all and (a.mutations is not None or a.base is not None or a.lists_for is not None or a.only or a.focused_only):'
+    new: '    if a.all and (a.base is not None or a.lists_for is not None or a.only or a.focused_only):'

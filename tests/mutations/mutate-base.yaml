@@ -13,8 +13,8 @@ mutations:
   - name: run_base reads the change before it restores what a killed run left
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_restores_what_a_killed_run_left_before_it_reads_the_change
-    old: "    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n    dirty = git_status(root)\n    if dirty is None:\n        print(f\"ERROR: git status failed in {root}\", file=sys.stderr)\n        return 2\n    if dirty:\n        print(f\"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n"
-    new: "    dirty = git_status(root)\n    if dirty is None:\n        print(f\"ERROR: git status failed in {root}\", file=sys.stderr)\n        return 2\n    if dirty:\n        print(f\"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n"
+    old: "    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n    dirty = git_status(root)\n    if dirty is None:\n        print(f\"ERROR: git status failed in {root}\", file=sys.stderr)\n        return 2\n    if dirty:\n        print(f\"ERROR: {flag} runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n"
+    new: "    dirty = git_status(root)\n    if dirty is None:\n        print(f\"ERROR: git status failed in {root}\", file=sys.stderr)\n        return 2\n    if dirty:\n        print(f\"ERROR: {flag} runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n    if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n"
   - name: a change that touches no list goes on to an empty summary
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_says_so_when_the_change_touches_no_list
@@ -69,8 +69,8 @@ mutations:
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_takes_no_list_and_neither_lists_for_nor_only_nor_focused_only
     error: Failed
-    old: "a.lists_for is not None or a.only or a.focused_only):"
-    new: "a.lists_for is not None or a.focused_only):"
+    old: "    if a.base is not None and (a.mutations is not None or a.lists_for is not None or a.only or a.focused_only):"
+    new: "    if a.base is not None and (a.mutations is not None or a.lists_for is not None or a.focused_only):"
   - name: the summary prints no totals line
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
@@ -99,7 +99,7 @@ mutations:
   - name: --base skips the uncommitted work refusal
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_refuses_uncommitted_and_untracked_work_but_allows_ignored_files
-    old: "    if dirty:\n        print(f\"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n"
+    old: "    if dirty:\n        print(f\"ERROR: {flag} runs on committed work; commit or remove: {', '.join(sorted(dirty))}\", file=sys.stderr)\n        return 2\n"
     new: ""
   - name: --base runs in place in root instead of the worktree
     file: scripts/mutate.py
