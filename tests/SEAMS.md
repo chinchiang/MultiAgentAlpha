@@ -1076,7 +1076,7 @@ those tests, and `change_counts.main`'s, which prints both.
   (which refuses uncommitted or untracked non-ignored work and runs in a detached git worktree under `<root>/scratch/`,
   linking `.mara-tools` when present and putting `<worktree>/src` first on PYTHONPATH), run real pytest and git through
   `main`, and read the lines after `summary`, by position, the line of totals last, compared word for word.
-- The three tests of a run of one list's totals (`test_a_run_of_one_list_` and the rest of their names) read the last
+- The four tests of a run of one list's totals (`test_a_run_of_one_list_` and the rest of their names) read the last
   lines of its stdout, the line of totals last, word for word, and that a run refused before its baseline prints nothing
   there; the other tests of a run of one list read its first lines, or look for a line in it.
 - A mutation with a `caught_by` runs it alone first, against the mutant (the alone run). The test of the alone run

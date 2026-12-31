@@ -53,8 +53,8 @@ mutations:
   - name: the left paths are not gathered
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
-    old: "return MutationListRun(0 if caught == len(results) else 1, last, marked, unplaced, left_lines, "
-    new: "return MutationListRun(0 if caught == len(results) else 1, last, marked, unplaced, [], "
+    old: "else 1, last, marked, unplaced, left_lines, caught=caught,"
+    new: "else 1, last, marked, unplaced, [], caught=caught,"
   - name: a list that missed a mutation leaves the run's exit at 0
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_base_runs_each_list_the_change_touches_focused_and_sums_up_their_lines_and_marks
