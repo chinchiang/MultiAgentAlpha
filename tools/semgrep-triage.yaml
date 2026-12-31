@@ -22,6 +22,7 @@ accepted:
     snippet_sha256:
       - 58f224fde0cc1f083a936048c583dff67bebceb618f44802f516a4ba5c76fa98  # scripts/actions_inventory.py
       - cec6b1036360623f8d21d5eb415e2c11cf4865753d80811d0428b1ba7229f906  # scripts/actions_inventory.py
+      - cd4cdfe1e75dfd6551abb079fd996ebe392c3b21aef967d5bff6ba8b54622038  # scripts/advisory_facts.py
       - 46e681ee9fb90e1886590535920a4f4bc639ecfe40b9046464cf91efe242c8a0  # scripts/assign_number.py
       - 32825b19eec1763af0733c9813aa24bcaf1dd79b3d27064e4fd2d03995088641  # scripts/change_counts.py
       - 3969893d8edd8f91a4b6eccd288a34eb120cedf8d7f132874aef1c9d2265860e  # scripts/change_counts.py
@@ -80,6 +81,11 @@ accepted:
       pinned csp-evaluator driver over stdin and synthesizes CompletedProcess results when the driver or
       node is missing. Reviewed 2026-12-05 with #499 (164 hits on these globs and tests/*.py); pinned on
       2026-12-23 (#656) to the snippets the scan of f46294b had here, tests/*.py having an entry of its own below.
+      One snippet added 2026-12-31 (#820): advisory_facts.py's pip_download (--verify, run by hand) runs
+      sys.executable -m pip download with fixed flags, a requirements file it writes into its own temporary
+      directory (a name canonicalised by packaging, a version parsed by packaging, and a SHA-256 verify_one
+      checked to be 64 lowercase hex digits), and the Python version, ABI and platforms read from the tags of a
+      wheel's file name on PyPI.
   - rule: python.lang.security.audit.dangerous-subprocess-use-audit
     paths: ["tests/*.py"]
     expired_at: 2027-06-23

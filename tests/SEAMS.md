@@ -1258,3 +1258,19 @@ default in `model_fields` (a bool, a number, a Literal of strings; provider, fam
 other types, skipped), and compares the fields refused by those words with `mara.config.OPENAI_COMPATIBLE_ONLY_FIELDS`.
 `test_governance_templates.py`'s test of the drill's mock copy sets every field of that name off its default on the
 standby's openai_compatible model, and asserts it sets each one, so a field added to the name is added there too.
+
+## The advisory facts (`scripts/advisory_facts.py`)
+
+`test_advisory_facts.py` imports `scripts/advisory_facts.py` and drives `main(argv, fetch=..., download=...)`: `fetch`
+answers each request from the recorded answers of osv.dev and PyPI (`tests/fixtures/advisory_facts/responses.json`,
+keyed `GET <url>` or `POST <url> <body as sorted JSON>`), or from made-up ones, and is relied on as the only way the
+module reads the network; `download` stands in for the pip run of `--verify`, and is relied on to be called with a
+requirements line `<name>==<version> --hash=sha256:<digest>` and the target `pip_target` gives, called first by the
+reported SHA-256 and, only when that is accepted, again with one digit changed; never for a package `--verify` cannot
+check, and to return `(accepted, why)`. It reads the facts from the lines `main` prints. With `--verify` and no download
+given, it replaces `advisory_facts.pip_available` with one that returns False and `advisory_facts.pip_download` with a
+stand-in, and relies on `main` looking both up when it is called and asking `pip_available` before `fetch` is called. It
+calls `advisory_facts.pip_download(line, where, python=...)` with a stand-in for `<python> -m pip` that records its argv
+and the requirements file it is given, and relies on the flags `-d` and `-r` naming the download directory and that
+file; and `advisory_facts.fetch_json(url)` on URLs it refuses before opening them, with the urlopen of urllib.request
+(looked up there when it is called) replaced by one that answers `{}`.
