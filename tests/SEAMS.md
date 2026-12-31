@@ -449,12 +449,13 @@ which a new line ends where an old line ended, or never does, and read the Reflo
 and `last` too; the test of generated paragraphs gives `from_line=` too. The tests of the command line run `reflow.main`
 on a `.md`, `.py` or unsupported file in `tmp_path`, given its command line as a list, and read stdout and stderr with
 `capsys`, word for word. The tests of generated paragraphs, `--lines` slices and Python docstrings draw them from the
-standard library's random with fixed seeds, over words the tests list, broken into lines only where reflow neither
-refuses nor ends the paragraph, and check them with a pattern of their own for how Markdown reads a line's start, and
-one for where a code span lies (CODE_SPAN), not reflow's; they break a line before a word that starts with `<` but
-starts no HTML block that interrupts a paragraph (INTERRUPTS, of the words they draw), relying on reflow reading such a
-line as going on the paragraph; they rely on reflow refusing none of them, and on its output being the whole text, so a
-second run on it finds the phrase on one line again.
+standard library's random with fixed seeds, over words the tests list (none starting with a tab, as a line whose indent
+holds one is refused), broken into lines only where reflow neither refuses nor ends the paragraph, and check them with a
+pattern of their own for how Markdown reads a line's start, and one for where a code span lies (CODE_SPAN), not
+reflow's; they break a line before a word that starts with `<` but starts no HTML block that interrupts a paragraph
+(INTERRUPTS, of the words they draw), relying on reflow reading such a line as going on the paragraph; they rely on
+reflow refusing none of them, and on its output being the whole text, so a second run on it finds the phrase on one line
+again.
 `test_each_definition_of_the_glossary_is_rewrapped_alone` reads the repository's GLOSSARY.md and rewraps each entry's
 definition, named by its first line: it relies on the file holding at least 90 entries, each a line of its term alone,
 then its definition up to a blank line or a line of one of its fields, and on each definition's first line being on no

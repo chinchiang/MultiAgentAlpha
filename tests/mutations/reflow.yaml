@@ -257,8 +257,52 @@ mutations:
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_a_line_that_starts_with_a_less_than_sign_after_an_indented_code_block_is_an_html_line
     error: Refused
-    old: '        code = not after_paragraph and not ITEM.match(line) and _text_indent(line) >= CODE_INDENT'
-    new: '        code = not ITEM.match(line) and _text_indent(line) >= CODE_INDENT'
+    old: '        code = not after_paragraph and not ITEM.match(line) and _indent_columns(line) >= CODE_INDENT'
+    new: '        code = not ITEM.match(line) and _indent_columns(line) >= CODE_INDENT'
+  - name: a tab counts one column, as a space does
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_tab_in_a_line_s_indent_counts_to_the_next_multiple_of_4_and_is_never_rewrapped
+    old: '        col = col + 1 if char == " " else (col // 4 + 1) * 4'
+    new: '        col = col + 1'
+  - name: a tab counts four columns wherever it stands
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_tab_in_a_line_s_indent_counts_to_the_next_multiple_of_4_and_is_never_rewrapped
+    old: '        col = col + 1 if char == " " else (col // 4 + 1) * 4'
+    new: '        col = col + 1 if char == " " else col + 4'
+  - name: an indented code block's line before a < line is read by its spaces alone
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_tab_in_a_line_s_indent_counts_to_the_next_multiple_of_4_and_is_never_rewrapped
+    old: '        code = not after_paragraph and not ITEM.match(line) and _indent_columns(line) >= CODE_INDENT'
+    new: '        code = not after_paragraph and not ITEM.match(line) and _text_indent(line) >= CODE_INDENT'
+  - name: a paragraph indented by a tab is read by its spaces alone
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_tab_in_a_line_s_indent_counts_to_the_next_multiple_of_4_and_is_never_rewrapped
+    old: '    columns = _indent_columns(lines[start])'
+    new: '    columns = _text_indent(lines[start])'
+  - name: a line whose indent holds a tab is rewrapped
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_tab_in_a_line_s_indent_counts_to_the_next_multiple_of_4_and_is_never_rewrapped
+    error: Failed
+    old: '            raise Refused(f"line {n + base_line}''s indent holds a tab")'
+    new: '            pass'
+  - name: the last line of a rewrap is not looked at for a tab
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_range_that_leaves_a_tab_indented_line_out_is_not_refused_for_it
+    error: Failed
+    old: '    for n in range(lo, hi + 1):  # a tab a rewrap would drop, its indent being spaces'
+    new: '    for n in range(lo, hi):  # a tab a rewrap would drop, its indent being spaces'
+  - name: a tab anywhere on a rewrapped line is refused
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_tab_inside_a_line_s_text_is_as_before
+    error: Refused
+    old: '        if "\t" in _indent(lines[n]):'
+    new: '        if "\t" in lines[n]:'
+  - name: a tab-indented line of the paragraph before the lines rewrapped is refused
+    file: scripts/reflow.py
+    caught_by: tests/test_reflow.py::test_a_range_that_leaves_a_tab_indented_line_out_is_not_refused_for_it
+    error: Refused
+    old: '    for n in range(lo, hi + 1):  # a tab a rewrap would drop, its indent being spaces'
+    new: '    for n in range(start, hi + 1):  # a tab a rewrap would drop, its indent being spaces'
   - name: a thematic break is rewrapped
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
@@ -292,7 +336,7 @@ mutations:
     file: scripts/reflow.py
     caught_by: tests/test_reflow.py::test_what_cannot_be_rewrapped_safely_is_refused
     error: Failed
-    old: '    if indent >= CODE_INDENT and not item:'
+    old: '    if columns >= CODE_INDENT and not item:'
     new: '    if False:'
   - name: a hard line break is joined
     file: scripts/reflow.py
