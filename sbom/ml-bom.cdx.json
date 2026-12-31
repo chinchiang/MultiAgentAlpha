@@ -2,16 +2,16 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:3110314b-70cd-4403-98b9-6cd4e9cfd6fa",
+  "serialNumber": "urn:uuid:55f98644-d975-41aa-99d6-db1900d6b639",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-10-08T00:41:08Z",
+    "timestamp": "2026-12-31T00:11:38Z",
     "tools": {
       "components": [
         {
           "type": "application",
           "name": "mara",
-          "version": "0.4.3",
+          "version": "0.39.1",
           "description": "scripts/ml_bom.py (governance item G-7)"
         }
       ]
@@ -20,7 +20,7 @@
       "type": "application",
       "bom-ref": "mara",
       "name": "mara",
-      "version": "0.4.3",
+      "version": "0.39.1",
       "description": "Multi-Agent Review Architecture; the self-hosted models below are its inference dependencies"
     },
     "properties": [
@@ -153,7 +153,7 @@
         },
         {
           "name": "mara:note",
-          "value": "PENDING. Weights must be downloaded from the official source only and loaded as safetensors; report Appendix B item 20 (source A78): the formal source of the DeepSeek V4 weights could not be confirmed, so V3.2 is the only DeepSeek release with a verified source. Policy P2 keeps this model on-prem."
+          "value": "PENDING. Weights must be downloaded from the official source only and loaded as safetensors; report Appendix B item 20 (source A78), closed 2026-10-06, confirmed that the DeepSeek V4 weights are published at the Hugging Face repository deepseek-ai/DeepSeek-V4-Pro, but this manifest has no V4 entry: V3.2 is the DeepSeek release it records. Policy P2 keeps this model on-prem."
         }
       ]
     },
@@ -165,7 +165,7 @@
       "licenses": [
         {
           "license": {
-            "name": "NVIDIA Open Model License"
+            "name": "NVIDIA Nemotron Open Model License"
           }
         }
       ],
@@ -216,7 +216,7 @@
         },
         {
           "name": "mara:note",
-          "value": "PENDING. The licence text and the exact NGC/Hugging Face repository were not read during the research (report Appendix B items 39 and 21); record them here together with the hashes."
+          "value": "PENDING. The licence name is the one the Hugging Face model card gives (report Appendix B item 21, closed 2026-10-06, source B131); its full text is still unread (item 39). Record here the exact NGC/Hugging Face repository and revision the deployment downloads, together with the hashes."
         }
       ]
     }
