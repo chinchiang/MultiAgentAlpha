@@ -234,6 +234,29 @@ def test_a_docstring_takes_the_same_rules_for_a_tab_in_an_indent():
         assert str(caught.value) == why, src
 
 
+@pytest.mark.parametrize("indent", ["\t", "\t\t", "  \t"], ids=["a tab", "two tabs", "spaces then a tab"])
+def test_a_docstring_whose_opening_line_s_indent_holds_a_tab_is_not_rewrapped_through_that_line(indent):
+    src = f'def f():\n{indent}"""Run one two three four five."""\n'
+    with pytest.raises(reflow.Refused) as caught:
+        reflow.reflow_python(src, "Run", 20)
+    assert str(caught.value) == "line 2's indent holds a tab"
+
+
+def test_the_command_line_refuses_a_docstring_whose_opening_line_s_indent_holds_a_tab_and_leaves_the_file(tmp_path, capsys):
+    path = tmp_path / "a.py"
+    path.write_text('def f():\n\t"""Run one two three four five."""\n', encoding="utf-8")
+    assert reflow.main([str(path), "--containing", "Run", "--width", "20"]) == 2
+    assert capsys.readouterr().err == f"ERROR: {path}: line 2's indent holds a tab\n"
+    assert path.read_text(encoding="utf-8") == 'def f():\n\t"""Run one two three four five."""\n'
+
+
+@pytest.mark.parametrize("option", [{"lines": (3, 3)}, {"from_line": 3}])
+def test_a_rewrap_that_leaves_a_tab_indented_opening_line_as_it_was_is_not_refused_for_it(option):
+    src = 'def f():\n\t"""Run.\n    one two three four five\n    """\n'
+    out = reflow.reflow_python(src, "one two", 12, **option).text
+    assert out == 'def f():\n\t"""Run.\n    one two\n    three\n    four\n    five\n    """\n'
+
+
 def test_a_code_line_of_four_spaces_before_a_paragraph_is_left_as_it_was():
     text = "para\n\n    code\nfoo\n"
     assert reflow.reflow(text, "foo", 60) == (text, 4, 4)

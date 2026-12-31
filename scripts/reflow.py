@@ -47,7 +47,8 @@ finds them); code, comments and any other string are refused. Inside the docstri
 indent of its non-blank lines after the first, or the opening quotes' column for a one-line docstring) is stripped and
 the same Markdown rules apply. Opening quotes (with any prefix) stay first on their line, closing quotes stay right
 after the paragraph's last word when on its last line, and both count in the width; `--lines` and `--from` work there
-too, and no line outside the docstring changes.
+too, and no line outside the docstring changes. A rewrap that would write the opening line is refused when that line's
+indent, before its quotes, holds a tab (`line <n>'s indent holds a tab`), as the opening line is written with spaces.
 
 The paragraph's (or range's) words, and their order, are kept, the lines joined by a space, then cut into units, words
 no line break may part: greedily, as many units go on a line as fit in the width, counted in characters, as
@@ -466,6 +467,8 @@ def reflow_python(text: str, phrase: str, width: int = WIDTH, *, lines: tuple[in
     close_suffix = close_q if vlines[-1].strip() else ""
     filled, lo, hi = _reflow_block(vlines, at - d0, width, lines, base_line=ds_start, doc_indent=doc_indent,
                                    open_prefix=open_prefix, close_suffix=close_suffix, from_line=from_line)
+    if lo == 0 and "\t" in src[d0][:ds_col]:  # open_prefix writes the opening line's indent as spaces
+        raise Refused(f"line {ds_start}'s indent holds a tab")
     return Reflowed("\n".join(src[:d0 + lo] + filled + src[d0 + hi + 1:]), d0 + lo + 1, d0 + hi + 1)
 
 
