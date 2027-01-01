@@ -130,6 +130,7 @@ mutations:
     file: scripts/governance_check.py
     caught_by: tests/test_governance_check.py::test_g8_and_g9_never_open_a_report_that_is_too_old_or_too_new_to_count
     error: ParserError
+    raised_in: src/mara/evidence.py
     old: "        date_problem = _date_problem(d, today)\n        if isinstance(date_problem, Future):\n            # a report dated"
     new: "        read_front_matter(p)\n        date_problem = _date_problem(d, today)\n        if isinstance(date_problem, Future):\n            # a report dated"
   - name: check G-9 hears nothing of the families a report misses

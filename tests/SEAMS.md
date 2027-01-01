@@ -1101,6 +1101,11 @@ those tests, and `change_counts.main`'s, which prints both.
 - The one patch of `test_mutate.py` is `mutate.run_mutation_list`, which the test of a `--base` run that raises or is
   interrupted (`test_base_removes_worktree_on_baseline_failure_exception_and_keyboard_interrupt`) replaces with one that
   raises, so `run_base` keeps calling it through its module.
+- The two tests of where a catch was raised, and the test of load's refusals of a raised_in, build on `_sizes_repo`
+  (`_repo`'s window asking src/sizes.py, which raises a KeyError for a size it does not hold, so a mutant of the window
+  fails in a file it does not change); the two read the CAUGHT line and the exit. The test of a frame that is no file
+  builds its own window on `_repo`, one that reads a file that is not UTF-8, and reads the `raised` of results.json:
+  it relies on pytest printing the frame of a UTF-8 decode as `<frozen codecs>:<line>`.
 - The test of `first_diff` relies on the E line pytest writes, at the `-q` the runs pass, for two sequences that differ
   at an index: `At index <n> diff: <left> != <right>`, indented after the E.
 - The tests of left paths build the repository as a git repository with its files committed (`_git_repo`) and run real

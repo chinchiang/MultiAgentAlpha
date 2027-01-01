@@ -41,6 +41,7 @@ mutations:
     file: src/mara/pipeline.py
     caught_by: tests/test_pipeline_workspace.py::test_a_pipeline_looks_its_calibration_samples_up_in_the_workspace_it_is_given
     error: InvocationError
+    raised_in: src/mara/invocation.py
     old: '        answer_key = calibration_answer_key(target, self.root) if calibration_sample else None'
     new: '        answer_key = calibration_answer_key(target, Workspace.from_env().root) if calibration_sample else None'
   - name: the ML-BOM signature bundle looked up in MARA_HOME

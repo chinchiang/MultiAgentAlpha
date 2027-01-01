@@ -1,0 +1,61 @@
+focused:
+  - tests/test_mutate.py::test_a_catch_raised_in_a_file_neither_its_mutation_nor_its_test_changes_is_marked_unless_raised_in_names_it
+  - tests/test_mutate.py::test_a_catch_raised_in_the_file_of_the_test_that_caught_it_is_not_marked
+  - tests/test_mutate.py::test_a_raised_in_with_no_error_of_another_type_or_naming_no_file_is_refused_before_any_file_is_touched
+  - tests/test_mutate.py::test_a_frame_that_is_no_file_of_the_repository_is_not_where_an_exception_was_raised
+# a catch that ends in the error its mutation names is marked when that exception was raised in a file that is neither
+# the mutation's nor the file of the test that caught it, unless the mutation's `raised_in` names it (#860); load
+# refuses a `raised_in` with no `error`, not a string, or naming no file of the repository (an absolute path, or one
+# with ..); a frame in angle brackets is no file of the repository. Each mutation drops one of those.
+mutations:
+  - name: a catch raised in another file is not marked
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_catch_raised_in_a_file_neither_its_mutation_nor_its_test_changes_is_marked_unless_raised_in_names_it
+    old: '        if place and place in (r["file"], test, r["raised_in"]):'
+    new: '        if True:'
+  - name: raised_in is not read
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_catch_raised_in_a_file_neither_its_mutation_nor_its_test_changes_is_marked_unless_raised_in_names_it
+    old: '(r["file"], test, r["raised_in"])'
+    new: '(r["file"], test)'
+  - name: the file of the test that caught it is not counted
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_catch_raised_in_the_file_of_the_test_that_caught_it_is_not_marked
+    old: '(r["file"], test, r["raised_in"])'
+    new: '(r["file"], r["raised_in"])'
+  - name: the raised_in of a catch is not recorded
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_catch_raised_in_a_file_neither_its_mutation_nor_its_test_changes_is_marked_unless_raised_in_names_it
+    old: "            \"raised_in\": m.get(\"raised_in\")}"
+    new: "            \"raised_in\": None}"
+  - name: a raised_in with no error loads
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_raised_in_with_no_error_of_another_type_or_naming_no_file_is_refused_before_any_file_is_touched
+    old: "            if \"error\" not in m:\n                problems.append(f\"{m['name']}: raised_in: without error:\")\n            elif"
+    new: "            if"
+  - name: a raised_in that is not a string reaches the path check
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_raised_in_with_no_error_of_another_type_or_naming_no_file_is_refused_before_any_file_is_touched
+    error: TypeError
+    old: "            elif not isinstance(m[\"raised_in\"], str):\n                problems.append(f\"{m['name']}: raised_in: {m['raised_in']!r} is not a path\")\n"
+    new: ''
+  - name: a raised_in naming no file loads
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_raised_in_with_no_error_of_another_type_or_naming_no_file_is_refused_before_any_file_is_touched
+    old: ' or not (root / p).is_file():'
+    new: ':'
+  - name: an absolute raised_in loads
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_raised_in_with_no_error_of_another_type_or_naming_no_file_is_refused_before_any_file_is_touched
+    old: '(p := Path(m["raised_in"])).is_absolute() or ".." in p.parts'
+    new: '".." in (p := Path(m["raised_in"])).parts'
+  - name: a raised_in that leaves the root and comes back loads
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_raised_in_with_no_error_of_another_type_or_naming_no_file_is_refused_before_any_file_is_touched
+    old: '.is_absolute() or ".." in p.parts or not'
+    new: '.is_absolute() or not'
+  - name: a frame in angle brackets is taken for a file of the repository
+    file: scripts/mutate.py
+    caught_by: tests/test_mutate.py::test_a_frame_that_is_no_file_of_the_repository_is_not_where_an_exception_was_raised
+    old: "    if path.startswith(\"<\"):\n        return None\n"
+    new: ''

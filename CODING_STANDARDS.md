@@ -116,7 +116,10 @@ first item that differs (`first_diff`): the item the mutation's name gives, not 
 a file the mutant no longer writes, read by the test as a `FileNotFoundError`; a refusal it drops, met at the test's
 `pytest.raises` as pytest's `Failed` (DID NOT RAISE). One raised elsewhere, such as a `TypeError` in code the mutation
 did not change, would hide a mutant breaking more than its name says, and is not written: the mutation is narrowed
-instead, or dropped.
+instead, or dropped. A callee's own refusal of what the mutant hands it is not such an exception: it is the fault of the
+name, met where the callee refuses (`config.py`'s `ValueError` for a config that violates a policy, once the mutant has
+`load_config` enforce the policies), and the mutation names that file too (`raised_in:`); `scripts/mutate.py`'s
+docstring and **Marked catch** (`GLOSSARY.md`) say what a run marks without one.
 
 ## Lines are wrapped by hand
 

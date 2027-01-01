@@ -95,6 +95,7 @@ mutations:
     old: "        except ValueError as e:\n            return out + [f\"{INDENT}Reference run {ref_run}: "
     new: "        except ValueError as e:\n            raise\n            return out + [f\"{INDENT}Reference run {ref_run}: "
     error: ValueError
+    raised_in: scripts/semgrep_diff.py
   - name: the accepted count is read from a semgrep line that is not clean
     file: scripts/pr_checks.py
     caught_by: tests/test_pr_checks.py::test_a_semgrep_line_that_is_not_clean_prints_nothing_under_it_and_looks_for_no_run_of_main

@@ -558,6 +558,80 @@ def test_a_wrong_list_is_refused_before_any_file_is_touched(tmp_path, capsys):
     assert mutate.main([str(_list(tmp_path, wrong[:0])), "--root", str(root), "--only", "nothing"]) == 2
 
 
+def _sizes_repo(tmp_path: Path) -> Path:
+    """`_repo` with its window's limit looked up in a module of its own, `src/sizes.py`, which raises a KeyError for a
+    size it does not hold: a mutant of the window that asks for another size fails in a file it did not change."""
+    root = _repo(tmp_path)
+    (root / "src" / "sizes.py").write_text('SIZES = {"window": 3}\n\n\ndef size(name):\n    return SIZES[name]\n', encoding="utf-8")
+    (root / "src" / "window.py").write_text('from sizes import size\n\n\ndef limit():\n    return size("window")\n', encoding="utf-8")
+    return root
+
+
+def test_a_catch_raised_in_a_file_neither_its_mutation_nor_its_test_changes_is_marked_unless_raised_in_names_it(tmp_path, capsys):
+    """An `error:` the catch ends in covers an exception raised in the mutation's file or in the test's; raised anywhere
+    else, the catch is marked with that file, unless the mutation's `raised_in:` names it."""
+    root = _sizes_repo(tmp_path)
+    door = {"name": "the door's size", "file": "src/window.py", "old": 'size("window")', "new": 'size("door")', "error": "KeyError"}
+    by = "  <- tests/test_window.py::test_limit  at: assert limit() == 3  raised: src/sizes.py:5"
+    assert mutate.main([str(_list(tmp_path, [door], ["tests/test_window.py"])), "--root", str(root), "--runs", str(tmp_path / "runs"),
+                        "--focused-only"]) == 1
+    assert capsys.readouterr().out.splitlines()[0] == f"CAUGHT the door's size{by}  (KeyError raised in src/sizes.py)"
+    assert mutate.main([str(_list(tmp_path, [{**door, "raised_in": "src/sizes.py"}], ["tests/test_window.py"])), "--root", str(root),
+                        "--runs", str(tmp_path / "runs-2"), "--focused-only"]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == f"CAUGHT the door's size{by}"
+
+
+def test_a_catch_raised_in_the_file_of_the_test_that_caught_it_is_not_marked(tmp_path, capsys):
+    """The test's own read of what the mutant no longer holds is the place its `error:` names."""
+    root = _sizes_repo(tmp_path)
+    (root / "tests" / "test_window.py").write_text("from sizes import SIZES\n\n\ndef test_limit():\n    assert SIZES['window'] == 3\n",
+                                                   encoding="utf-8")
+    wall = {"name": "the wall's size", "file": "src/sizes.py", "old": '{"window": 3}', "new": '{"wall": 3}', "error": "KeyError"}
+    assert mutate.main([str(_list(tmp_path, [wall], ["tests/test_window.py"])), "--root", str(root), "--runs", str(tmp_path / "runs"),
+                        "--focused-only"]) == 0
+    assert capsys.readouterr().out.splitlines()[0] == ("CAUGHT the wall's size  <- tests/test_window.py::test_limit  "
+                                                       "at: assert SIZES['window'] == 3  raised: tests/test_window.py:5")
+
+
+def test_a_raised_in_with_no_error_of_another_type_or_naming_no_file_is_refused_before_any_file_is_touched(tmp_path, capsys):
+    """A file of the repository is named by its path from the root: an absolute path, or one that leaves the root and
+    comes back, names none, whatever file it reaches."""
+    root = _sizes_repo(tmp_path)
+    door = {"file": "src/window.py", "old": 'size("window")', "new": 'size("door")'}
+    mutations = [{**door, "name": "no error", "raised_in": "src/sizes.py"},
+                 {**door, "name": "a number", "new": 'size("wall")', "error": "KeyError", "raised_in": 5},
+                 {**door, "name": "no such file", "new": 'size("roof")', "error": "KeyError", "raised_in": "src/gone.py"},
+                 {**door, "name": "an absolute path", "new": 'size("hall")', "error": "KeyError",
+                  "raised_in": str(root / "src" / "sizes.py")},
+                 {**door, "name": "a path out and back", "new": 'size("yard")', "error": "KeyError", "raised_in": "../repo/src/sizes.py"}]
+    assert mutate.main([str(_list(tmp_path, mutations)), "--root", str(root), "--runs", str(tmp_path / "runs")]) == 2
+    err = capsys.readouterr().err
+    assert "no error: raised_in: without error:" in err
+    assert "a number: raised_in: 5 is not a path" in err
+    assert "no such file: raised_in: no src/gone.py in the repository" in err
+    assert f"an absolute path: raised_in: no {root / 'src' / 'sizes.py'} in the repository" in err
+    assert "a path out and back: raised_in: no ../repo/src/sizes.py in the repository" in err
+    assert not (tmp_path / "runs").exists()
+
+
+def test_a_frame_that_is_no_file_of_the_repository_is_not_where_an_exception_was_raised(tmp_path, capsys):
+    """A file read as UTF-8 that is not raises its UnicodeDecodeError in `<frozen codecs>`: where it was raised, as the
+    repository sees it, is the line of the repository that read it."""
+    root = _repo(tmp_path)
+    (root / "src" / "window.txt").write_bytes(b"ab\xe9")
+    (root / "src" / "window.py").write_text('from pathlib import Path\n\n\ndef limit():\n'
+                                            '    return len(Path(__file__).with_name("window.txt").read_text(encoding="latin-1"))\n',
+                                            encoding="utf-8")
+    mutation = {"name": "the window read as UTF-8", "file": "src/window.py", "old": 'encoding="latin-1"', "new": 'encoding="utf-8"',
+                "error": "UnicodeDecodeError"}
+    code = mutate.main([str(_list(tmp_path, [mutation], ["tests/test_window.py"])), "--root", str(root), "--runs", str(tmp_path / "runs"),
+                        "--focused-only"])
+    (run,) = (tmp_path / "runs").iterdir()
+    (result,) = json.loads((run / "results.json").read_text(encoding="utf-8"))
+    assert result["raised"] == "src/window.py:5"
+    assert code == 0, "raised in the mutation's file: not marked"
+
+
 def test_a_list_with_a_mutation_that_changes_nothing_or_two_that_make_the_same_mutant_is_refused(tmp_path, capsys):
     """A mutation that leaves its file as it was, or one that makes the same file as another of the list (a mis-aligned
     copy of it), is refused. Two of the same `new` that make different files are not, nor the same text made of two

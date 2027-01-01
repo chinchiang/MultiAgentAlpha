@@ -31,6 +31,7 @@ mutations:
     file: src/mara/pipeline.py
     caught_by: tests/test_invocation_checks.py::test_the_pipeline_reads_an_empty_base_as_no_base
     error: InvocationError
+    raised_in: src/mara/invocation.py
     old: '        if base_ref:  # an empty one is no base; a refused one leaves no output directory behind'
     new: '        if base_ref is not None:  # an empty one is no base; a refused one leaves no output directory behind'
   - name: admit checks an empty base

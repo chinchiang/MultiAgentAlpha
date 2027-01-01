@@ -1,6 +1,7 @@
 focused: [tests/test_mutate.py::test_a_catch_that_ends_in_the_error_its_mutation_names_is_not_marked_and_one_that_ends_in_another_is, tests/test_mutate.py::test_base_gathers_a_catch_marked_for_another_error_than_its_mutation_names_and_not_one_that_ends_in_it, tests/test_mutation_lists.py::test_an_error_that_is_no_exception_name_or_is_assertion_error_does_not_load_and_a_dotted_name_does]
 # a mutation names the exception its catch is meant to end in (`error`, #372): error_mark leaves a catch that ends in
-# it unmarked and marks one that ends in another, `(<exception>, not <error>)`, a miss never; --base gathers by that
+# it unmarked (where it was raised is mutation-raised-in.yaml's) and marks one that ends in another,
+# `(<exception>, not <error>)`, a miss never; --base gathers by that
 # mark; load refuses an `error` that is no exception's name, or is AssertionError. Each mutation drops one of those.
 # The node, not all of tests/test_mutation_lists.py: with a mutant of scripts/mutate.py applied, that file's load of
 # this list fails first on every mutation, its `old` no longer being there.
@@ -8,13 +9,13 @@ mutations:
   - name: a catch that ends in the error it names is marked
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_a_catch_that_ends_in_the_error_its_mutation_names_is_not_marked_and_one_that_ends_in_another_is
-    old: '    if not r["caught"] or error == declared or (declared'
-    new: '    if not r["caught"] or (declared'
+    old: '    if declared is not None and error == declared:'
+    new: '    if False:'
   - name: a miss is marked
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_a_catch_that_ends_in_the_error_its_mutation_names_is_not_marked_and_one_that_ends_in_another_is
-    old: '    if not r["caught"] or error == declared'
-    new: '    if error == declared'
+    old: "    if not r[\"caught\"]:\n        return \"\"\n    if declared is not None"
+    new: "    if declared is not None"
   - name: a catch that ends in another error than it names is not marked
     file: scripts/mutate.py
     caught_by: tests/test_mutate.py::test_a_catch_that_ends_in_the_error_its_mutation_names_is_not_marked_and_one_that_ends_in_another_is
