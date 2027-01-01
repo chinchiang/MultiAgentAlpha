@@ -16,6 +16,7 @@ mutations:
   - name: a failed start's record without the error
     file: src/mara/web/procs.py
     caught_by: tests/test_web_procs.py::test_a_launch_whose_child_cannot_start_leaves_its_record_failed_and_is_refused_as_spawn_failed
+    error: KeyError
     old: '                rec.update(status="failed", finished_at=now(), error=type(e).__name__)'
     new: '                rec.update(status="failed", finished_at=now())'
   - name: a failed start's record left running
@@ -26,6 +27,7 @@ mutations:
   - name: a started child's pid not recorded
     file: src/mara/web/procs.py
     caught_by: tests/test_web_procs.py::test_a_launch_starts_the_child_prepare_gives_and_records_its_pid
+    error: KeyError
     old: '            rec["pid"] = pid
 
       '
