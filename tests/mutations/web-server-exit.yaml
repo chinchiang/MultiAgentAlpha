@@ -18,6 +18,7 @@ mutations:
   - name: close does not close the socket
     file: src/mara/web/server.py
     caught_by: tests/test_web_server.py::test_closing_a_serving_server_stops_serving_and_its_children
+    error: Failed
     old: "        self.table.shutdown()\n        self.server_close()\n"
     new: "        self.table.shutdown()\n"
   - name: the table stops its children one by one
