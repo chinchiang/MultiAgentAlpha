@@ -48,7 +48,11 @@ it (`file::test`, `file::Class::test`, with its parameters `[...]` or without); 
 (_names_a_test). It is optional here, so a list outside tests/mutations/ loads without it; every mutation of this
 repository's lists carries one, which tests/test_mutation_lists.py checks, as it checks that no mutant is made by two
 lists. A mutation may name the exception its catch is meant to end in (`error: FileNotFoundError`), when that is not an
-AssertionError: such a catch is then not marked for it (below). Then the focused tests and the whole suite run once
+AssertionError: such a catch is then not marked for it (below), when that exception was raised in the mutation's file,
+in the file of the test that caught it, or in the one file its `raised_in:` names (`raised_in: src/mara/config.py`, a
+callee's own refusal of what the mutant hands it), which load refuses without an `error:`, when it is not a string, or
+when it names no file of the repository (an absolute path, or one with `..`, among them). Then the focused tests and
+the whole suite run once
 without a mutation, and must pass; and no `caught_by`, run alone, may fail (exit 1) there, as one that does would catch
 every mutant. A mutation is caught when a test fails on it (pytest exits 1): its `caught_by` first, when it has one, run
 alone as pytest takes it (its alone run), and no other test when it fails; then the focused tests (all of them, or until
@@ -64,13 +68,17 @@ failure being the only one, since pytest stops there (-x), then, when that failu
 an index, the first item that differs as pytest gives it (the text of its first `E` line from `At index <n> diff:` to
 the line's end, which pytest may shorten after the index; two that differ only in length give none), and, when the
 exception that ended it is not an AssertionError, where that exception was raised as the repository sees it (`raised:`
-and the path:line, relative to the root, of the traceback's deepest frame under the root and not in an installed
-package's site-packages: an exception the standard library or a package raises is placed at the line of the repository
-that called into it). A catch is marked with the exception that ended the failure, read from its traceback's last line,
-when it is not the one the mutation names (`error: FileNotFoundError`, above), or, when it names none, when it is not an
-AssertionError: `(KeyError)`, and `(KeyError, not FileNotFoundError)` or `(no exception, not FileNotFoundError)` when it
-names one. A failure with no such line, as an ExceptionGroup's, has no exception, and no `at:` either; with no `error`
-named, it has no mark. A catch is marked with `(expected <caught_by>, alone: …)` when a run other than its alone run
+and the path:line, relative to the root, of the traceback's deepest frame under the root, not in an installed
+package's site-packages and not a name in angle brackets (`<frozen codecs>`): an exception the standard library or a
+package raises is placed at the line of the repository that called into it). A catch is marked with the exception
+that ended the failure, read from its traceback's last line, when it is not the one the mutation names (`error:
+FileNotFoundError`, above), or, when it names none, when it is not an AssertionError: `(KeyError)`, and `(KeyError, not
+FileNotFoundError)` or `(no exception, not FileNotFoundError)` when it names one. A catch that ends in the exception its
+mutation names is marked `(ValueError raised in src/mara/config.py)` when that exception was raised in another file than
+the mutation's, the test's that caught it and its raised_in's (`raised:` gives where), or `(ValueError raised in no file
+of the repository)` when no frame of the repository raised it. A failure with no such line, as an ExceptionGroup's, has
+no exception, and no `at:` either; with no `error` named, it has no mark. A catch is marked with
+`(expected <caught_by>, alone: …)` when a run other than its alone run
 caught it (the focused tests or the whole suite): the mark ends with what the alone run gave, `passes`, or `pytest exit
 <n>` for any other exit; what each asks is in docs/agents/pr-flow.md, "Reading a catch". A marked catch is still a
 catch, counted among the caught, but it fails the run as a miss does (exit 1, below): whether it is the fault the name
@@ -92,7 +100,8 @@ run `alone`, the focused tests `focused` or the whole suite `suite`), pytest's e
 first_diff and error (null when the output holds none, as for a failure with pytrace=False, or for a mutation not
 caught), raised (null as well, and for an AssertionError), expected (the caught_by of a catch its alone run did not
 make, else null), expected_alone (for such a catch, the exit of the alone run, else null), declared_error (the
-mutation's `error`, else null) and left (the paths it left, null when git status was not read)), the output of the runs
+mutation's `error`, else null), raised_in (the mutation's `raised_in`, else null) and left (the paths it left, null
+when git status was not read)), the output of the runs
 without a mutation (baseline.focused.log, baseline.suite.log, and baseline.alone.log for a caught_by that failed alone),
 the output of the focused tests with each mutation in <slug>.focused.log, the output of each run of the whole suite with
 a mutation in <slug>.suite.log, that of an alone run in <slug>.alone.log (<slug> is the mutation's name with whitespace,
@@ -290,6 +299,13 @@ def load(path: Path, root: Path) -> tuple[list[str], list[dict], str | None]:
             problems.append(f"{m['name']}: error: {m['error']!r} is not an exception's name")
         elif "error" in m and m["error"] == "AssertionError":
             problems.append(f"{m['name']}: error: AssertionError is what a catch ends in when error is not given")
+        if "raised_in" in m:
+            if "error" not in m:
+                problems.append(f"{m['name']}: raised_in: without error:")
+            elif not isinstance(m["raised_in"], str):
+                problems.append(f"{m['name']}: raised_in: {m['raised_in']!r} is not a path")
+            elif (p := Path(m["raised_in"])).is_absolute() or ".." in p.parts or not (root / p).is_file():
+                problems.append(f"{m['name']}: raised_in: no {m['raised_in']} in the repository")
     problems += [f"{', '.join(same)}: the same mutant of {file}" for (file, _), same in mutants.items() if len(same) > 1]
     names = [m.get("name") for m in mutations]
     problems += [f"{n}: named twice" for n in sorted({n for n in names if names.count(n) > 1})]
@@ -411,7 +427,10 @@ def _pytest(root: Path, tests: list[str], python: str) -> tuple[int, str, str]:
 
 def _in_root(path: str, root: Path) -> str | None:
     """`path`, as pytest prints a frame's (relative to the directory it ran in, `root`, or absolute once a test changed
-    directory), relative to `root`; None when it is outside `root` or in an installed package (site-packages)."""
+    directory), relative to `root`; None when it is outside `root`, in an installed package (site-packages), or no file
+    at all (a name in angle brackets, as `<frozen codecs>` or `<string>`)."""
+    if path.startswith("<"):
+        return None
     p = Path(path)
     if p.is_absolute():
         try:
@@ -627,7 +646,8 @@ def check(m: dict, focused: list[str], root: Path, run_dir: Path, *, python: str
     return {"mutation": m["name"], "file": m["file"], "caught": code == 1, "by": by, "where": where, "exit": code, "logs": logs,
             "at": failure.at, "first_diff": failure.first_diff, "error": failure.error,
             "raised": failure.raised if failure.error != "AssertionError" else None,
-            "expected": expected, "expected_alone": alone if expected else None, "declared_error": m.get("error")}
+            "expected": expected, "expected_alone": alone if expected else None, "declared_error": m.get("error"),
+            "raised_in": m.get("raised_in")}
 
 
 def expected_mark(r: dict) -> str:
@@ -641,11 +661,22 @@ def expected_mark(r: dict) -> str:
 
 
 def error_mark(r: dict) -> str:
-    """The mark a catch's line carries for the exception it ended in (`r` is check's result): empty when that is the
-    exception its mutation names (`error`), or, when it names none, AssertionError or no exception read; else the
-    exception, and, when the mutation names one, `, not <it>` (`no exception` for none read). Empty for a miss."""
+    """The mark a catch's line carries for the exception it ended in (`r` is check's result). When that is the
+    exception its mutation names (`error`): empty when it was raised in the mutation's file, in the file of the test
+    that caught it, or in the file its `raised_in` names; else `<exception> raised in <file>`, `no file of the
+    repository` for the file when no frame of the repository raised it. When it is another: empty when the mutation
+    names none and it is AssertionError or no exception read; else the exception, and, when the mutation names one,
+    `, not <it>` (`no exception` for none read). Empty for a miss."""
     error, declared = r["error"], r["declared_error"]
-    if not r["caught"] or error == declared or (declared is None and error in (None, "AssertionError")):
+    if not r["caught"]:
+        return ""
+    if declared is not None and error == declared:
+        place = (r["raised"] or "").rpartition(":")[0]
+        test = (r["by"] or "").partition("::")[0] or None
+        if place and place in (r["file"], test, r["raised_in"]):
+            return ""
+        return f"{error} raised in {place or 'no file of the repository'}"
+    if declared is None and error in (None, "AssertionError"):
         return ""
     return f"{error or 'no exception'}, not {declared}" if declared is not None else error
 
