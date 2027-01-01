@@ -1075,7 +1075,8 @@ those tests, and `change_counts.main`'s, which prints both.
   another test, one with no traceback, a miss, a test that leaves a file), commit their changes before running `--base`
   (which refuses uncommitted or untracked non-ignored work and runs in a detached git worktree under `<root>/scratch/`,
   linking `.mara-tools` when present and putting `<worktree>/src` first on PYTHONPATH), run real pytest and git through
-  `main`, and read the lines after `summary`, by position, the line of totals last, compared word for word.
+  `main`, and read the lines after `summary`, by position, the line of totals last, compared word for word. The tests of
+  `--all` run it on `_base_repo` with no change since `base`, so that every list it runs is one `--base` does not.
 - The four tests of a run of one list's totals (`test_a_run_of_one_list_` and the rest of their names) read the last
   lines of its stdout, the line of totals last, word for word, and that a run refused before its baseline prints nothing
   there; the other tests of a run of one list read its first lines, or look for a line in it.

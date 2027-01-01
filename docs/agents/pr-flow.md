@@ -174,7 +174,9 @@ its focused test files runs). A marked catch, in a list the change touches as in
 (`scripts/mutate.py`'s docstring gives the exit), and the change clears it before the push: it changes the list or the
 test until no catch is marked. Of the endings of an `(expected …)` mark (**Marked catch**, `GLOSSARY.md`), `passes` asks
 for the test or the `caught_by` to be fixed, the `caught_by` missing the fault; `pytest exit <n>`, for the `caught_by`
-to name a test pytest runs.
+to name a test pytest runs. The marked catches and misses the lists hold on `main`, in lists no change touches, are
+found by `scripts/mutate.py --all` with step 4's 3.13 interpreter (its docstring gives the command), run by hand on
+`main` and read the same way.
 
 For the mutations the change adds or edits, read where the test that caught each failed: it fails at the assertion its
 name gives, not at a `TypeError`, an import error or an earlier assertion; the second and third paragraphs of "A

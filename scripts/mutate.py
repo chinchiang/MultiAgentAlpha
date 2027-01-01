@@ -1,6 +1,6 @@
 """Mutation checks: apply each mutation of a list to the source, run the tests that should catch it, and restore it; or
-name the lists a change touches (--lists-for), or run each of them and sum them up (--base); or move the stale mutations
-of a list to where their `old` now is (--realign).
+name the lists a change touches (--lists-for), or run each of them and sum them up (--base), or every list (--all); or
+move the stale mutations of a list to where their `old` now is (--realign).
 
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml                  # every mutation of the list
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml --only "a name" --only "another"  # some of them, by name
@@ -9,6 +9,7 @@ of a list to where their `old` now is (--realign).
   .venv/bin/python scripts/mutate.py --lists-for origin/main --through-tests   # those it touches through a focused test file
   .venv/bin/python scripts/mutate.py --base origin/main        # run each of them, focused, and sum them up
   .venv/bin/python scripts/mutate.py --base origin/main --python scratch/venv313/bin/python   # and those that need 3.13
+  .venv/bin/python scripts/mutate.py --all --python scratch/venv313/bin/python   # every list, summed up as --base does
   .venv/bin/python scripts/mutate.py tests/mutations/web-children.yaml --realign   # move each stale mutation's file; runs nothing
 
 A mutation list (GLOSSARY.md) is a YAML file in tests/mutations/, where tests/test_mutation_lists.py checks that each
@@ -124,6 +125,9 @@ totals over the lists run, as a run of one list ends on it (above), `<s>` the li
 It exits 0 when every list caught all and marked none, 1 when a mutation was missed or marked or an error, 2 when a list
 or dirty tree was refused (none runs) or a baseline failed (the other lists still run), 130 on interrupt, whatever the
 lists it skipped; a change that touches no list is said so, exit 0.
+With --all it runs, as --base does, every list of tests/mutations/ (all_lists), whatever the change: it finds the
+marked catches and misses the lists already hold. On this repository that is over 200 lists, about an hour. Its
+refusals name --all; with no list in tests/mutations/ it says there is none, exit 0.
 With --realign it runs no mutation. It first restores what a killed run left (restore_left, as every run does), then,
 for each stale mutation (GLOSSARY.md; stale) of the list, or of those --only names, it searches every file git tracks,
 or that is untracked and not ignored, apart from tests/mutations/. When the `old` occurs exactly once in exactly one
@@ -464,6 +468,12 @@ def changed_paths(base: str, root: Path) -> set[str]:
     return {name for name in names.split("\0") if name}
 
 
+def all_lists(root: Path) -> list[str]:
+    """Every mutation list of tests/mutations/ in `root`, sorted, each as its path relative to `root` (as lists_for
+    names them)."""
+    return [path.relative_to(root).as_posix() for path in sorted((root / "tests" / "mutations").glob("*.yaml"))]
+
+
 def lists_for(base: str, root: Path, *, through_tests: bool = False) -> list[str]:
     """The mutation lists of tests/mutations/ in `root` the change since `base` touches (changed_paths), sorted, each as
     its path relative to `root`: a list is touched when the change holds the list itself, the file of one of its mutations, or one of its
@@ -472,8 +482,8 @@ def lists_for(base: str, root: Path, *, through_tests: bool = False) -> list[str
     `old` the change made stale is still named; one that is not YAML is named, for its run to say what is wrong."""
     changed = changed_paths(base, root)
     touched = []
-    for path in sorted((root / "tests" / "mutations").glob("*.yaml")):
-        name = path.relative_to(root).as_posix()
+    for name in all_lists(root):
+        path = root / name
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except yaml.YAMLError:
@@ -724,12 +734,14 @@ def totals(list_runs: list[MutationListRun], skipped: int) -> str:
             f" {sum(len(run.unplaced) for run in list_runs)} with no at:, {sum(len(run.left) for run in list_runs)} left")
 
 
-def run_base(base: str, root: Path, runs: Path, given: Interpreter | None = None) -> int:
+def run_base(base: str | None, root: Path, runs: Path, given: Interpreter | None = None) -> int:
     """Restore what a killed run left (restore_left), refuse uncommitted or untracked non-ignored work, then make a
     detached git worktree of HEAD under `root / 'scratch'` (linking `root / '.mara-tools'` when present) and run,
-    focused and one after the other, each list lists_for(base, tree) names, every one loaded before any runs, each under
-    the interpreter `interpreter` gives it with `given` (--python); a list neither takes is loaded too, and not run.
-    Remove the worktree on every exit and on KeyboardInterrupt (130). Run directories stay under `runs`."""
+    focused and one after the other, each list lists_for(base, tree) names (every list, all_lists, when `base` is None:
+    --all), every one loaded before any runs, each under the interpreter `interpreter` gives it with `given` (--python);
+    a list neither takes is loaded too, and not run. Remove the worktree on every exit and on KeyboardInterrupt (130).
+    Run directories stay under `runs`."""
+    flag = "--all" if base is None else "--base"  # the option the refusals name
     if why := restore_left(root, runs):  # first: a mutant a killed run left would read as part of the change
         print(f"ERROR: {why}", file=sys.stderr)
         return 2
@@ -738,15 +750,15 @@ def run_base(base: str, root: Path, runs: Path, given: Interpreter | None = None
         print(f"ERROR: git status failed in {root}", file=sys.stderr)
         return 2
     if dirty:
-        print(f"ERROR: --base runs on committed work; commit or remove: {', '.join(sorted(dirty))}", file=sys.stderr)
+        print(f"ERROR: {flag} runs on committed work; commit or remove: {', '.join(sorted(dirty))}", file=sys.stderr)
         return 2
     try:
-        names = lists_for(base, root)
+        names = all_lists(root) if base is None else lists_for(base, root)
     except ValueError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
     if not names:
-        print(f"the change since {base} touches no mutation list")
+        print("there is no mutation list" if base is None else f"the change since {base} touches no mutation list")
         return 0
     (root / "scratch").mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="mutate-base-", dir=root / "scratch"))
@@ -767,7 +779,7 @@ def run_base(base: str, root: Path, runs: Path, given: Interpreter | None = None
                 refused.append(f"ERROR: {name}: {e}")
                 continue
             if not focused:
-                refused.append(f"ERROR: {name}: --base runs the focused tests alone, and the list names none")
+                refused.append(f"ERROR: {name}: {flag} runs the focused tests alone, and the list names none")
                 continue
             loaded.append((name, focused, mutations, *interpreter(requires_python, given)))
         if refused:
@@ -953,6 +965,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--through-tests", action="store_true",
                     help="with --lists-for: only the lists the change touches through one of their focused test files")
     ap.add_argument("--base", metavar="BASE", help="run, focused, every list the change since BASE touches, and sum them up")
+    ap.add_argument("--all", action="store_true", help="run, focused, every list, and sum them up, as --base does")
     ap.add_argument("--only", action="extend", nargs="+", default=None, help="the names of the mutations to run; repeats")
     ap.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)  # a repository other than this one (tests)
     ap.add_argument("--runs", type=Path, default=None, help="default: <root>/out/mutations")
@@ -969,6 +982,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--realign needs a list")
     if a.base is not None and (a.mutations is not None or a.lists_for is not None or a.only or a.focused_only):
         ap.error("--base runs every list the change touches, focused: give no list, --lists-for, --only or --focused-only")
+    if a.all and (a.mutations is not None or a.base is not None or a.lists_for is not None or a.only or a.focused_only):
+        ap.error("--all runs every list, focused: give no list, --base, --lists-for, --only or --focused-only")
     if a.python is not None and (a.lists_for is not None or a.realign):
         ap.error("--python runs a list's pytest: --lists-for and --realign run none")
     given = None
@@ -985,11 +1000,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: --python {a.python}: its packages are not the ones {lock.relative_to(a.root.resolve()).as_posix()} "
                   f"pins: {off_lock}. Rebuild it as docs/agents/pr-flow.md step 4 says", file=sys.stderr)
             return 2
-    if a.base is not None:
+    if a.base is not None or a.all:
         root = a.root.resolve()
         return run_base(a.base, root, a.runs or root / "out" / "mutations", given)
     if (a.mutations is None) == (a.lists_for is None):
-        ap.error("give a list, --lists-for BASE or --base BASE")
+        ap.error("give a list, --lists-for BASE, --base BASE or --all")
     if a.lists_for is not None and (a.only or a.focused_only):
         ap.error("--lists-for runs no mutation: --only and --focused-only do not apply")
     root = a.root.resolve()

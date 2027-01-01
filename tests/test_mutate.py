@@ -968,8 +968,8 @@ def test_lists_for_prints_nothing_when_the_change_touches_no_list(tmp_path, caps
 def test_a_list_or_lists_for_is_given_and_lists_for_alone_runs_no_mutation(tmp_path, capsys):
     root = _touching_repo(tmp_path)
     path = _list(tmp_path, [{"name": "a wider window", "file": "src/window.py", "old": "return 3", "new": "return 5"}])
-    for argv, said in (([str(path), "--lists-for", "base"], "give a list, --lists-for BASE or --base BASE"),
-                       ([], "give a list, --lists-for BASE or --base BASE"),
+    for argv, said in (([str(path), "--lists-for", "base"], "give a list, --lists-for BASE, --base BASE or --all"),
+                       ([], "give a list, --lists-for BASE, --base BASE or --all"),
                        (["--lists-for", "base", "--focused-only"], "--lists-for runs no mutation"),
                        (["--lists-for", "base", "--only", "a wider window"], "--lists-for runs no mutation")):
         with pytest.raises(SystemExit) as stop:
@@ -1218,6 +1218,36 @@ def test_base_takes_no_list_and_neither_lists_for_nor_only_nor_focused_only(tmp_
         with pytest.raises(SystemExit) as stop:
             mutate.main([*argv, "--root", str(root)])
         assert stop.value.code == 2 and "--base runs every list the change touches" in capsys.readouterr().err, argv
+    assert not (root / "out").exists()
+
+
+def test_all_runs_every_list_as_base_runs_the_lists_a_change_touches_even_one_no_change_touches(tmp_path, capsys):
+    """With no change since `base`, --base runs no list; --all runs all three, sorted, focused, and sums them up as
+    --base does: a-window.yaml's marked catch and catch with no at:, b-door.yaml's miss and left path, c-wall.yaml's
+    catch."""
+    root = _base_repo(tmp_path)
+    assert mutate.main(["--base", "base", "--root", str(root)]) == 0
+    assert capsys.readouterr().out == "the change since base touches no mutation list\n"
+    code = mutate.main(["--all", "--root", str(root)])
+    out = capsys.readouterr().out
+    a, b, c = (f"tests/mutations/{name}.yaml" for name in ("a-window", "b-door", "c-wall"))
+    assert [line.removeprefix("== ") for line in out.splitlines() if line.startswith("== ")] == [a, b, c]
+    assert not any((run / "baseline.suite.log").exists() for run in (root / "out" / "mutations").iterdir()), "focused"
+    summary = out.split("\nsummary\n")[1].splitlines()
+    assert summary[0].startswith(f"{a}: 2 of 2 caught; ")
+    assert summary[1].startswith(f"{b}: 0 of 1 caught; ") and summary[2].startswith(f"{c}: 1 of 1 caught; ")
+    assert summary[-1] == "3 lists, 0 skipped, 3 of 4 caught, 1 marked, 1 with no at:, 1 left"
+    assert code == 1, "b-door.yaml missed its mutation"
+    assert not mutate.git_status(root), "the worktree is gone and nothing is left"
+
+
+def test_all_takes_no_list_and_neither_base_nor_lists_for_nor_only_nor_focused_only(tmp_path, capsys):
+    root = _base_repo(tmp_path)
+    for argv in (["tests/mutations/a-window.yaml", "--all"], ["--all", "--base", "base"], ["--all", "--lists-for", "base"],
+                 ["--all", "--only", "a wider window"], ["--all", "--focused-only"]):
+        with pytest.raises(SystemExit) as stop:
+            mutate.main([*argv, "--root", str(root)])
+        assert stop.value.code == 2 and "--all runs every list, focused" in capsys.readouterr().err, argv
     assert not (root / "out").exists()
 
 
