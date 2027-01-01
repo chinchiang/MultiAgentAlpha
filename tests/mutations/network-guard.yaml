@@ -1,0 +1,44 @@
+focused: [tests/test_network_guard.py]
+# the network guard (tests/network_guard.py, tests/conftest.py's pytest_configure). A mutant that lets an attempt
+# through sends it where nothing answers (an address reserved for documentation, a name under .invalid)
+mutations:
+  - name: an address other than the loopback let through
+    file: tests/network_guard.py
+    caught_by: tests/test_network_guard.py::test_a_test_that_connects_to_an_address_other_than_the_loopback_fails_at_the_guard_naming_it
+    old: '    return address.is_loopback or (mapped is not None and mapped.is_loopback)'
+    new: '    return True'
+  - name: connect_ex let through
+    file: tests/network_guard.py
+    caught_by: tests/test_network_guard.py::test_a_test_that_connects_to_an_address_other_than_the_loopback_fails_at_the_guard_naming_it
+    old: "    socket.socket.connect_ex = connect_ex  # type: ignore[method-assign]\n"
+    new: ''
+  - name: the refusal names no host
+    file: tests/network_guard.py
+    caught_by: tests/test_network_guard.py::test_a_test_that_connects_to_an_address_other_than_the_loopback_fails_at_the_guard_naming_it
+    old: '    return NetworkGuardError(f"a test reached the network: {repr(host) if text is None else text}")'
+    new: '    return NetworkGuardError("a test reached the network")'
+  - name: a name is looked up
+    file: tests/network_guard.py
+    caught_by: tests/test_network_guard.py::test_a_test_that_looks_up_or_connects_to_a_name_other_than_localhost_fails_at_the_guard_naming_it
+    old: "    socket.getaddrinfo = getaddrinfo\n"
+    new: ''
+  - name: the loopback refused
+    file: tests/network_guard.py
+    caught_by: tests/test_network_guard.py::test_a_test_connects_to_the_loopback_by_address_and_by_localhost
+    old: '    return address.is_loopback or (mapped is not None and mapped.is_loopback)'
+    new: '    return mapped is not None and mapped.is_loopback'
+  - name: localhost refused
+    file: tests/network_guard.py
+    caught_by: tests/test_network_guard.py::test_a_test_connects_to_the_loopback_by_address_and_by_localhost
+    old: "    if name == \"localhost\":\n        return True\n"
+    new: ''
+  - name: a Unix-domain socket refused
+    file: tests/network_guard.py
+    caught_by: tests/test_network_guard.py::test_a_test_connects_to_a_unix_socket
+    old: '    if sock.family in (socket.AF_INET, socket.AF_INET6):'
+    new: '    if True:'
+  - name: the sitecustomize left off PYTHONPATH
+    file: tests/conftest.py
+    caught_by: tests/test_network_guard.py::test_a_python_child_that_inherits_the_environment_of_a_test_is_refused_the_same_way
+    old: "    os.environ[\"PYTHONPATH\"] = os.pathsep.join([str(site_dir), *filter(None, [os.environ.get(\"PYTHONPATH\")])])\n"
+    new: ''

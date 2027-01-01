@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from mara.workspace import Workspace  # noqa: E402
+from tests import network_guard
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -82,7 +83,11 @@ def pytest_configure(config):
     and turn its instance metadata lookup off; point the Anthropic SDK's config directory at one that does not exist, so
     no `ant auth login` profile (a client that finds no key there raises the SDK's CredentialsError); and, on POSIX, put
     the guard's gh first on PATH. A test that sets a variable with monkeypatch, puts a stand-in gh first on PATH or
-    names one with --gh still gets its own."""
+    names one with --gh still gets its own.
+
+    Then the network guard (tests/network_guard.py): install it in this process, and put first on PYTHONPATH a directory
+    of the credential guard's directory holding a sitecustomize that installs it, so a Python child that inherits
+    PYTHONPATH has it too."""
     import tempfile
 
     guard_dir = Path(tempfile.mkdtemp(prefix="mara-credential-guard-"))
@@ -101,6 +106,9 @@ def pytest_configure(config):
         (guard_dir / "bin" / "gh").write_text(GUARD_GH, encoding="utf-8")
         (guard_dir / "bin" / "gh").chmod(0o755)
         os.environ["PATH"] = str(guard_dir / "bin") + os.pathsep + os.environ.get("PATH", "")
+    network_guard.install()
+    site_dir = network_guard.write_sitecustomize(guard_dir / "site")
+    os.environ["PYTHONPATH"] = os.pathsep.join([str(site_dir), *filter(None, [os.environ.get("PYTHONPATH")])])
 
 
 def pytest_unconfigure(config):
