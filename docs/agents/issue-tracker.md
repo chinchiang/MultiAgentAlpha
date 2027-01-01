@@ -177,13 +177,19 @@ A handoff (`GLOSSARY.md`, **Handoff**) is written to these rules, and a session 
   its result in a run directory of its own (its docstring says where). A command's notification still comes after the
   conversation is cleared, so a session that takes the handoff up after a clear waits for it rather than starting the
   command again or a loop that waits on it; one started anew reads the file.
-- At its end, a session rewrites the handoff's opening, the state the next session starts from, and moves each
-  section its work made stale (a step done, a plan replaced, a state that no longer holds) whole to
-  `scratch/handoff-<issue>-<date>.md`, `<date>` the day of the session that moves it; a second move on that day goes to
-  the same file. A handoff of a day or a topic, `scratch/handoff-<name>.md`, moves its sections to
-  `scratch/handoff-<name>-moved-<date>.md` the same way. The handoff lists, in one line, the files its sections went
-  to, so that a retrospective finds them; the session that takes it up reads the living file alone. A section moved,
-  not deleted, survives: `scratch/` is outside git.
+- A handoff opens with the state the next session starts from, as a list of ten lines at most in all, each item a line
+  or two: where the next session starts (the branch, the pull request), what is in progress and where its files are,
+  what comes next, and what waits on whom. Everything else (the state's details, the decisions, the way of working) is
+  in the handoff's sections, which the items point at; the markers (above) of what an item states are in the section it
+  points at.
+- A session rewrites the opening whenever the state it states changes (a pull request merged, an issue closed, a step of
+  the work done) and at the session's end, and moves each item and each section its work made stale (a step done, a plan
+  replaced, a state that no longer holds) whole to `scratch/handoff-<issue>-<date>.md`, `<date>` the day of the session
+  that moves it; a second move on that day goes to the same file. A handoff of a day or a topic,
+  `scratch/handoff-<name>.md`, moves its items and sections to `scratch/handoff-<name>-moved-<date>.md` the same way.
+  The handoff lists, in one line, the files its items and sections went to, so that a retrospective finds them; the
+  session that takes it up reads the living file alone. A section moved, not deleted, survives: `scratch/` is outside
+  git.
 - When its issue closes (`docs/agents/pr-flow.md`, step 8), the handoff's title and opening say that the issue is
   closed, and by which pull request. It stays at `scratch/handoff-<issue>.md`, its body kept for a later retrospective.
 
