@@ -474,6 +474,11 @@ _Avoid_: hook, mock point (a seam is the place, a mock is only one thing a test 
 What `tests/conftest.py` does before any test module is imported, whoever starts pytest: no test sees a credential (a GitHub token or gh login, a key variable, a credential of the AWS chain or of the Anthropic SDK's credential chain), and on POSIX a gh a test reaches without naming its own is the guard's, which refuses every call (on Windows there is no guard's gh). What it removes and sets, and what a test can rely on, is in `tests/SEAMS.md`, "The credential guard".
 _Avoid_: sandbox, environment scrub, isolation (the tool directory's isolation is another fixture)
 
+**Network guard**:
+What `tests/conftest.py` installs beside the **Credential guard**, whoever starts pytest: in the pytest process, and in a Python child that inherits its PYTHONPATH, a connection to a host other than the loopback, or a lookup by `socket.getaddrinfo` of a name other than localhost, fails with `NetworkGuardError` naming the host (`tests/network_guard.py`). What it covers, and what it does not, is in `tests/SEAMS.md`, "The network guard".
+_中文_: 網路防護
+_Avoid_: network sandbox, offline mode, socket block
+
 **Recorded shape**:
 The key paths of the files a pinned tool writes that the model-eval parsers read, taken from a run of that version and recorded per tool and version: keys and their nesting, never a value, a key under one DATA_KEYED names (scripts/fixture_shapes.py) written as a placeholder. The fixture files the model-eval parsers read hold no key path the recorded shape of the pinned version lacks.
 _Avoid_: key structure, recorded structure

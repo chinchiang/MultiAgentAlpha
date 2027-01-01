@@ -914,6 +914,43 @@ The second test is never run where `tests/conftest.py` has no guard, such as a w
 guard, the test file copied there alone (`docs/agents/self-review.md`): there the real gh runs as the developer.
 `scripts/red_on_base.py` brings the working tree's whole `tests/`, the guard with it.
 
+## The network guard (`tests/conftest.py`, `tests/network_guard.py`)
+
+The network guard (GLOSSARY.md) is installed by the same `pytest_configure` as the credential guard, after it, in every
+pytest process, whoever starts it. `tests/network_guard.py` replaces socket.socket.connect and connect_ex and
+socket.getaddrinfo: a connection of an AF_INET or AF_INET6 socket to a host other than the loopback (IPv4 127.0.0.0/8,
+IPv6 ::1 and an IPv4-mapped address of the first, the name localhost), and a lookup by socket.getaddrinfo (as
+create_connection and urllib make it) of a name other than localhost, raise NetworkGuardError,
+`a test reached the network: <host>`, before anything is sent. Unix-domain sockets pass. It is an OSError, as a failed
+connection or lookup is, so code that handles a host it cannot reach goes on as it would offline:
+`scripts/trivy_db.py`'s registry query, which the trivy tests' children point at example.invalid so that it fails, takes
+the refusal for that failure (urllib's URLError wraps it). The guard is written once: `pytest_configure` installs it,
+and puts first on PYTHONPATH a directory of the credential guard's directory, which `pytest_unconfigure` removes,
+holding a sitecustomize that imports `tests/network_guard.py` by its path and installs it. So a Python child that
+inherits PYTHONPATH has it before its own code runs; a pytest child then finds it installed, and its conftest's install
+changes nothing. The guard's sitecustomize comes first, so it would hide one of the interpreter's own: the dev
+interpreters (`.venv`, `scratch/venv313`) have none.
+
+Not covered: a Python child given a PYTHONPATH of its own that leaves the sitecustomize's directory out (several tests
+do, to choose the `mara` a child imports: `tests/test_model_eval.py`, `tests/test_workbench_demo.py`,
+`tests/test_cli_default.py` among them), or an environment without PYTHONPATH, or run with `-I`, `-E` or `-S`; a lookup
+by another function than socket.getaddrinfo (gethostbyname, which no code here calls); a child that is not Python (gh,
+git, the locked tools: the credential guard's gh stands in for gh); and what a library looked up or opened before
+`pytest_configure` ran. No test needs the network: under a plugin that refused and recorded every such connection in the
+pytest process, the whole suite recorded none (#844's triage), and under the guard the suite passes, the trivy tests'
+lookups of example.invalid refused in their children. A test that needs it would need a way round the guard, which does
+not exist: add it with that test, and name it here.
+
+`test_network_guard.py` checks it as `test_credential_guard.py` checks its guard: a child pytest that loads the conftest
+as a plugin (`-p tests.conftest`) over a test of its own in `tmp_path`, its PYTHONPATH this checkout's `src/` and root
+alone, so that its guard is its conftest's and not one inherited from the outer pytest. The inner test writes what each
+attempt ended in to a JSON file the outer tests read: a connection to 192.0.2.1 and, by connect_ex, to 2001:db8::1
+(addresses reserved for documentation), a lookup of and a connection to `mara-test.invalid`, each refused and named; a
+connection to a listening socket of its own on 127.0.0.1, by address and by localhost, and on POSIX to a Unix-domain
+socket, each made; and a Python child it starts, which inherits its environment and exits 1 on the guard's refusal, the
+last line of its stderr read. A mutant that lets an attempt through sends it where nothing answers: the inner test's
+sockets give up after two seconds.
+
 ## The weekly governance check (`scripts/governance_weekly.py`)
 
 `test_governance_weekly.py` drives `main(argv)` with MARA_HOME a directory below `tmp_path` (`_weekly` makes it: `main`
