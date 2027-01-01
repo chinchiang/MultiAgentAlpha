@@ -18,6 +18,7 @@ mutations:
   - name: a refusal that outlasts the retries fails the review
     file: src/mara/progress.py
     caught_by: tests/test_progress.py::test_a_record_held_for_good_is_given_up_on_with_one_warning_and_the_review_goes_on
+    error: PermissionError
     old: '            except OSError as e:'
     new: '            except FileNotFoundError as e:'
   - name: the temporary file of a record not written is left behind
@@ -28,6 +29,7 @@ mutations:
   - name: a record of a run, a job or the settings that another writer holds for a moment is not tried again
     file: src/mara/web/procs.py
     caught_by: tests/test_web_procs.py::test_a_record_another_writer_holds_for_a_moment_is_still_written
+    error: PermissionError
     old: '        file_replace.replace(tmp, path)'
     new: '        os.replace(tmp, path)'
   - name: a record is not tried again when the move is refused
