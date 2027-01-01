@@ -66,14 +66,41 @@ how it was established, in parentheses, in one of three forms:
 
 - `run:` the command, or what was reproduced, and the commit or head it ran on:
   `(run: git log --oneline 036fc5a..94f8924 -- docs/agents/issue-tracker.md, empty)`.
-- `read:` what was read (a function, a doc, a log, a comment) and at which commit:
-  `(read: docs/agents/issue-tracker.md on 94f8924)`.
+- `read:` what was read (a function, a doc, a log, a comment), the name, key, line or heading in it that the
+  statement rests on, and at which commit: `(read: config/mara.yaml, model_eval.cyberseceval_ref, on 18325e4)`, or, for
+  a statement that rests on a comment, `(read: tools/cyberseceval-requirements.in, its comment naming the PurpleLlama
+  commit, on 18325e4)`.
 - `carried:` where it came from (an issue body, a review, a comment), when nobody checked it:
   `(carried: this issue's body, not re-verified)`. A carried statement may stay in the brief; the agent that picks the
   issue up checks it first.
 
 Two sources share one parenthesis, parted by `;`: `(run: …; read: …)`. A marker on a section's heading line covers
 every statement of that section: `**Current behavior** (run: each case reproduced in a throwaway repository on <head>)`.
+
+### Checking the brief before it is posted
+
+A brief is checked by a sub-agent of its own before it is posted, as the spec sub-agent checks a change
+(`docs/agents/self-review.md`), since the agent that picks the issue up builds on the brief as it stands.
+
+1. Write the brief to `scratch/brief-<issue>.md`.
+2. Make `scratch/brief-check-<issue>/`, with an empty `work/` in it, and start one sub-agent. Its prompt begins: "Read
+   `docs/agents/self-review.md`, the section "Both sub-agents", and follow it; then check the brief as
+   `docs/agents/issue-tracker.md`, "Checking the brief before it is posted", says." It names the brief's path, its
+   directory (`work/`) and its report file (`report.md`), each by its absolute path.
+3. The sub-agent reads only the brief's statements of how the code behaves now, under "Current behavior" and wherever
+   else the brief makes one, each with its marker. It checks each `run:` and `read:` statement at the commit its marker
+   names, or in the issue or comment it names, reading the files at a commit with `git -C <main checkout> show
+   <commit>:<path>`, and running again a `run:` whose commit is `origin/main`'s head; a `carried:` statement it checks
+   where it can, and reports like the others. Its report has two groups, with every item that belongs in them, past the
+   ten items "Both sub-agents" allows: each statement the code, the files or the history (an issue, a commit) do not
+   bear out, with a sentence in its place, in English and with its marker, that it checked; and each it could not
+   check, with why.
+4. Answer each item of the report in the brief: a statement not borne out takes the report's sentence, or one checked
+   again; one the sub-agent could not check keeps its marker, and the brief says it was not checked again. Then post
+   the brief.
+
+Done when `report.md` is there, each of its items is answered in the brief, `work/` is emptied as
+`docs/agents/self-review.md`, "Starting them", empties a sub-agent's directory, and the brief is posted.
 
 ### A rule the brief asks for
 
