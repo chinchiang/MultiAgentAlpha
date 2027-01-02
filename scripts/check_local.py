@@ -72,9 +72,15 @@ scripts/), product code (a file under src/), a workflow (a file under .github/wo
 file (a *requirements*.txt directly under tools/) or a dated exception file (tools/osv-*.toml, tools/trivyignore.yaml),
 and adds no row to docs/CHANGELOG.md (a row of a version the merge base's has not), the summary warns of each such file:
 whether it takes a version is docs/CHANGELOG.md's 版本規則, which a person reads. Exit 0 when every check passed or was
-skipped, 1 otherwise; the warnings change neither. Each line of the summary is flushed as it is printed: a check's
-result line when the check ends, the rest when the run ends. So a run redirected to a file can be followed while it goes
-on.
+skipped, 1 otherwise, 2 when refused (below); the warnings change neither. Each line of the summary is flushed as it is
+printed: a check's result line when the check ends, the rest when the run ends. So a run redirected to a file can be
+followed while it goes on. While it goes, a run holds its pid in the file pid of its logs directory, removed when it
+ends, whatever its exit, KeyboardInterrupt included; a run killed (SIGTERM, SIGKILL) leaves it, and a pid whose process
+has ended stops nothing. A run refuses, exit 2, before it makes its directory or runs a check, while a directory beside
+its own, or its own (in out/check-local/ by default, so the same checkout's), holds the pid of a process still alive,
+with `ERROR: the run <dir> is still going (pid <pid>)` (busy); the pre-commit hook's run is refused so while a full run
+goes. A run in another checkout, a linked worktree's, is not seen, and on Windows no pid's life is read. A stopped run
+is waited for by that pid (docs/agents/pr-flow.md, "Rebuilding a branch").
 """
 
 from __future__ import annotations
@@ -398,6 +404,35 @@ def _say(*parts: str) -> None:
     print(*parts, flush=True)
 
 
+def _alive(pid: int) -> bool:
+    """Whether a process `pid` runs (POSIX: on Windows os.kill(pid, 0) sends a Ctrl+C to it, so busy asks nothing
+    there)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def busy(logs: Path) -> str:
+    """Why a run writing to `logs` is refused: the run of a directory beside `logs`, `logs` itself included (the same
+    parent, so the same checkout's out/check-local/ by default), whose pid file names a process still alive, `the run
+    <dir> is still going (pid <pid>)`; empty when there is none, and on Windows, where no pid's life is read. A pid
+    file whose process has ended stops nothing, nor one removed while it is read (its run ended meanwhile)."""
+    if sys.platform == "win32":
+        return ""
+    for pid_file in sorted(logs.parent.glob("*/pid")):
+        try:
+            pid = pid_file.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            continue
+        if pid.isdigit() and _alive(int(pid)):
+            return f"the run {pid_file.parent} is still going (pid {pid})"
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--only", action="extend", nargs="+", choices=[*CHECKS, *GROUPS], default=None,
@@ -412,7 +447,21 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     a.only = list(dict.fromkeys(name for given in a.only or DEFAULT_CHECKS for name in GROUPS.get(given, (given,))))
     a.logs = a.logs or ROOT / "out" / "check-local" / dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    if why := busy(a.logs):  # before the directory is made and any check runs
+        print(f"ERROR: {why}", file=sys.stderr)
+        return 2
     a.logs.mkdir(parents=True, exist_ok=True)
+    pid_file = a.logs / "pid"
+    pid_file.write_text(str(os.getpid()), encoding="utf-8")
+    try:
+        return _run(a)
+    finally:
+        pid_file.unlink(missing_ok=True)
+
+
+def _run(a: argparse.Namespace) -> int:
+    """The checks of `a.only`, in order, each logged under `a.logs`, then the summary and the warnings; 1 when one
+    failed, else 0."""
     shared = share_tools(ROOT)  # before any check: a linked worktree's tests then find the locked tools
     if shared:
         _say(shared)
