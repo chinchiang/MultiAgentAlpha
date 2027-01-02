@@ -38,8 +38,8 @@ mutations:
   - name: the CyberSecEval pillow floor lowered below the release that fixes its advisories
     file: tools/cyberseceval-requirements.in
     caught_by: tests/test_relock_requirements.py::test_the_cyberseceval_closure_keeps_the_floors_that_fix_its_advisories
-    old: 'pillow>=13.0.0  # upstream pin'
-    new: 'pillow>=12.0.0  # upstream pin'
+    old: 'pillow>=13.1.0  # upstream pin'
+    new: 'pillow>=13.0.0  # upstream pin'
   - name: the CyberSecEval pypdf floor dropped
     file: tools/cyberseceval-requirements.in
     caught_by: tests/test_relock_requirements.py::test_the_cyberseceval_closure_keeps_the_floors_that_fix_its_advisories

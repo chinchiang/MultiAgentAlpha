@@ -2,12 +2,16 @@
 # on CPython 3.11.17 / linux-x86_64 with pip 24.0 from tools/cyberseceval-requirements.in. Do not edit by hand; regenerate with
 #   python3 scripts/relock_requirements.py --in tools/cyberseceval-requirements.in --out tools/cyberseceval-requirements.txt
 # Install: python3 -m pip install --require-hashes --only-binary=:all: -r <this file>
-# Hand-applied, the one exception to the rule above (a full relock on 2026-12-23 would move 30 of the other
-# distributions and replace orjson with meteorjson, which this round does not review; the .in file's floor keeps it,
-# and the next relock drops this note).
-# It takes the index's SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
+# Hand-applied, the two exceptions to the rule above (a full relock on 2026-12-23 would move 30 of the other
+# distributions and replace orjson with meteorjson, which these rounds do not review; the 2027-01-02 round carries that
+# count, not measured again; the .in file's floors keep the two, and the next relock drops these notes).
+# Each takes the index's SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
 # - 2026-12-23: pypdf 6.21.4 -> 7.2.0 (GHSA-vxwm-8m4v-3m2w / CVE-2026-150312), the SHA-256 of its one wheel,
 #   pypdf-7.2.0-py3-none-any.whl; its requirements outside its extras are 6.21.4's, and no distribution of the closure requires it.
+# - 2027-01-02: pillow 13.0.0 -> 13.1.0 (GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940), the SHA-256 of
+#   pillow-13.1.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl;
+#   its requirements outside its extras are 13.0.0's (none), and pdf2image 1.17.0 (pillow), its one dependent outside
+#   extras the closure does not install, accepts it.
 annotated-types==0.8.0 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 anyio==4.16.0 \
@@ -126,8 +130,8 @@ pdf2image==1.17.0 \
     --hash=sha256:ecdd58d7afb810dffe21ef2b1bbc057ef434dabbac6c33778a38a3f7744a27e2
 peewee==3.19.0 \
     --hash=sha256:de220b94766e6008c466e00ce4ba5299b9a832117d9eb36d45d0062f3cfd7417
-pillow==13.0.0 \
-    --hash=sha256:a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c
+pillow==13.1.0 \
+    --hash=sha256:59d6c11b33880e24b61bf525dd67861595f521865615c61604728e3bb62ac94c
 portalocker==4.4.2 \
     --hash=sha256:e661b91af34fc1806740f8e0e42990fe55cd85cbae55675ac48a400a9656a51b
 protobuf==6.33.6 \
