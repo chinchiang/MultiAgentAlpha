@@ -4,7 +4,7 @@
 # Install: python3 -m pip install --require-hashes --no-build-isolation -r <this file>
 # Preinstall the hash-pinned tools/build-requirements.txt closure before resolving or installing sdists.
 # Source distributions (no wheel published; built at install time, see scripts/relock_requirements.py): ecoji==0.1.1, langdetect==1.0.9
-# Hand-applied, the two exceptions to the rule above (a full relock could not run: the CUDA wheels download too slowly
+# Hand-applied, the three exceptions to the rule above (a full relock could not run: the CUDA wheels download too slowly
 # from the authoring host; the .in file's floors keep them, and the next relock drops these notes). Each takes the
 # index's SHA-256 of the wheel named, verified by pip --require-hashes for CPython 3.11 / manylinux x86_64:
 # - 2026-12-06: filelock 4.2.6 -> 4.3.0 (GHSA-22wc-j8c9-7gxg / CVE-2026-144395, GHSA-386w-3w6q-9c53 / CVE-2026-144405,
@@ -28,6 +28,10 @@
 # - 2026-12-30: pyarrow 26.0.0 -> 26.0.1 (GHSA-9v8h-qqgm-4m35 / CVE-2026-111497, an out-of-bounds write in its
 #   bundled Brotli), the SHA-256 of pyarrow-26.0.1-cp311-cp311-manylinux_2_28_x86_64.whl; its requirements are 26.0.0's,
 #   and datasets 5.1.0 (pyarrow>=24.0.0), its one dependent outside extras the closure does not install, accepts it.
+# - 2027-01-02: pillow 13.0.0 -> 13.1.0 (GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940), the SHA-256 of
+#   pillow-13.1.0-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl;
+#   its requirements outside its extras are 13.0.0's (none), and garak 0.17.1 (pillow>=12.3.0), its one dependent
+#   outside extras the closure does not install, accepts it.
 accelerate==1.15.0 \
     --hash=sha256:97eacca0b73e45cb867dbf8c5d5d4dc32219544300e0c8992c7334dc2ef33cec
 aiohappyeyeballs==2.7.1 \
@@ -280,8 +284,8 @@ packaging==26.3 \
     --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
 pandas==3.1.0 \
     --hash=sha256:0a28602573f50453b57802d282f9f8cb7663aa10201127ecbbe95ed4a41c64ce
-pillow==13.0.0 \
-    --hash=sha256:a625df9a2a5597fa5e5266e01aefc82604bb85d291e3547981e863560d75da6c
+pillow==13.1.0 \
+    --hash=sha256:59d6c11b33880e24b61bf525dd67861595f521865615c61604728e3bb62ac94c
 pip==26.2.2 \
     --hash=sha256:fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70
 pluggy==1.7.0 \
