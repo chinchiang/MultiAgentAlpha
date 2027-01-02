@@ -194,6 +194,12 @@ meanwhile, remove a file it added (`git status` shows `??`) and `git restore` on
 
 ## Rebuilding a branch
 
+A run stopped before it ends (a `scripts/check_local.py` or a `scripts/mutate.py` in the background) is waited for
+before a branch is switched or rebuilt: each holds its pid in its directory (its docstring says where), and
+`tail --pid=<pid> -f /dev/null` returns once that process is gone. Its checks' children (pytest, semgrep, a locked tool)
+can outlive a run that was killed: wait, too, until no process of yours runs in the checkout (/proc/<pid>/cwd under it,
+for each pid pgrep -u "$USER" lists), and look twice: a test may move pytest's directory for a while.
+
 To change a commit you have made without `rebase -i` or `--amend`, start from a clean working tree (`git status --short`
 prints nothing): a fix you have not committed is committed on the branch first, as a commit of its own (`git commit -am
 <message>`, after `git add`, or the `git add -N` of step 3, for a new file). Otherwise, after the rename, `git switch`

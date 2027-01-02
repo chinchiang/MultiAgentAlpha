@@ -108,6 +108,38 @@ def test_a_failed_check_keeps_its_whole_output_and_the_summary_names_its_log(tmp
     assert check_local.main(["--only", "passes", "--logs", str(tmp_path / "again")]) == 0
 
 
+def test_a_run_holds_its_pid_in_its_logs_directory_while_it_goes_and_removes_it_at_its_end(tmp_path, monkeypatch):
+    """A check reads the pid while the run goes; once the run ends, passed or failed, the pid is gone."""
+    logs = tmp_path / "runs" / "one"
+    reads = f"import pathlib; print(pathlib.Path({str(logs / 'pid')!r}).read_text())"
+    monkeypatch.setattr(check_local, "CHECKS", {
+        "reads": lambda a: ([sys.executable, "-c", reads], {}, None),
+        "fails": lambda a: ([sys.executable, "-c", f"{reads}; raise SystemExit(1)"], {}, None),
+    })
+    assert check_local.main(["--only", "reads", "--logs", str(logs)]) == 0
+    assert (logs / "reads.log").read_text(encoding="utf-8").splitlines()[-1] == str(os.getpid())
+    assert not (logs / "pid").exists(), "the pid goes with the run"
+    assert check_local.main(["--only", "fails", "--logs", str(logs)]) == 1
+    assert not (logs / "pid").exists(), "a failed check does not keep it"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="busy reads no pid there")
+def test_a_run_refuses_while_the_pid_of_another_beside_it_is_alive_and_runs_once_it_is_gone(tmp_path, monkeypatch, capsys):
+    ran = tmp_path / "ran"
+    monkeypatch.setattr(check_local, "CHECKS", {
+        "marks": lambda a: ([sys.executable, "-c", f"import pathlib; pathlib.Path({str(ran)!r}).touch()"], {}, None)})
+    other = tmp_path / "runs" / "other"
+    other.mkdir(parents=True)
+    (other / "pid").write_text(str(os.getpid()), encoding="utf-8")  # alive: this process
+    assert check_local.main(["--only", "marks", "--logs", str(tmp_path / "runs" / "mine")]) == 2
+    assert capsys.readouterr().err.splitlines()[-1] == f"ERROR: the run {other} is still going (pid {os.getpid()})"
+    assert not ran.exists() and not (tmp_path / "runs" / "mine").exists(), "refused before any check, no directory made"
+    gone = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True, check=True)
+    (other / "pid").write_text(gone.stdout.strip(), encoding="utf-8")  # that process has ended
+    assert check_local.main(["--only", "marks", "--logs", str(tmp_path / "runs" / "mine")]) == 0
+    assert ran.exists()
+
+
 def test_a_check_that_cannot_be_set_up_fails_with_why(tmp_path, monkeypatch, capsys):
     def broken(a):
         raise OSError("python3.12 not found")

@@ -1,0 +1,30 @@
+focused: [tests/test_check_local.py]
+# a run of scripts/check_local.py holds its pid in its logs directory while it goes and removes it at its end, and
+# refuses, before it makes its directory, while a directory beside its own holds the pid of a process still alive
+# (#861). Each mutation drops one of those.
+mutations:
+  - name: the pid is not written
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_run_holds_its_pid_in_its_logs_directory_while_it_goes_and_removes_it_at_its_end
+    old: "    pid_file.write_text(str(os.getpid()), encoding=\"utf-8\")\n"
+    new: ''
+  - name: the pid stays after the run
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_run_holds_its_pid_in_its_logs_directory_while_it_goes_and_removes_it_at_its_end
+    old: '        pid_file.unlink(missing_ok=True)'
+    new: '        pass'
+  - name: a live pid beside the run does not stop it
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_run_refuses_while_the_pid_of_another_beside_it_is_alive_and_runs_once_it_is_gone
+    old: '            return f"the run {pid_file.parent} is still going (pid {pid})"'
+    new: '            pass'
+  - name: a pid whose process has ended stops the run
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_run_refuses_while_the_pid_of_another_beside_it_is_alive_and_runs_once_it_is_gone
+    old: "    except ProcessLookupError:\n        return False\n    except PermissionError:\n        return True\n    return True\n\n\ndef busy"
+    new: "    except ProcessLookupError:\n        return True\n    except PermissionError:\n        return True\n    return True\n\n\ndef busy"
+  - name: the directory is made before the refusal
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_a_run_refuses_while_the_pid_of_another_beside_it_is_alive_and_runs_once_it_is_gone
+    old: "    if why := busy(a.logs):  # before the directory is made and any check runs\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n    a.logs.mkdir(parents=True, exist_ok=True)\n"
+    new: "    a.logs.mkdir(parents=True, exist_ok=True)\n    if why := busy(a.logs):  # before the directory is made and any check runs\n        print(f\"ERROR: {why}\", file=sys.stderr)\n        return 2\n"
