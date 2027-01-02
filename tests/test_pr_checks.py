@@ -73,6 +73,13 @@ elif len(args) == 2 and args[0] == "api" and args[1].startswith("repos/{owner}/{
     name, contexts = list(json.loads((here / "rulesets.json").read_text()).items())[int(args[1].rsplit("/", 1)[1])]
     rule = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": c} for c in contexts]}}
     print(json.dumps({"name": name, "rules": [{"type": "update"}, rule] if contexts else [{"type": "update"}]}))
+elif (len(args) == 4 and args[0] == "api" and args[2:] == ["--jq", ".merge_base_commit.sha"]
+      and args[1] in [f"repos/{{owner}}/{{repo}}/compare/main...{h}" for h in (here / "head").read_text().split()]):
+    nth("compare", [None])
+    base = (here / "merge_base").read_text()
+    if base == "error":
+        sys.exit("gh: Not Found (HTTP 404)")
+    print(base)
 else:
     sys.exit(f"stand-in gh: no answer for {args}")
 '''
@@ -87,7 +94,7 @@ def _check(name: str, bucket: str = "pass", seconds: int = 9, job: int | None = 
 def _gh(tmp_path: Path, *polls: list[dict] | str, heads: list[str] | None = None, logs: dict[int, str] | None = None,
         protection: list[str] | str | None = None, rulesets: dict[str, list[str]] | None = None, disabled: tuple[str, ...] = (),
         workflows: dict[str, str] | None = None, main_runs: dict[int, str | None] | None = None,
-        artifacts: dict[int, list[dict] | None] | None = None) -> Path:
+        artifacts: dict[int, list[dict] | None] | None = None, merge_base: str = "b" * 40) -> Path:
     """A directory holding the stand-in gh and its answers; the path of the gh.
 
     `polls` are the answers to successive gh pr checks calls, the last one repeated ("none": gh says no check is
@@ -97,7 +104,8 @@ def _gh(tmp_path: Path, *polls: list[dict] | str, heads: list[str] | None = None
     newest first, to the log of its L0 job, whose id is the run's times 100 plus 1 (None: an expired log; one run, 21,
     whose semgrep line is CLEAN's, unless given); `artifacts` maps a run (the pull request's is 1, as _check's links
     give) to the results of the semgrep.sarif of its l0-sarif (None: a SARIF with no run; a run without one has no
-    artifact)."""
+    artifact). `merge_base` is what gh api's compare of main with a head gives as their merge base ("error": the call
+    fails); by default the head of every run of main, so no line says the Reference run is of another commit."""
     d = tmp_path / "gh"
     (d / "logs").mkdir(parents=True)
     (d / "workflows").mkdir()
@@ -106,6 +114,7 @@ def _gh(tmp_path: Path, *polls: list[dict] | str, heads: list[str] | None = None
     (d / "protection.json").write_text(json.dumps([] if protection is None else protection))
     (d / "rulesets.json").write_text(json.dumps(rulesets or {"R1": []}))
     (d / "disabled.json").write_text(json.dumps(list(disabled)))
+    (d / "merge_base").write_text(merge_base)
     main_runs = {21: _main_l0(CLEAN["semgrep"])} if main_runs is None else main_runs
     (d / "main_runs.json").write_text(json.dumps(list(main_runs)))
     for job, log in {**(logs or {}), **{run * 100 + 1: log for run, log in main_runs.items() if log is not None}}.items():
@@ -311,6 +320,37 @@ def test_differing_counts_with_no_hit_that_differs_say_so(tmp_path, capsys):
     gh = _gh(tmp_path, JOBS, logs=_ci(semgrep=MORE), artifacts={1: same, 21: same})
     assert _run(gh) == 0
     assert _under_semgrep(capsys.readouterr().out) == [CHANGE, REFERENCE, "     no hit differs by rule, file and line"]
+
+
+def _not_the_merge_base(base: str) -> str:
+    """The line under the Reference run's when its head (the stand-in's b…) is not the merge base `base`."""
+    return (f"     Reference run 21 is of {'b' * 12}, not of the merge base {base[:12]} of the pull request's head with main:"
+            " the difference of the two accepted counts and any + or - lines hold what main changed between them as well as the change's own")
+
+
+def test_a_reference_run_whose_head_is_not_the_merge_base_is_said_with_both_commits_before_the_hits(tmp_path, capsys):
+    """main moved past the Reference run's head (its push run not completed yet): the + line may be main's."""
+    added = _hit("tests/test_new.py", 39)
+    gh = _gh(tmp_path, JOBS, logs=_ci(semgrep=MORE), artifacts={1: [added], 21: []}, merge_base="c" * 40)
+    assert _run(gh) == 0
+    assert _under_semgrep(capsys.readouterr().out) == [
+        CHANGE, REFERENCE, _not_the_merge_base("c" * 40), f"     + {AUDIT}  tests/test_new.py:39"]
+
+
+def test_a_reference_run_whose_head_is_the_merge_base_is_said_nothing_of_it(tmp_path, capsys):
+    """The merge base is read, of the pull request's head (the stand-in answers no other), and matches."""
+    gh = _gh(tmp_path, JOBS, logs=_ci())
+    assert _run(gh) == 0
+    assert _under_semgrep(capsys.readouterr().out) == [CHANGE, REFERENCE]
+    assert [count.read_text() for count in gh.parent.glob("compare.count")] == ["1"]
+
+
+def test_a_merge_base_that_cannot_be_read_is_said_and_leaves_the_exit(tmp_path, capsys):
+    gh = _gh(tmp_path, JOBS, logs=_ci(), merge_base="error")
+    assert _run(gh) == 0
+    assert _under_semgrep(capsys.readouterr().out) == [
+        CHANGE, REFERENCE, "     Reference run 21: the merge base of the pull request's head with main is not known:"
+        " gh api failed: gh: Not Found (HTTP 404)"]
 
 
 def test_no_run_of_main_without_a_timeout_among_its_last_ten_is_said_and_leaves_the_exit(tmp_path, capsys):

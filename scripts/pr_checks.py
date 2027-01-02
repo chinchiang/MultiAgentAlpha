@@ -2,13 +2,14 @@
 
   .venv/bin/python scripts/pr_checks.py 327    # the checks of pull request 327, once none is pending
 
-It reads everything through gh: the pull request's head (gh pr view), its checks (gh pr checks), the log of each
-check that is a job (gh run view --job <id> --log), and for semgrep the runs of main (gh run list, gh run view <run>
---json jobs, the log of a job) and the l0-sarif artifact of the Change run and of its Reference run (gh run
-download). While a check is pending, or none is reported yet (right after a
-push), it waits, saying so on stderr and printing nothing on stdout, and reads the checks again every 30 seconds. After
-each read of the checks it reads the head again, and if the head moved it stops (exit 1): the checks it read are no
-longer the pull request's. Interrupted (Ctrl-C) it stops with exit 130, as gh pr checks --watch does.
+It reads everything through gh: the pull request's head (gh pr view), its checks (gh pr checks), the log of each check
+that is a job (gh run view --job <id> --log), and for semgrep the runs of main (gh run list, gh run view <run> --json
+jobs, the log of a job), the merge base of the pull request's head with main (gh api's compare of the two) and the
+l0-sarif artifact of the Change run and of its Reference run (gh run download). While a check is pending, or none is
+reported yet (right after a push), it waits, saying so on stderr and printing nothing on stdout, and reads the checks
+again every 30 seconds. After each read of the checks it reads the head again, and if the head moved it stops (exit 1):
+the checks it read are no longer the pull request's. Interrupted (Ctrl-C) it stops with exit 130, as gh pr checks
+--watch does.
 
 Once none is pending it prints the head it read, then one line per check: its bucket (pass, fail, skipping, cancel),
 its name and how long it ran. A job whose log cannot be read is named on a LOG line, and the rest is still printed.
@@ -27,12 +28,16 @@ Under semgrep's result line, when it is ok, first the Change run (GLOSSARY.md), 
 log holds that line, `Change run <run>` (the run whose l0-sarif docs/agents/pr-flow.md step 6 compares with the local
 one), then each run of main read before the Reference run and passed over, newest first, `passed over main's run <run>
 (<head>): <why>` (reference_run), then the Reference run (GLOSSARY.md): `Reference run <run> (<head>): <its result
-line>`. When its accepted count is not the pull request's, it downloads the l0-sarif artifact of both runs into a
-temporary directory and compares their semgrep.sarif (scripts/semgrep_diff.py's compare): each hit the pull request's
-holds and the Reference run's does not, `+ <rule>  <file>:<line>`, then each the other way, `-`, or that no hit
-differs. When there is no Reference run, or a gh call for it or a download fails, or a semgrep.sarif cannot be read, a
-line says so; the runs passed over come before the line saying there is none, and are not printed when a gh call
-fails. These lines inform: none of them changes the exit.
+line>`. When its head is not the merge base of the pull request's head with main (the branch is behind main, or the
+merge base's push run has not completed or was passed over), the next line names both, `Reference run <run> is of
+<head>, not of the merge base <base> of the pull request's head with main`, and says that the difference of the two
+accepted counts and any + or - lines hold what main changed between them as well as the change's own. When its accepted
+count is not the pull request's, it downloads the l0-sarif artifact of both runs into a temporary directory and compares
+their semgrep.sarif (scripts/semgrep_diff.py's compare): each hit the pull request's holds and the Reference run's does
+not, `+ <rule>  <file>:<line>`, then each the other way, `-`, or that no hit differs. When there is no Reference run, or
+a gh call for it, for the merge base or a download fails, or a semgrep.sarif cannot be read, a line says so; the runs
+passed over come before the line saying there is none, and are not printed when a gh call fails. These lines inform:
+none of them changes the exit.
 
 Then the skipped tests of each job that runs pytest: how many (pytest -rs folds one reason's skips into one line,
 SKIPPED [n]), and in full every skip no missing tool explains. A reason holding "not installed" (TOOL_NOT_INSTALLED) is
@@ -45,7 +50,7 @@ of the repository (gh api .../rulesets); a required check that did not run holds
 
 Exit 0 when every check passed or was skipped, every result line is ok, every skip is a tool not installed, every
 job's log was read and no workflow that did not run is required; 1 otherwise, or when the head moved; 2 when gh fails
-or cannot be started, but for the calls of the Reference run (above); 130 when interrupted.
+or cannot be started, but for the calls of the Reference run and of the merge base (above); 130 when interrupted.
 
 GLOSSARY.md terms: Change, Change run, Reference run, Required check, Result line. Not pure: it runs gh, reads the workflow files and
 writes the artifacts it downloads into a temporary directory.
@@ -262,9 +267,16 @@ def reference_run(gh: str, workflow: str, job: str) -> tuple[list[tuple[dict, st
                               "line that is clean with no timeout")
 
 
-def reference_lines(gh: str, jobs: list[tuple[dict, list[Step]]]) -> list[str]:
+def merge_base(gh: str, head: str) -> str:
+    """The SHA of the merge base of `head` with main, as GitHub's compare of the two gives it; CalledProcessError when
+    gh fails."""
+    return gh_text(gh, "api", f"repos/{{owner}}/{{repo}}/compare/main...{head}", "--jq", ".merge_base_commit.sha").strip()
+
+
+def reference_lines(gh: str, jobs: list[tuple[dict, list[Step]]], head: str) -> list[str]:
     """The lines under semgrep's result line the module's docstring describes, for `jobs` (each check that is a job,
-    with its log); none when the logs hold no semgrep result line, more than one, or one that is not clean."""
+    with its log) of the pull request whose head is `head`; none when the logs hold no semgrep result line, more than
+    one, or one that is not clean."""
     found = [(check, line) for check, log in jobs for line in semgrep_lines(log)]
     if len(found) != 1 or not (count := semgrep_clean(found[0][1])):
         return []
@@ -280,8 +292,18 @@ def reference_lines(gh: str, jobs: list[tuple[dict, list[Step]]]) -> list[str]:
     if isinstance(ref, str):
         return before_reference + [f"{INDENT}Reference run: {ref}"]
     run, line = ref
-    ref_run = str(run["databaseId"])
-    out = before_reference + [f"{INDENT}Reference run {ref_run} ({run['headSha'][:12]}): {line}"]
+    ref_run, ref_head = str(run["databaseId"]), run["headSha"]
+    out = before_reference + [f"{INDENT}Reference run {ref_run} ({ref_head[:12]}): {line}"]
+    try:
+        base = merge_base(gh, head)
+    except subprocess.CalledProcessError as e:
+        out.append(f"{INDENT}Reference run {ref_run}: the merge base of the pull request's head with main is not known: "
+                   f"gh {e.cmd[1]} failed: {(e.stderr or '').strip()}")
+    else:
+        if base != ref_head:
+            out.append(f"{INDENT}Reference run {ref_run} is of {ref_head[:12]}, not of the merge base {base[:12]} of the "
+                       "pull request's head with main: the difference of the two accepted counts and any + or - lines hold "
+                       "what main changed between them as well as the change's own")
     if count[1] == SEMGREP_COUNT.match(line)[1]:
         return out
     with tempfile.TemporaryDirectory() as tmp:
@@ -387,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
         rulesets = required_checks(args.gh) if not_run else []
         results, results_bad = result_lines(logs)
         semgrep_at = next((i + 1 for i, line in enumerate(results) if line.startswith("ok   semgrep  ")), len(results))
-        results[semgrep_at:semgrep_at] = reference_lines(args.gh, jobs)
+        results[semgrep_at:semgrep_at] = reference_lines(args.gh, jobs, head)
     except subprocess.CalledProcessError as e:
         print(f"ERROR: gh {' '.join(e.cmd[1:3])} failed: {(e.stderr or '').strip()}", file=sys.stderr)
         return 2
