@@ -33,7 +33,9 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -434,7 +436,7 @@ def check_g6(root: Path, workflows_dir: Path | None = None) -> CheckResult:
 
 def check_g7(root: Path, config_path: Path, workspace: Workspace | None = None) -> CheckResult:
     """The ML-BOM the config names (ml_bom.path, below `root` when relative), the one a review reads: every self-hosted
-    model (mara.mlbom.self_hosted_models) listed in it with a complete component."""
+    model (mara.mlbom.self_hosted_models) listed in it with a complete component, both enforcement flags enabled and its signature verified."""
     from mara.config import load_config
     from mara.mlbom import component_problems, load_bom, ml_components, props, self_hosted_models
 
@@ -468,6 +470,8 @@ def check_g7(root: Path, config_path: Path, workspace: Workspace | None = None) 
         else:
             digest = next((h["content"] for h in c.get("hashes", []) if h.get("alg") == "SHA-256"), "")
             ev.append(f"`{model_id}` {c.get('name')}@{c.get('version')} SHA-256 {digest[:12]}… {props(c).get('file-count', '?')} 檔，簽章 {props(c).get('signature')}")
+    if not ml.required or not ml.require_signature:
+        problems.append("正式部署需啟用 ml_bom.required 與 ml_bom.require_signature")
     if ml.required:
         ev.append("`ml_bom.required: true`（政策 P7 強制）")
         bundle = Path(ml.bundle) if Path(ml.bundle).is_absolute() else root / ml.bundle
@@ -477,7 +481,18 @@ def check_g7(root: Path, config_path: Path, workspace: Workspace | None = None) 
         ev.append("`ml_bom.required: false`（P7 尚未強制）")
     if problems:
         return CheckResult("G-7", FAIL, "；".join(problems) + "。已有：" + "；".join(ev) + "。" + need)
-    return CheckResult("G-7", PASS, "；".join(ev))
+    from mara.mlbom import verify_deployments, verify_signature
+
+    if ml.deployments:
+        try:
+            verify_deployments(cfg, root)
+        except (OSError, ValueError, KeyError) as exc:
+            return CheckResult("G-7", FAIL, str(exc))
+        return CheckResult("G-7", PASS, "；".join([*ev, "signed deployment baselines verified"]))
+    verified, why = verify_signature(cfg, root)
+    if not verified:
+        return CheckResult("G-7", FAIL, "；".join([*ev, why]))
+    return CheckResult("G-7", PASS, "；".join([*ev, why]))
 
 
 def _report_config(config_path: Path, workspace: Workspace | None = None) -> MaraConfig:
@@ -864,7 +879,7 @@ def render(results: list[CheckResult], *, root: Path, config_path: Path, date: s
     failed check makes that script exit non-zero (`fails_the_run`), saying so and giving the exit code."""
     counts = {s: sum(r.status == s for r in results) for s in (PASS, FAIL, MANUAL)}
     L = [f"# 治理合規檢查（{date}）", "",
-         f"依附錄 E 的 prompt 8，對報告第十部治理建議 G-1 到 G-13 做可自動判定的檢查。本檔由 `{producer}` 產生；"
+         f"依附錄 E 的 prompt 8，對報告第十部治理建議 G-1 到 G-14 做可自動判定的檢查。本檔由 `{producer}` 產生；"
          "「需人工」表示無法從檔案判定，該列的證據欄寫明需要什麼證據。" + ("任一「失敗」使腳本以非零結束。" if fails_the_run else ""), "",
          f"- 掃描根目錄：`{root.name}/`；設定檔：`{_shown(config_path, root)}`；報告與紀錄的新鮮度門檻：{MAX_AGE_DAYS} 天。",
          "- 標準條文取自報告第 25.4 節對應總表；標 * 者的 ISO 控制項標題尚未對照正本（附錄 B）。", "",
@@ -877,14 +892,110 @@ def render(results: list[CheckResult], *, root: Path, config_path: Path, date: s
     return "\n".join(L)
 
 
+def operations(root: Path, config: Path, workspace: Workspace, results: list[CheckResult]) -> dict:
+    """Collect only status codes and deployment digests for retention outside the review directory."""
+    from mara.config import load_config
+    from mara.mlbom import verify_deployments
+
+    cfg = load_config(config, workspace)
+    statuses = {r.id: r.status for r in results}
+    required = ("max_exchanges", "max_exchanges_per_model", "max_total_tokens", "max_cost_microusd",
+                "max_seconds", "max_consecutive_errors", "max_parallel", "output_tokens")
+    statuses["budget"] = PASS if all(getattr(cfg.limits, name) is not None for name in required) else FAIL
+    try:
+        records = verify_deployments(cfg, root)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"deployment: {exc}", file=sys.stderr)
+        records = {}
+    statuses["deployment"] = PASS if records else FAIL
+    if records:
+        from mara.mlbom import deployment_digest
+        from mara.model_eval import latest_summary, targets_from_config
+
+        summary = latest_summary(root) or {}
+        targets = targets_from_config(cfg)
+        families = summary.get("families", {})
+        passed = (summary.get("deployment") == deployment_digest(cfg, records) and summary.get("mode") == "live"
+                  and 0 <= (dt.date.today() - dt.date.fromisoformat(summary["date"])).days <= MAX_AGE_DAYS
+                  and bool(targets) and all(families.get(t.family, {}).get("model") == t.model
+                                          and families[t.family]["verdict"]["overall"] == "pass" for t in targets))
+        statuses["reevaluation"] = PASS if passed else FAIL
+    return {"checks": statuses, "deployments": records, "config": hashlib.sha256(config.read_bytes()).hexdigest()}
+
+
+def history(directory: Path, expected: str | None = None) -> tuple[dict, str, int]:
+    """Check the entire sequence against an optional independently retained head."""
+    previous: dict = {}
+    head = ""
+    number = 0
+    for number, path in enumerate(sorted(directory.glob("*.json")), 1):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1 << 20:
+            raise ValueError("unsafe history entry")
+        from mara.safe_input import loads, read
+
+        record = loads(read(path, 1 << 20))
+        checksum = record.pop("sha256")
+        actual = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
+        if path.name != f"{number:09d}.json" or record["previous"] != head or checksum != actual:
+            raise ValueError("operations history corrupted")
+        previous, head = record, actual
+    if expected is not None and (not expected or head != expected):
+        raise ValueError("operations history does not match trusted head")
+    return previous, head, number
+
+
+def retain(directory: Path, snapshot: dict) -> dict:
+    """Verify the local chain and append one new, exclusive observation."""
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    previous, head, number = history(directory)
+    old = previous.get("checks", {})
+    changes = [key for key in ("config", "deployments") if previous and previous[key] != snapshot[key]]
+    regressions = sorted(k for k in old if old[k] == PASS and snapshot["checks"].get(k) != PASS)
+    row = dict(snapshot, previous=head, observed=dt.datetime.now(dt.UTC).isoformat(), regressions=regressions, changes=changes)
+    row["sha256"] = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()
+    with (directory / f"{number + 1:09d}.json").open("x", encoding="utf-8") as output:
+        json.dump(row, output, sort_keys=True)
+        output.flush()
+        os.fsync(output.fileno())
+    return row
+
+
+def risks(root: Path, workspace: Workspace, row: dict) -> dict:
+    import tomllib
+
+    import trivy_db
+    from supply_chain import exceptions
+
+    from mara.tools.trivy_db import cache_dir, max_age_hours
+
+    tools = root / "tools"
+    exceptions(tools, dt.datetime.now(dt.UTC).date())
+    active = []
+    for path in sorted(tools.glob("osv-*.toml")):
+        for item in tomllib.loads(path.read_text(encoding="utf-8")).get("IgnoredVulns", []):
+            active.append(dict(scope=path.stem, id=item["id"], expires=item["ignoreUntil"].isoformat(), reason=item["reason"]))
+    pending = {k: v for k, v in row["checks"].items() if v != PASS}
+    if not trivy_db.agreed(cache_dir(workspace=workspace), trivy_db.load_config()["repositories"], max_age_hours()):
+        pending["trivy"] = "unverified or expired"
+    return dict(history=row["sha256"], observed=row["observed"], pending=pending, exceptions=active,
+                blocked=bool(pending or row["regressions"] or row["changes"]))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--config", type=Path, default=None, help="default: <root>/config/mara.yaml")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--risk-register", type=Path, help="write a new operations risk register")
+    ap.add_argument("--trusted-head", help="verify the previous history head before appending")
+    ap.add_argument("--operations-history", type=Path, help="append a strict production check to a dedicated history directory")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--date", default=dt.date.today().isoformat())
     args = ap.parse_args()
+    if args.risk_register and not args.operations_history:
+        ap.error("--risk-register requires --operations-history")
+    if args.trusted_head is not None and not args.operations_history:
+        ap.error("--trusted-head requires --operations-history")
     root = args.root.resolve()
     config_path = (args.config or root / "config" / "mara.yaml").resolve()
     workspace = Workspace.from_env()
@@ -901,6 +1012,26 @@ def main() -> int:
         args.out.write_text(text + "\n", encoding="utf-8")
         print(f"wrote {args.out}")
     print(text if not args.out else "\n".join(f"{r.id:5s} {STATUS_ZH[r.status]}" for r in results))
+    if args.operations_history:
+        try:
+            snapshot = operations(root, config_path, workspace, results)
+            args.operations_history.mkdir(mode=0o700, parents=True, exist_ok=True)
+            from mara.report.publication import _lock
+
+            with _lock(args.operations_history):
+                history(args.operations_history, args.trusted_head)
+                row = retain(args.operations_history, snapshot)
+                if args.risk_register:
+                    register = risks(root, workspace, row)
+                    with args.risk_register.open("x", encoding="utf-8") as output:
+                        json.dump(register, output, sort_keys=True, indent=2)
+                    if register["blocked"]:
+                        return 1
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"operations check failed: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(row), file=sys.stderr)
+        return int(bool(row["regressions"] or row["changes"] or any(s != PASS for s in row["checks"].values())))
     return 1 if any(r.status == FAIL for r in results) else 0
 
 

@@ -1,0 +1,107 @@
+focused:
+  - tests/test_assurance.py::test_closed
+  - tests/test_assurance.py::test_ledger
+  - tests/test_assurance.py::test_actual
+  - tests/test_assurance.py::test_cancel
+  - tests/test_assurance.py::test_duplicate
+  - tests/test_assurance.py::test_config
+  - tests/test_assurance.py::test_receipt
+  - tests/test_assurance.py::test_logs
+  - tests/test_assurance.py::test_mutants
+  - tests/test_assurance.py::test_agreement
+  - tests/test_assurance.py::test_cost_pairs
+  - tests/test_assurance.py::test_cross_file
+  - tests/test_assurance.py::test_release_quality
+mutations:
+  - name: forget closed job
+    error: Failed
+    file: src/mara/recovery.py
+    caught_by: tests/test_assurance.py::test_closed
+    old: 'if head and head.with_suffix(".closed").exists():'
+    new: 'if False:'
+  - name: reset deleted ledger
+    file: src/mara/journal.py
+    caught_by: tests/test_assurance.py::test_ledger
+    old: 'if head.exists() or credit:'
+    new: 'if credit:'
+    error: Failed
+  - name: accept rolled back head
+    file: src/mara/journal.py
+    caught_by: tests/test_assurance.py::test_ledger
+    old: if not head.exists() or not hmac.compare_digest
+    new: if not head.exists() and not hmac.compare_digest
+    error: Failed
+  - name: skip settlement
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_assurance.py::test_actual
+    old: allowed = journal.account(self.daily
+    new: allowed = True or journal.account(self.daily
+  - name: forget cancellation
+    file: src/mara/deadline.py
+    caught_by: tests/test_assurance.py::test_cancel
+    old: 'if event and event.is_set():'
+    new: 'if False:'
+    error: Failed
+  - name: accept duplicate fields
+    file: src/mara/safe_input.py
+    caught_by: tests/test_assurance.py::test_duplicate
+    old: 'if k in result:'
+    new: 'if False:'
+    error: Failed
+  - name: allow YAML aliases
+    file: src/mara/safe_input.py
+    caught_by: tests/test_assurance.py::test_config
+    old: 'if isinstance(event, yaml.events.AliasEvent):'
+    new: 'if False:'
+    error: Failed
+  - name: ignore receipt expiry
+    file: src/mara/attestation.py
+    caught_by: tests/test_assurance.py::test_receipt
+    old: observed <= now <= expires
+    new: observed <= now
+    error: Failed
+  - name: ignore missing test jobs
+    file: scripts/release_evidence.py
+    caught_by: tests/test_assurance.py::test_logs
+    old: 'if passed != expected:'
+    new: 'if False:'
+    error: Failed
+  - name: accept incomplete mutation results
+    file: scripts/release_evidence.py
+    caught_by: tests/test_assurance.py::test_mutants
+    old: ' or row.get("left") != []'
+    new: ''
+    error: Failed
+  - name: ignore layer drift
+    file: scripts/trivy_db.py
+    caught_by: tests/test_assurance.py::test_agreement
+    old: item["layer_digest"] == layer and re.fullmatch
+    new: re.fullmatch
+  - name: drop paired costs
+    file: src/mara/review_quality.py
+    caught_by: tests/test_assurance.py::test_cost_pairs
+    old: cost_deltas.append(report.execution
+    new: 'if False: cost_deltas.append(report.execution'
+  - name: accept ambiguous quotes
+    file: src/mara/agents/reviewer.py
+    caught_by: tests/test_assurance.py::test_cross_file
+    old: 'if len({p.file for p in prov}) > 1:'
+    new: 'if False:'
+  - name: admit a different served model
+    file: scripts/release_evidence.py
+    caught_by: tests/test_assurance.py::test_release_quality
+    error: Failed
+    old: 'or provider["served_models"] != [seat["served"]] or provider.get("error_codes")'
+    new: 'or provider.get("error_codes")'
+  - name: omit review cost ceiling
+    file: scripts/release_evidence.py
+    caught_by: tests/test_assurance.py::test_release_quality
+    error: Failed
+    old: 'or cost["microusd"] > ceiling * result["reviews"]'
+    new: 'or False'
+  - name: allow unverified feedback
+    file: scripts/release_evidence.py
+    caught_by: tests/test_assurance.py::test_release_quality
+    error: Failed
+    old: 'if human["feedback"] != feedback or any('
+    new: 'if any('

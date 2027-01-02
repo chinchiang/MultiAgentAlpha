@@ -41,6 +41,12 @@ class RawReply:
     output_limit: int = 0  # the max_tokens the request sent, 0 when the adapter does not report it
 
     def __post_init__(self) -> None:
+        import json
+
+        if any(type(n) is not int or n < 0 for n in (self.input_tokens, self.output_tokens)):
+            raise ValueError("invalid token usage")
+        if len(self.answer_text.encode()) + len(self.aside.encode()) + len(json.dumps(self.structured).encode()) > 4 << 20:
+            raise RuntimeError("provider_output_too_large")
         if self.stop not in STOPS:
             raise ValueError(f"unknown stop {self.stop!r}; one of {STOPS}")
 
@@ -48,6 +54,7 @@ class RawReply:
 class Provider(abc.ABC):
     def __init__(self, spec: ModelSpec):
         self.spec = spec
+        self.identity_missing = False
         self.served_models: set[str] = set()  # every served_model seen this run, for the provider manifest
         # the code of every failed call this run (mara.exchange.call), shared by budget.Limited as served_models is
         self.error_codes: Counter[str] = Counter()

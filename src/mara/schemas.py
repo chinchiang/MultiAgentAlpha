@@ -87,6 +87,8 @@ class Provenance(BaseModel):
     line: int = Field(ge=1)
     quote: str = Field(min_length=3, max_length=400, description="Verbatim excerpt that must exist in the file")
     verified: bool = False
+    verification_issue: Literal[
+        "missing_file", "line_out_of_range", "quote_mismatch", "outside_view", "counterevidence", "ambiguous_quote"] | None = None
 
     @field_validator("file")
     @classmethod
@@ -210,6 +212,13 @@ class ConsensusResult(BaseModel):
     needs_human: bool = False
     human_reasons: list[str] = Field(default_factory=list)
     independent_judges: int = 0
+    identity_conflicts: list[str] = Field(default_factory=list)
+    evidence_assessment: Literal["unverified", "insufficient", "contradicted", "partial", "supported"] | None = None
+    counted_families: list[ModelFamily] = Field(default_factory=list)
+    invalid_families: list[ModelFamily] = Field(default_factory=list)
+    absent_independent_families: list[ModelFamily] = Field(default_factory=list)
+    accept_threshold: float | None = None
+    required_independent_judges: int | None = None
     agreement_proxy: float | None = None
     operational_severity: str | None = None
     # accepted / needs_human / human_reasons above are the jury outcome and stay so; a usable human decision on
@@ -362,6 +371,7 @@ def _fits(field: str, value) -> bool:
 
 
 class ReviewReport(BaseModel):
+    execution: dict = Field(default_factory=dict)
     target: str
     generated_at: str
     provider_mode: str

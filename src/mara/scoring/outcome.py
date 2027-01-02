@@ -25,7 +25,10 @@ MAJORITY_NEEDS_HUMAN = "majority_needs_human"
 POSITION_INCONSISTENT = "position_inconsistent"
 TIER_C_HIGH = "tier_c_high"
 SKEPTIC_REFUTED_JURY_OVERRODE = "skeptic_refuted_jury_overrode"
-JURY_HUMAN_REASONS = (UNVERIFIED_PROVENANCE, CANARY_SPLICED, SKEPTIC_ABSTAINED, INSUFFICIENT_INDEPENDENT_JUDGES, INVALID_OR_INCOMPLETE_JUDGE_PASSES,
+IDENTITY_CONFLICT = "model_identity_conflict"
+EVIDENCE_CONFLICT = "evidence_conflict"
+JURY_HUMAN_REASONS = (IDENTITY_CONFLICT, EVIDENCE_CONFLICT, UNVERIFIED_PROVENANCE, CANARY_SPLICED,
+                      SKEPTIC_ABSTAINED, INSUFFICIENT_INDEPENDENT_JUDGES, INVALID_OR_INCOMPLETE_JUDGE_PASSES,
                       AGREEMENT_BELOW_THRESHOLD, MAJORITY_NEEDS_HUMAN, POSITION_INCONSISTENT, TIER_C_HIGH, SKEPTIC_REFUTED_JURY_OVERRODE)
 
 
@@ -60,6 +63,8 @@ class OutcomeSignals:
     votes_fp: int
     votes_human: int
     position_consistent: bool
+    identity_conflict: bool = False
+    evidence_conflict: bool = False
     canary_spliced: bool = False  # the finding cited the planted file beside another place: a human reads it
 
 
@@ -84,6 +89,10 @@ def tier_c_needs_human(tier: EvidenceTier, severity: str, min_severity: str) -> 
 
 def decide(s: OutcomeSignals, policy: OutcomePolicy) -> JuryOutcome:
     reasons = []
+    if s.identity_conflict:
+        reasons.append(IDENTITY_CONFLICT)
+    if s.evidence_conflict:
+        reasons.append(EVIDENCE_CONFLICT)
     if not s.provenance_verified:
         reasons.append(UNVERIFIED_PROVENANCE)
     if s.canary_spliced:

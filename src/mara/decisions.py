@@ -128,7 +128,9 @@ class Loaded:
 def read(path: Path) -> Decision | str:
     """The well-formed decision in one calib/decisions/<key>.json file, or why there is none."""
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        from . import safe_input
+
+        raw = safe_input.loads(safe_input.read(path, 2 << 20))
     except (OSError, ValueError) as e:
         return f"unreadable: {e}"
     parsed = Decision.parse(raw)

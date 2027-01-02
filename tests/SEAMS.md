@@ -816,8 +816,11 @@ and, for the Reference run, gh run list with
 main's runs only when given the arguments `reference_run` passes (`--workflow mara-review --branch main --event push
 --status completed --limit 10 --json databaseId,headSha`), gh run view <run> --json jobs with two jobs, a mock review
 job first (the run's times 100 plus 2, a job with no log) and the L0 job (the run's times 100 plus 1), so a reader of
-the first job meets an expired log, and gh run download <run> -n l0-sarif -D <dir> copying that run's artifact (failing
-for a run given none). Unless a test gives its own, main has one run, 21, whose semgrep line is the clean line CLEAN
+the first job meets an expired log, gh run download <run> -n l0-sarif -D <dir> copying that run's artifact (failing
+for a run given none), and gh api's compare of main with a head gh pr view gives
+(`repos/{owner}/{repo}/compare/main...<head> --jq .merge_base_commit.sha`, as `merge_base` asks) with the merge base
+the test gives (failing for "error"), by default the head of every run of main, so no line says the Reference run is
+of another commit. Unless a test gives its own, main has one run, 21, whose semgrep line is the clean line CLEAN
 holds, so a test whose pull request's semgrep line is that one prints CHANGE (the Change run, 1, read from
 the L0 check's link) and REFERENCE under it and downloads nothing, and the tests of the Reference run read the lines
 under the semgrep line (`_under_semgrep`). Successive calls of a kind take the next answer, the last one ever after; it
@@ -1323,3 +1326,49 @@ calls `advisory_facts.pip_download(line, where, python=...)` with a stand-in for
 and the requirements file it is given, and relies on the flags `-d` and `-r` naming the download directory and that
 file; and `advisory_facts.fetch_json(url)` on URLs it refuses before opening them, with the urlopen of urllib.request
 (looked up there when it is called) replaced by one that answers `{}`.
+
+## Checkout locking, evaluation and deployment
+
+- `test_check_local.py` redirects `check_local.CHECK_LOCK` into a temporary directory. Its nested invocation uses
+  different log parents to exercise checkout exclusion independently of the neighbouring pid check.
+- `test_pin_provenance.py` replaces the manifest lookup and varies the age written by the fake Trivy per registry.
+- `test_tool_integrity.py` records `mara.mlbom.verify_signature` and the pipeline's window request in order.
+  `test_ml_bom.py` substitutes only the verifier for deployment, using a temporary directory of synthetic weights.
+- `test_process_group.py` passes a short timeout to `mara.process_group.run_child`. `test_model_eval.py` checks
+  which keys cross into each child through `mara.model_eval.prepare`.
+
+## Supply chain and deployment
+
+- `test_supply_chain.py` reads `supply_chain.inventory` and `supply_chain.exceptions` with locks and temporary exceptions.
+  It records the arguments of `verify_wheel.verify` through subprocess.run. The Linux test calls `eval_sandbox.isolated`
+  with a dedicated output directory when MARA_TEST_BWRAP is set to 1.
+- `test_ml_bom.py` calls `ml_bom.cmd_verify_deployment` with a temporary baseline and substitutes the signature verifier.
+
+## Citation and gate measurements
+
+- `test_panel_integrity.py` uses the fake panel to distinguish the reviewer's batch, a derived context item and the
+  full verification context. Its matrix uses the same votes for jury scoring and pooled alpha.
+- `test_review_quality.py` compares a registered selection with a bundle before calibration and a report afterwards.
+  The command test sets MARA_HOME to a temporary workspace and reads JSON from standard output.
+
+## Registered reviews and scanner controls
+
+- tests/test_calibration_run.py registers temporary live samples before exercising the endpoint and credential checks.
+- tests/test_supply_chain.py checks process options through subprocess.run and exercises prlimit on Linux.
+- tests/test_tool_evidence.py keeps incomplete alerts in results and checks corroborating_results separately.
+
+## Exchange reservations and recovery
+
+- `test_operations.py` seats a fake panel and interrupts `ballot_round.run` before the first ballot. It runs
+  a fresh pipeline with the same checkpoint and checks the calls that reached the panel.
+- It substitutes `mlbom.verify_signature` for a synthetic signed deployment and tests hashes and baseline drift on disk.
+
+## Release gate and exchange reservations
+
+- `test_release_safety.py` uses a mock HTTP transport, temporary recovery journals, synthetic approval evidence and a timed child.
+  Its clock and process tests require POSIX. The fake panel supplies a quote with counterevidence.
+
+## Protected recovery and release approval
+
+tests/test_assurance.py exercises journal.account, recovery.close_job, safe_input, attestation and release_evidence.
+It substitutes the Trivy cache record for the agreement check. Run the suite with and without the security extra to cover both dependency paths.

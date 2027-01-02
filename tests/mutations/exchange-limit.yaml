@@ -28,12 +28,12 @@ mutations:
   - name: a review with a limit runs its providers outside it
     file: src/mara/pipeline.py
     caught_by: tests/test_exchange_limit.py::test_a_limit_the_review_stays_within_changes_nothing
-    old: '        if self.budget.limit is not None:'
+    old: '        if self.budget.limit is not None or controlled:'
     new: '        if False:'
   - name: the reviewer round is asked in part
     file: src/mara/pipeline.py
     caught_by: tests/test_exchange_limit.py::test_a_review_whose_context_and_reviewer_calls_would_pass_the_limit_makes_none_of_them
-    old: '        over_limit = not egress.blocked and not self.budget.covers(planned)'
+    old: '        over_limit = not egress.blocked and not (controls and controls.resuming) and not self.budget.covers(planned)'
     new: '        over_limit = False'
   - name: the context agent is not counted with the reviewer round
     file: src/mara/reviewer_round.py

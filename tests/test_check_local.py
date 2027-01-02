@@ -29,11 +29,12 @@ POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="the account's h
 
 
 @pytest.fixture(autouse=True)
-def _no_environment_or_branch_warnings(monkeypatch):
+def _no_environment_or_branch_warnings(monkeypatch, tmp_path):
     """main warns when this interpreter's environment differs from its dev requirements (venv_drift), and when the
     change since --base changes a file that may take a version with no CHANGELOG row (unversioned); a test of
     another part of the summary is not to see those warnings, whatever environment or branch runs it; nor is main to
     link .mara-tools into the checkout that runs the tests (share_tools)."""
+    monkeypatch.setattr(check_local, "CHECK_LOCK", tmp_path / "checkout.lock")
     monkeypatch.setattr(check_local, "venv_drift", lambda: (None, []))
     monkeypatch.setattr(check_local, "unversioned", lambda base, root: [])
     monkeypatch.setattr(check_local, "share_tools", lambda root: "")
@@ -746,3 +747,19 @@ def test_the_3_11_environment_is_built_from_the_dev_closure_and_again_only_when_
     assert check_local.py311_python("/py311") == venv / "bin" / "python" and len(made) == 1, "the stamp matches: reused"
     reqs.write_text("pyyaml==6.0.4\n", encoding="utf-8")
     assert check_local.py311_python("/py311") == venv / "bin" / "python" and len(made) == 2, "the closure changed: rebuilt"
+
+
+def test_checkout_excludes_another_run_with_unrelated_log_paths(tmp_path, monkeypatch):
+    first, second = tmp_path / "one" / "run", tmp_path / "two" / "run"
+    monkeypatch.setattr(check_local, "ROOT", tmp_path)
+    results = []
+
+    def run(args):
+        if args.logs == first:
+            results.append(check_local.main(["--logs", str(second)]))
+        return 0
+
+    monkeypatch.setattr(check_local, "_run", run)
+    assert check_local.main(["--logs", str(first)]) == 0
+    assert results == [2] and not second.exists()
+    assert check_local.main(["--logs", str(second)]) == 0

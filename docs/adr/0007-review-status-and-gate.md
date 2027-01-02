@@ -64,3 +64,15 @@ Amended 2026-11-30: the gate no longer blocks on a tier C finding for being tier
 - **Let `GatePolicy` read the tightening from the config itself:** rejected. The jury outcome and the gate would each compute the tightening, which is the split this change removes.
 - **Move the tightening out of `human_queue_out` now:** not done. It is tied to the queue and its backlog, and moving it belongs with the work on the queue's identity.
 - **With no dimensions, give a null overall score, or keep 0.0:** rejected. Null would make a complete review without a score, a state the glossary does not define; 0.0 reads as a score of zero.
+
+Amended 2027-01-02. A refusal by any exchange budget control also sets `exchange_limit_reached`.
+The report's `execution.refused` distinguishes deadline, circuit, model, tokens, cost, overrun and exchanges.
+A recovery journal restores reservations and replies only. A new review process repeats preflight and scoring.
+
+Amended 2027-01-02: model identity conflicts also make the review incomplete (docs/adr/0005-jury-outcome.md).
+A POSIX CLI deadline may stop the review before there is a report. The published report checks still apply.
+
+### Amendment 2027-01-02
+
+Release approval requires separately verified build and approval signatures, recent raw observations and a matching governance history.
+A successful review alone gives no authority to release. An interrupted protected publication requires reconciliation before another attempt.

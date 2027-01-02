@@ -69,7 +69,7 @@ mutations:
     caught_by: tests/test_model_eval.py::test_a_signal_to_model_eval_run_stops_the_garak_it_runs_and_its_group
     old: |2-
                       print(f"+ [{fam}] {me.shell_line(inv)}")
-                      rc |= process_group.run_child(argv, env=env).returncode
+                      rc |= _evaluate(argv, env, timeout)
     new: |2-
                       print(f"+ [{fam}] {me.shell_line(inv)}")
                       rc |= subprocess.run(argv, env=env).returncode

@@ -55,7 +55,7 @@ class _ContextItemRaw(BaseModel):
     name: str = Field(max_length=80)
     technology: str = Field(default="", max_length=80)
     file: str
-    line: int = Field(ge=1)
+    line: int = Field(ge=1, strict=True)
     quote: str = Field(min_length=3, max_length=400)
 
     @field_validator("file")
@@ -137,6 +137,7 @@ def _context_call(provider: Provider, ctx: RepoContext) -> tuple[list[ContextIte
             if not isinstance(arr, list):
                 invalid += 1
                 continue
+            invalid += sum(not isinstance(x, dict) for x in arr)
             raw.extend((kind, x) for x in arr if isinstance(x, dict))
         items: list[ContextItem] = []
         for kind, x in raw:

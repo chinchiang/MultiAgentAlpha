@@ -113,7 +113,7 @@ def _group_running(proc: subprocess.Popen[Any]) -> bool:
 
 
 def run_child(argv: Sequence[str], *, capture_output: bool = False, grace: float = STOP_GRACE_SECONDS,
-              **popen: Any) -> subprocess.CompletedProcess[Any]:
+              timeout: float | None = None, **popen: Any) -> subprocess.CompletedProcess[Any]:
     """Run `argv` to its end in a process group of its own and return it as subprocess.run does (`capture_output`, and
     every other keyword subprocess.Popen takes, as there). In the main thread, a SIGTERM or SIGINT to this process sends
     SIGTERM to the child's group (terminate) and, `grace` seconds after the first such signal, SIGKILL to what of the
@@ -125,7 +125,8 @@ def run_child(argv: Sequence[str], *, capture_output: bool = False, grace: float
     child's pipes are no longer read: a process that left the group (setsid) and holds them cannot keep this process
     waiting. Any other exception out of the wait (an error reading its pipes, say) stops the child too (stop, with
     `grace`), then propagates; subprocess.run kills its child in that case. The handlers that were there before are put
-    back either way. In another thread no handler is installed."""
+    back either way. In another thread no handler is installed. A timeout in seconds kills the group and raises TimeoutExpired."""
+    deadline = None if timeout is None else time.monotonic() + timeout
     if capture_output:
         popen.setdefault("stdout", subprocess.PIPE)
         popen.setdefault("stderr", subprocess.PIPE)
@@ -156,6 +157,9 @@ def run_child(argv: Sequence[str], *, capture_output: bool = False, grace: float
                     out, err = proc.communicate(timeout=_POLL_SECONDS)
                     break
                 except subprocess.TimeoutExpired:
+                    if timeout is not None and deadline is not None and not received and time.monotonic() >= deadline:
+                        kill(proc)
+                        raise subprocess.TimeoutExpired(_named(argv), timeout) from None
                     if received and killed_at is None and time.monotonic() - received[0][1] >= grace:
                         kill(proc)
                         killed_at = time.monotonic()

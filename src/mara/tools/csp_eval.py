@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .runner import tool_env, tools_dir
+from .runner import limited_command, tool_env, tools_dir
 from .sarif import ToolResult
 
 if TYPE_CHECKING:
@@ -188,7 +188,8 @@ def evaluate(policies: list[CspPolicy], *, driver: Path, node: str,
     or (None, note) when the driver could not be run or its output was unusable."""
     request = json.dumps({"policies": [{"id": i, "policy": p.policy} for i, p in enumerate(policies)]})
     try:
-        cp = subprocess.run([node, str(driver), "-"], input=request, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        cmd = limited_command([node, str(driver), "-"], timeout)
+        cp = subprocess.run(cmd, input=request, capture_output=True, text=True, encoding="utf-8", errors="replace",
                             timeout=timeout, check=False, cwd=str(driver.parent), env=tool_env())
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, f"failed: {e}"

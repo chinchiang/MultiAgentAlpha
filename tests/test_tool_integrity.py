@@ -222,3 +222,22 @@ def test_the_signing_key_is_pinned_by_its_full_fingerprint(tmp_path, monkeypatch
     spec["verify"] = {**spec["verify"], "gpg_fingerprint": FPR[-16:]}
     with pytest.raises(it.InstallError, match="40-hex fingerprint"):
         it.verify_commit_gpg("semgrep-rules", spec, tmp_path, tmp_path)
+
+
+@pytest.mark.parametrize("verified", [False, True])
+def test_signature_precedes_even_the_context_window_request(tmp_path, monkeypatch, verified):
+    from mara import mlbom
+    from mara.pipeline import Pipeline
+
+    events = []
+    cfg = _sig_cfg(tmp_path / "bom", tmp_path / "bundle")
+    pipe = Pipeline(cfg, mock_fixtures=str(ROOT / "fixtures" / "mock-responses"), out_dir=tmp_path / "out")
+    monkeypatch.setattr(mlbom, "verify_signature", lambda cfg, root: (events.append("verify") or verified, "invalid"))
+    monkeypatch.setattr(pipe, "_context_windows", lambda ctx: events.append("windows"))
+    report = pipe.run(ROOT / "fixtures" / "vuln-sample", sarif_dir=ROOT / "fixtures" / "vuln-sample-sarif", provider_mode="mock")
+    assert events == (["verify", "windows"] if verified else ["verify"])
+    if not verified:
+        assert not report.gate_passed and report.overall_score is None
+        assert "ml_bom_signature_unverified" in report.incomplete_reasons
+        assert "source_egress_blocked_by_secret_preflight" not in report.incomplete_reasons
+        assert not report.findings

@@ -22,6 +22,7 @@ from .agents.context_agent import ContextView
 from .audit import Audit, Count, log_tags
 from .config import MaraConfig
 from .context.repo_map import RepoContext
+from .deadline import propagated
 from .identity import norm_path, same_place
 from .progress import Progress
 from .providers.base import Provider
@@ -89,7 +90,7 @@ def _review(ctx: RepoContext, context_view: ContextView | None, *, cfg: MaraConf
 
     if len(reviewers) > 1 and batches and cfg.dimensions:
         with ThreadPoolExecutor(max_workers=len(reviewers)) as pool:
-            by_reviewer = dict(zip(reviewers, pool.map(_ask_reviewer, reviewers), strict=True))
+            by_reviewer = dict(zip(reviewers, pool.map(propagated(_ask_reviewer), reviewers), strict=True))
     else:
         by_reviewer = {name: _ask_reviewer(name) for name in reviewers}
     raw: list[Finding] = []

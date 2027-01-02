@@ -60,6 +60,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from mara import process_group  # noqa: E402
 from mara.audit import ROLES, failed_calls, read  # noqa: E402
 from mara.config import load_config  # noqa: E402
+from mara.review_quality import check_calibration  # noqa: E402
 from mara.review_status import egress_blocked  # noqa: E402
 from mara.tools import runner  # noqa: E402
 from mara.workspace import Workspace, resolve  # noqa: E402
@@ -147,6 +148,11 @@ def main() -> int:
     samples = sorted(p for p in a.samples_dir.iterdir() if p.is_dir())
     if not samples:
         print(f"ERROR: no samples under {a.samples_dir}", file=sys.stderr)
+        return 2
+    try:
+        check_calibration(ws.root, samples, live=a.mode == "live")
+    except (OSError, ValueError):
+        print("ERROR: invalid partition manifest or non-calibration snapshot", file=sys.stderr)
         return 2
     # the secret preflight (mara.review_status.secret_preflight) blocks live source egress unless gitleaks ran: a run
     # whose gitleaks would not run would review every sample without any model seeing it

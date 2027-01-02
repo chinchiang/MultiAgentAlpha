@@ -30,3 +30,9 @@ stays 6, and no other counter of a discarded retry attempt is recorded.
 - **Move the retry loop into the module now:** rejected. The loop belongs to the ballot round, and the module's interface would have to take callables only to give them up again.
 - **Fix the context canary counters and the item totals in a pull request of their own first:** rejected. The exchange version would rise twice for one rework.
 - **A golden `bias_audit` file as a permanent test:** rejected. It would be regenerated on every intended counter change and stop checking anything; the before-and-after comparison is made once, for this change.
+
+## Amendment for exchange version 9
+
+A reviewer citation must match the reviewed content and be visible in the batch or a context item shown to that dimension.
+The same full bundle can now yield more unverified findings. An invalid citation shape counts as an invalid item.
+Compare refusal, invalid item and citation rates within the same version.

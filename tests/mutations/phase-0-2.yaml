@@ -1,0 +1,46 @@
+focused:
+  - tests/test_check_local.py::test_checkout_excludes_another_run_with_unrelated_log_paths
+  - tests/test_pin_provenance.py::test_download_tries_another_registry_when_the_first_database_is_stale
+  - tests/test_tool_integrity.py::test_signature_precedes_even_the_context_window_request
+  - tests/test_model_eval.py::test_evaluation_receives_only_its_credentials
+  - tests/test_process_group.py::test_a_timeout_stops_the_child_instead_of_waiting_for_it
+  - tests/test_ml_bom.py::test_deployment_requires_signed_revision_and_matching_files
+  - tests/test_ml_bom.py::test_repository_bom_is_pending_but_valid_and_governance_g7_says_why
+mutations:
+  - name: a checkout admits a concurrent run with a different log parent
+    file: scripts/check_local.py
+    caught_by: tests/test_check_local.py::test_checkout_excludes_another_run_with_unrelated_log_paths
+    old: '    with CHECK_LOCK.open("a+b") as lock:'
+    new: '    with CHECK_LOCK.with_name(a.logs.parent.name + ".lock").open("a+b") as lock:'
+  - name: a stale registry wins before a fresh one
+    file: scripts/trivy_db.py
+    caught_by: tests/test_pin_provenance.py::test_download_tries_another_registry_when_the_first_database_is_stale
+    old: 'if age is None or not -tdb.MAX_CLOCK_SKEW_HOURS <= age <= cfg["max_age_hours"]:'
+    new: 'if age is None or age < -tdb.MAX_CLOCK_SKEW_HOURS:'
+  - name: a failed signature allows the model rounds
+    file: src/mara/pipeline.py
+    caught_by: tests/test_tool_integrity.py::test_signature_precedes_even_the_context_window_request
+    old: '        if signed is False:'
+    new: '        if False:'
+  - name: every credential of the host reaches the evaluation
+    file: src/mara/model_eval.py
+    caught_by: tests/test_model_eval.py::test_evaluation_receives_only_its_credentials
+    old: '    return {name: value for name, value in environ.items() if name in names}'
+    new: '    return dict(environ)'
+  - name: a timed child can run indefinitely
+    file: src/mara/process_group.py
+    caught_by: tests/test_process_group.py::test_a_timeout_stops_the_child_instead_of_waiting_for_it
+    error: Failed
+    old: '    deadline = None if timeout is None else time.monotonic() + timeout'
+    new: '    deadline = None'
+  - name: a deployment accepts a different source revision
+    file: src/mara/mlbom.py
+    caught_by: tests/test_ml_bom.py::test_deployment_requires_signed_revision_and_matching_files
+    error: Failed
+    old: '    if not any(tokens[-2:] == ["revision", revision] for tokens in revisions):'
+    new: '    if not revisions:'
+  - name: G-7 accepts a failed signature check
+    file: scripts/governance_check.py
+    caught_by: tests/test_ml_bom.py::test_repository_bom_is_pending_but_valid_and_governance_g7_says_why
+    old: '    if not verified:'
+    new: '    if False:'

@@ -18,8 +18,12 @@ mutations:
   - name: governance_check refuses a missing workspace with exit 1, the exit of a failing check
     file: scripts/governance_check.py
     caught_by: tests/test_governance_check.py::test_main_refuses_a_mara_home_that_names_no_directory_with_exit_2_and_writes_no_out_file
-    old: '        return 2'
-    new: '        return 1'
+    old: |2-
+              print(error, file=sys.stderr)
+              return 2
+    new: |2-
+              print(error, file=sys.stderr)
+              return 1
   - name: a MARA_HOME naming a file is taken for a workspace
     file: scripts/governance_check.py
     caught_by: tests/test_governance_check.py::test_main_refuses_a_mara_home_that_names_no_directory_with_exit_2_and_writes_no_out_file

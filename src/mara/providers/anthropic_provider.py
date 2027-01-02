@@ -98,7 +98,10 @@ class AnthropicProvider(Provider):
 
     def complete(self, *, system: str, user: str, schema: dict, role: str, max_tokens: int = MAX_TOKENS) -> RawReply:
         try:
-            with self.client.messages.stream(**self._request(system=system, user=user, schema=schema, max_tokens=max_tokens)) as stream:
+            from .attempt import current
+
+            client = self.client.with_options(max_retries=0) if current.get() else self.client
+            with client.messages.stream(**self._request(system=system, user=user, schema=schema, max_tokens=max_tokens)) as stream:
                 msg = stream.get_final_message()
         except anthropic.RateLimitError:
             raise RuntimeError("provider_rate_limited") from None

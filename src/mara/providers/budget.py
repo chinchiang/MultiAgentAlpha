@@ -18,6 +18,7 @@ from __future__ import annotations
 import threading
 
 from .base import Provider, RawReply
+from .controls import Controls
 
 LIMIT_REACHED = "provider_exchange_limit_reached"  # a code of the shape mara.exchange.PROVIDER_ERROR_RE lets through
 
@@ -27,6 +28,7 @@ class ExchangeBudget:
     calls turned away after the limit was reached."""
 
     def __init__(self, limit: int | None) -> None:
+        self.controls: Controls | None = None
         self.limit = limit
         self.used = 0
         self.refused = 0
@@ -74,6 +76,8 @@ class Limited(Provider):
         return self.inner.context_window()
 
     def complete(self, *, system: str, user: str, schema: dict, role: str, max_tokens: int | None = None) -> RawReply:
+        if self.budget.controls:
+            return self.budget.controls.call(self.inner, system, user, schema, role, max_tokens)
         if not self.budget.take():
             raise RuntimeError(LIMIT_REACHED)
         if max_tokens is None:

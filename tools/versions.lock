@@ -152,13 +152,13 @@ tools:
       method: npm-integrity   # registry metadata carries no artifact signature for the tarball itself (checked 2026-10-01)
 
   semgrep:
-    version: 1.179.0
+    version: 1.190.0
     kind: pip
     homepage: https://github.com/semgrep/semgrep
     license: LGPL-2.1
     requirements: tools/semgrep-requirements.txt
     verify:
-      method: pip-hashes   # PyPI publishes no PEP 740 provenance for semgrep (checked 2026-09-12)
+      method: pip-hashes   # 1.190.0 wheel attestation verified at upgrade (docs/tools-provenance.md)
 
   # Rules for semgrep. Not a binary: a checkout of semgrep/semgrep-rules at a pinned commit, from which only
   # the `paths` below (the security rulesets for the languages MARA reviews) are ever passed to semgrep.

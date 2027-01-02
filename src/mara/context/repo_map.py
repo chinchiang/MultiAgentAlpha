@@ -142,7 +142,9 @@ _FENCE_TAG = re.compile(r"<(?=/?\s*(?:file|untrusted_repository_data|derived_dat
 
 def fence_safe(text: str) -> str:
     """`text` with every prompt fence tag defused (`<file` -> `&lt;file`, `</untrusted_repository_data` -> ...)."""
-    return _FENCE_TAG.sub("&lt;", text)
+    from ..evidence_checks import visible
+
+    return _FENCE_TAG.sub("&lt;", visible(text))
 
 
 @dataclass
@@ -429,12 +431,17 @@ def _run_git(root: Path, *args: str, text: bool = True) -> subprocess.CompletedP
     UTF-8 (what git writes), not the locale code page: on a cp950 host a non-ASCII path came back
     garbled or failed to decode. It runs under GIT_SAFE_CONFIG and GIT_SAFE_VARS, whatever the config of `root`
     says."""
-    env = {**os.environ, **git_safe_env(os.environ)}
+    keep = {"PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_INDEX_FILE", "GIT_CONFIG_COUNT", "XDG_CONFIG_HOME"}
+    parent = {k: v for k, v in os.environ.items() if k in keep or k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
+    env = {**parent, **git_safe_env(parent)}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    isolation: dict = {"stdin": subprocess.DEVNULL, "close_fds": True}
     try:
         if text:
             return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False, timeout=GIT_TIMEOUT,
-                                  encoding="utf-8", errors="replace", env=env)
-        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False, timeout=GIT_TIMEOUT, env=env)
+                                  encoding="utf-8", errors="replace", env=env, **isolation)
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False, timeout=GIT_TIMEOUT, env=env, **isolation)
     except (subprocess.TimeoutExpired, OSError):
         return None
 

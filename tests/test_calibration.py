@@ -619,7 +619,11 @@ def test_live_calibration_takes_runs_whose_replies_were_refused_or_truncated_and
 
     run = live_report("gemini", "gemini", audit={"reviewer_calls[gemini]": 55, "reviewer_refusals": 11, "reviewer_refusals[gemini]": 11,
                                               "judge_truncations[gemini]": 2, "canary_echoes[gemini]": 1, "reviewer_errors[gemini]": 0})
-    calibrate_live(tmp_path, monkeypatch, [("s1", run, [])])
+    run["target_id"] = "one"
+    run["coverage"]["content_hash"] = "hash"
+    folder = calibrate_live(tmp_path, monkeypatch, [("s1", run, [])])
+    (folder / "partitions.json").write_text(json.dumps([dict(sample="s1", project="one", split="calibration",
+                                                            target_id="one", revision="rev", content_hash="hash")]))
     assert calibrate.main() == 0
 
 

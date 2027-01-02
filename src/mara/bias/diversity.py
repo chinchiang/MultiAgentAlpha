@@ -10,6 +10,37 @@ from ..config import MaraConfig, ModelSpec
 from ..schemas import Finding, JudgeVote, ModelFamily
 
 
+def identity_conflicts(manifest: list[dict]) -> set[str]:
+    """Live families sharing a configured or served model, or seeing multiple versions on one seat."""
+    import unicodedata
+
+    def canonical(name: str) -> str:
+        return "".join(c for c in unicodedata.normalize("NFKC", name) if unicodedata.category(c) != "Cf").strip().casefold()
+
+    owners: dict[str, set[str]] = {}
+    conflicts: set[str] = set()
+    for entry in manifest:
+        if entry.get("type") == "mock":
+            continue
+        family = entry["family"]
+        served = {canonical(name) for name in entry.get("served_models", []) if name.strip()}
+        configured = canonical(entry["model"])
+        for field in ("deployment", "weights"):
+            if entry.get(field):
+                owners.setdefault(field + ":" + canonical(entry[field]), set()).add(family)
+        host = entry.get("host") if not (entry.get("deployment") and entry.get("weights")) else None
+        if host:
+            owners.setdefault("host:" + host.lower().rstrip("."), set()).add(family)
+        if entry.get("identity_missing") or "" in served or len(served) > 1 or not configured:
+            conflicts.add(family)
+        for name in served | {configured}:
+            owners.setdefault(name, set()).add(family)
+    for families in owners.values():
+        if len(families) > 1:
+            conflicts.update(families)
+    return conflicts
+
+
 def not_independent_of(findings: list[Finding]) -> dict[str, set[ModelFamily]]:
     """The families not independent of each finding, by finding id: its `finder_families` and its
     `co_reporter_families`, which the reviewer round fills (mara.reviewer_round; docs/adr/0011-claim-identity.md). Who

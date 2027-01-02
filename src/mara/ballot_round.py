@@ -19,6 +19,7 @@ from .bias.blinding import blinded_batches
 from .bias.diversity import not_independent_of, pick_independent
 from .config import MaraConfig
 from .context.repo_map import MAX_TOTAL_CHARS, RepoContext, bundle_cost
+from .deadline import propagated
 from .progress import Progress
 from .providers.base import Provider
 from .schemas import Finding, JudgeVote, ModelFamily, RedTeamNote, SkepticVerdict
@@ -167,7 +168,7 @@ class _Round:
 
         if len(plans) > 1:
             with ThreadPoolExecutor(max_workers=len(plans)) as pool:
-                results = list(pool.map(_run_group, plans))
+                results = list(pool.map(propagated(_run_group), plans))
         else:
             results = [_run_group(p) for p in plans]
         verdicts: list[SkepticVerdict] = []
@@ -210,7 +211,7 @@ class _Round:
 
         if len(plans) > 1:
             with ThreadPoolExecutor(max_workers=len(plans)) as pool:
-                results = list(pool.map(_run_group, plans))
+                results = list(pool.map(propagated(_run_group), plans))
         else:
             results = [_run_group(p) for p in plans]
         notes: list[RedTeamNote] = []
@@ -281,7 +282,7 @@ class _Round:
 
         if len(plans) > 1:
             with ThreadPoolExecutor(max_workers=len(plans)) as pool:
-                results = list(pool.map(_run_judge, plans))
+                results = list(pool.map(propagated(_run_judge), plans))
         else:
             results = [_run_judge(p) for p in plans]
         for (_name, fam, self_ids, _chunks), judge_res in zip(plans, results, strict=True):

@@ -1,0 +1,35 @@
+focused: [tests/test_pr_checks.py]
+# the line scripts/pr_checks.py prints under the Reference run's when the Reference run's head is not the merge base of
+# the pull request's head with main, naming both, and the line saying the merge base could not be read (#862); each
+# mutation breaks one
+mutations:
+  - name: the merge base is not read
+    file: scripts/pr_checks.py
+    caught_by: tests/test_pr_checks.py::test_a_reference_run_whose_head_is_the_merge_base_is_said_nothing_of_it
+    old: '        base = merge_base(gh, head)'
+    new: '        base = run["headSha"]'
+  - name: the compare is not of the pull request's head
+    file: scripts/pr_checks.py
+    caught_by: tests/test_pr_checks.py::test_a_reference_run_whose_head_is_the_merge_base_is_said_nothing_of_it
+    old: 'compare/main...{head}"'
+    new: 'compare/main...main"'
+  - name: the merge base is read with gh's newline
+    file: scripts/pr_checks.py
+    caught_by: tests/test_pr_checks.py::test_a_reference_run_whose_head_is_the_merge_base_is_said_nothing_of_it
+    old: '"--jq", ".merge_base_commit.sha").strip()'
+    new: '"--jq", ".merge_base_commit.sha")'
+  - name: a Reference run not of the merge base is said nothing of
+    file: scripts/pr_checks.py
+    caught_by: tests/test_pr_checks.py::test_a_reference_run_whose_head_is_not_the_merge_base_is_said_with_both_commits_before_the_hits
+    old: '        if base != ref_head:'
+    new: '        if base != base:'
+  - name: the line names the Reference run's head as the merge base
+    file: scripts/pr_checks.py
+    caught_by: tests/test_pr_checks.py::test_a_reference_run_whose_head_is_not_the_merge_base_is_said_with_both_commits_before_the_hits
+    old: 'not of the merge base {base[:12]} of the '
+    new: 'not of the merge base {ref_head[:12]} of the '
+  - name: a merge base that cannot be read stops the run
+    file: scripts/pr_checks.py
+    caught_by: tests/test_pr_checks.py::test_a_merge_base_that_cannot_be_read_is_said_and_leaves_the_exit
+    old: "        base = merge_base(gh, head)\n    except subprocess.CalledProcessError as e:"
+    new: "        base = merge_base(gh, head)\n    except OSError as e:"

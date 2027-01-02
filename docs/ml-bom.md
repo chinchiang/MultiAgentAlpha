@@ -12,7 +12,7 @@ the prototype does it and why every entry is still pending in this repository.
 | piece | role |
 |---|---|
 | `sbom/models.yaml` | manifest the platform team fills: one entry per self-hosted model (`model_id` = the `model` field in `config/mara.yaml`), official source, licence, format, serving stack, signature method, per-file SHA-256 |
-| `scripts/ml_bom.py` | `hash-dir`, `registry-hashes`, `build`, `validate`, `verify`, `verify-signature`, `sign-command`, `check` |
+| `scripts/ml_bom.py` | `hash-dir`, `registry-hashes`, `build`, `validate`, `verify`, `verify-deployment`, `verify-signature`, `sign-command`, `check` |
 | `src/mara/mlbom.py` | the library behind the script, policy P7, the pipeline's audit entry and governance check G-7 |
 | `sbom/ml-bom.cdx.json` | the ML-BOM built from the manifest (committed; CI rebuilds it and fails on drift) |
 | `src/mara/groundtruth/cyclonedx/` | vendored CycloneDX 1.6 JSON schema (`bom-1.6.schema.json`, `spdx.schema.json`, `jsf-0.82.schema.json`) used by `validate` and the tests |
@@ -99,12 +99,18 @@ hashing a directory and when they appear in a BOM, so a BOM cannot bless a pickl
    `verify` re-hashes the directory and reports files missing on disk, files not in the BOM, hash
    mismatches and a component digest that no longer matches its own file list.
 
+Before serving, the deployment job runs `scripts/ml_bom.py verify-deployment` with its `--config`, `--model-id`,
+`--revision` and `--weights`. Supply the revision independently from the deployment record. Both enforcement flags
+must be on. Keep the successful JSON output beside the gateway deployment record and refuse promotion on any
+failure. This checks files on the inference host. It cannot attest which files a remote gateway has loaded.
+
 ## 4. What the review records
 
 The pipeline reads the BOM at start-up and writes one entry per self-hosted model into the report's
 `ml_bom` (model id, status, component name and version, digest), and with `require_signature` the
-verification result into its `ml_bom_signature`; `report.md` shows both under "Model provenance". A report therefore states which weights, by hash, produced it once the
-BOM is complete, and says `pending` until then.
+verification result into its `ml_bom_signature`; `report.md` shows both under "Model provenance". The digest identifies the declared weights. When a signature is
+required, verification precedes even the context window request. Failure skips the model rounds and leaves an
+incomplete review. G-7 requires both enforcement flags and a verified signature for self-hosted models.
 
 ## 5. Why the entries are pending here
 
@@ -151,3 +157,21 @@ policy P7 in its three states, governance G-7 on this repository (FAIL naming th
 `glm`, whose entry is pending, and the procedure to complete it; the BOM also still lists the pending
 DeepSeek-V3.2 and Nemotron 3 Super entries of the former panel) and on a repository with a complete BOM
 (PASS), and the pipeline's audit entry.
+
+## Deployment drift checks
+
+On a trusted inference host, run the following after approval and before each restart. Supply MODEL and REVISION
+from the release record. Freeze the weights directory during verification and keep it immutable while serving.
+
+```bash
+python scripts/ml_bom.py verify-deployment --config "$CONFIG" --model-id "$MODEL" --revision "$REVISION" \
+  --weights "$WEIGHTS" --save-baseline "$RECORD"
+python scripts/ml_bom.py verify-deployment --config "$CONFIG" --model-id "$MODEL" --revision "$REVISION" \
+  --weights "$WEIGHTS" --baseline "$RECORD"
+```
+
+The first command creates a record once. Store it read-only outside the model directory with the signed release.
+The second re-verifies the signature, model ID, revision and files, then compares both digests against that record.
+On nonzero exit, stop promotion and alert the deployment owner. For rollback, restore the previous immutable
+directory, signed BOM and approved record, repeat the comparison and check the serving gateway's version before routing traffic.
+A local file check cannot observe a remote server's memory. Record the gateway check separately.

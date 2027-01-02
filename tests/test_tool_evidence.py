@@ -97,13 +97,12 @@ def test_an_alert_corroborates_at_the_same_place_for_the_same_weakness_from_a_to
     assert corroborates(moved, hit()), "any of the finding's places"
 
 
-def test_today_an_incomplete_scan_can_still_corroborate():
-    """semgrep's scan did not complete, so the vulnerabilities dimension has no tier A - yet its alert still
-    corroborates a finding there. A follow-up of the tool evidence rework decides whether it should; this test pins
-    today's rule until then."""
+def test_incomplete_alert_is_kept_without_corroboration():
     evidence = ToolEvidence(runs=[ToolRun("semgrep", False, [SQL], "scanner_incomplete")])
     assert not evidence.ran_for("vulnerabilities")
-    assert corroborates(finding(), evidence.results)
+    assert evidence.results == [SQL]
+    assert not corroborates(finding(), evidence.corroborating_results)
+    assert corroborates(finding(), ToolEvidence([ToolRun("semgrep", True, [SQL])]).corroborating_results)
 
 
 @pytest.mark.parametrize("sarif_dir", [None, ROOT / "fixtures" / "vuln-sample-sarif"],

@@ -1,0 +1,74 @@
+focused:
+  - tests/test_supply_chain.py::test_mismatched_scope
+  - tests/test_supply_chain.py::test_expired
+  - tests/test_supply_chain.py::test_lock_inventory
+  - tests/test_supply_chain.py::test_wheel_hash
+  - tests/test_supply_chain.py::test_proof_checks_publisher_and_predicate
+  - tests/test_supply_chain.py::test_network_and_limits
+  - tests/test_ml_bom.py::test_verified_deployment_drift
+  - tests/test_supply_chain.py::test_managed_interpreter_alias
+  - tests/test_supply_chain.py::test_inventory_delta
+  - tests/test_supply_chain.py::test_normalized_names
+mutations:
+  - name: the scanner scopes disagree
+    file: scripts/supply_chain.py
+    caught_by: tests/test_supply_chain.py::test_mismatched_scope
+    old: '    if expected != actual:'
+    new: '    if False:'
+    error: Failed
+  - name: an expired exception remains active
+    file: scripts/supply_chain.py
+    caught_by: tests/test_supply_chain.py::test_expired
+    old: ' or until < today:'
+    new: ':'
+    error: Failed
+  - name: the desktop closure is omitted
+    file: scripts/supply_chain.py
+    caught_by: tests/test_supply_chain.py::test_lock_inventory
+    old: 'for lock in sorted(tools.glob("*requirements*.txt")):'
+    new: |-
+      for lock in sorted(tools.glob("*requirements*.txt")):
+              if lock.name.startswith("desktop"):
+                  continue
+  - name: a wheel has the wrong hash
+    file: scripts/verify_wheel.py
+    caught_by: tests/test_supply_chain.py::test_wheel_hash
+    old: '        if hashlib.file_digest(f, "sha256").hexdigest() != digest:'
+    new: '        if False:'
+    error: Failed
+  - name: the issuer is not pinned
+    file: scripts/verify_wheel.py
+    caught_by: tests/test_supply_chain.py::test_proof_checks_publisher_and_predicate
+    old: '"--certificate-oidc-issuer", ISSUER'
+    new: '"--certificate-oidc-issuer", "wrong"'
+  - name: the host network is shared
+    file: scripts/eval_sandbox.py
+    caught_by: tests/test_supply_chain.py::test_network_and_limits
+    old: '"--unshare-all", "--unshare-user"'
+    new: '"--share-net", "--unshare-user"'
+  - name: the memory limit is not applied
+    file: scripts/eval_sandbox.py
+    caught_by: tests/test_supply_chain.py::test_network_and_limits
+    old: f"--as={memory_mib * 1024 * 1024}"
+    new: '"--as=unlimited"'
+  - name: a changed deployment is allowed
+    file: scripts/ml_bom.py
+    caught_by: tests/test_ml_bom.py::test_verified_deployment_drift
+    old: '        if record != json.loads(baseline.read_text(encoding="utf-8")):'
+    new: '        if False:'
+    error: Failed
+  - name: the interpreter alias is missing
+    file: scripts/eval_sandbox.py
+    caught_by: tests/test_supply_chain.py::test_managed_interpreter_alias
+    old: '    while executable.is_symlink():'
+    new: '    if executable.is_symlink():'
+  - name: a changed component goes unreported
+    file: scripts/supply_chain.py
+    caught_by: tests/test_supply_chain.py::test_inventory_delta
+    old: 'if before[ref] != after[ref])'
+    new: 'if False)'
+  - name: dotted package names are counted twice
+    file: scripts/supply_chain.py
+    caught_by: tests/test_supply_chain.py::test_normalized_names
+    old: 're.sub(r"[-_.]+", "-", name.lower())'
+    new: 'name.lower()'

@@ -14,8 +14,8 @@ mutations:
   - name: an empty file is not a config with no keys
     file: src/mara/config.py
     caught_by: tests/test_policy.py::test_an_empty_file_names_the_fields_it_lacks
-    old: 'MaraConfig.model_validate(yaml.safe_load(fh) or {}, context='
-    new: 'MaraConfig.model_validate(yaml.safe_load(fh), context='
+    old: 'MaraConfig.model_validate(document or {}, context='
+    new: 'MaraConfig.model_validate(document, context='
   - name: an exception that is not about the file is reported as an invalid file
     file: src/mara/policy.py
     caught_by: tests/test_policy.py::test_an_exception_that_is_not_about_the_file_is_not_reported_as_one

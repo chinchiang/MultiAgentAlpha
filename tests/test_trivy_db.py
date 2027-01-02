@@ -204,3 +204,23 @@ def test_the_trivy_cache_the_environment_names_follows_one_rule_wherever_the_pro
     assert tdb.cache_dir(workspace=Workspace.from_env()) == home / "db-cache"
     monkeypatch.setenv("MARA_TRIVY_CACHE_DIR", str(tmp_path / "absolute-cache"))
     assert tdb.cache_dir(workspace=Workspace.from_env()) == tmp_path / "absolute-cache"
+
+
+def test_reuse_requires_fresh_verified_record(tmp_path):
+    import trivy_db
+
+    cache = tmp_path / "cache"
+    ref = "ghcr.io/example/data:2"
+    digest = "sha256:" + "b" * 64
+    tdb.db_path(cache).parent.mkdir(parents=True)
+    tdb.db_path(cache).write_bytes(b"fixture")
+    record = dict(repository=ref, downloaded_ref=f"ghcr.io/example/data@{digest}", manifest_digest=digest, provenance="digest",
+                  trivy_db_sha256=tdb.sha256_file(tdb.db_path(cache)))
+    for age in (4, 72):
+        record["metadata"] = {"UpdatedAt": _now_iso(age)}
+        tdb.metadata_path(cache).write_text(json.dumps(record["metadata"]))
+        tdb.record_path(cache).write_text(json.dumps(record))
+        assert trivy_db.reusable(cache, [ref], 48) == (age == 4)
+        assert not trivy_db.reusable(cache, ["other"], 48)
+        tdb.record_path(cache).write_text(json.dumps(dict(record, provenance="unverified")))
+        assert not trivy_db.reusable(cache, [ref], 48)

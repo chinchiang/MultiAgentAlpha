@@ -4,8 +4,8 @@ mutations:
   - name: git in the target runs under the target's own config
     file: src/mara/context/repo_map.py
     caught_by: tests/test_git_subprocess_bounds.py::test_a_program_the_targets_git_config_names_is_not_run
-    old: '    env = {**os.environ, **git_safe_env(os.environ)}'
-    new: '    env = {**os.environ}'
+    old: '    env = {**parent, **git_safe_env(parent)}'
+    new: '    env = {**parent}'
   - name: the fsmonitor setting left to the target
     file: src/mara/context/repo_map.py
     caught_by: tests/test_git_subprocess_bounds.py::test_a_program_the_targets_git_config_names_is_not_run

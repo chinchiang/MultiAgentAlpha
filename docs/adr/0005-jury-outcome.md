@@ -161,3 +161,26 @@ The persisted shape stays `ConsensusResult` in `report.json`, so retained report
   finders". That sentence now holds of a family it found or co-reported (GLOSSARY.md says what follows for such a
   family). Finder corroboration counts the finders alone, and tier B adds the finders alone to the families that voted
   for the finding, so a claim whose quote was not in the file is no second family's support.
+
+## Amendment for paired votes
+
+A judge family supplies one forward and one reverse presentation by the same model. Invalid pairs contribute no weight,
+severity or agreement. An absent independent seat requires a human decision even when the remaining judges meet quorum.
+A disagreement between valid presentations still counts as a position flip. Reports retain the ballots, counted families,
+invalid families, absent independent families and thresholds alongside the original jury outcome and any human resolution.
+
+## Amendment for evidence and identity
+
+Only a completed scan can supply corroboration. Keep all tool alerts for triage and review status under ADR 0010.
+An identity conflict removes the affected votes and requires a human decision even if quorum survives. An empty
+argument or opposing reachability and exploitability flags also require a human decision. The existing skeptic
+refutation rule stands. Reports retain the assessment and affected families. See docs/review-quality.md.
+
+Amended 2027-01-02: a shared configured endpoint host across live families, or a reply without served identity,
+also causes an identity conflict. A review with such a conflict is incomplete even without findings. A verified
+Python line that directly contradicts a supported claim pattern loses citation credit. The quorum rule stands.
+
+### Amendment 2027-01-02
+
+A signed serving receipt supplies deployment and weight identities. Sharing either across families defeats independence.
+A missing required receipt stops the live review. A reported model that differs from the receipt defeats the seat's independence.

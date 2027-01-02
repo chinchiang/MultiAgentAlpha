@@ -76,8 +76,9 @@ skipped, 1 otherwise, 2 when refused (below); the warnings change neither. Each 
 printed: a check's result line when the check ends, the rest when the run ends. So a run redirected to a file can be
 followed while it goes on. While it goes, a run holds its pid in the file pid of its logs directory, removed when it
 ends, whatever its exit, KeyboardInterrupt included; a run killed (SIGTERM, SIGKILL) leaves it, and a pid whose process
-has ended stops nothing. A run refuses, exit 2, before it makes its directory or runs a check, while a directory beside
-its own, or its own (in out/check-local/ by default, so the same checkout's), holds the pid of a process still alive,
+has ended stops nothing. The checkout lock in out/check-local.lock covers every log path.
+A run refuses with exit 2 if that lock is held. It also checks for a live pid from an older run in a directory beside
+its own or the directory itself (under out/check-local/ by default). A live pid also stops it
 with `ERROR: the run <dir> is still going (pid <pid>)` (busy); the pre-commit hook's run is refused so while a full run
 goes. A run in another checkout, a linked worktree's, is not seen, and on Windows no pid's life is read. A stopped run
 is waited for by that pid (docs/agents/pr-flow.md, "Rebuilding a branch").
@@ -99,6 +100,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+CHECK_LOCK = ROOT / "out" / "check-local.lock"
 TYPECHECK_VENV = ROOT / ".venv-typecheck"
 # the 3.12 closure the CI type-check job installs, in its order (the package itself goes in after the first two)
 TYPECHECK_REQUIREMENTS = ("tools/dev-requirements-py312.txt", "tools/build-requirements.txt", "tools/typecheck-requirements.txt")
@@ -194,7 +196,7 @@ OSV_SCANS = {
     "osv-runtime": ("--lockfile", "tools/bootstrap-requirements.txt", "--lockfile", "tools/dev-requirements.txt",
                     "--lockfile", "tools/dev-requirements-py312.txt", "--lockfile", "tools/dev-requirements-py313.txt",
                     "--lockfile", "tools/typecheck-requirements.txt", "--lockfile", "tools/build-requirements.txt",
-                    "--config", "tools/osv-scanner.toml"),
+                    "--lockfile", "tools/desktop-requirements.txt", "--config", "tools/osv-scanner.toml"),
     "osv-model-eval": ("--lockfile", "tools/model-eval-requirements.txt", "--config", "tools/osv-model-eval.toml"),
     "osv-cyberseceval": ("--lockfile", "tools/cyberseceval-requirements.txt", "--config", "tools/osv-cyberseceval.toml"),
     "osv-semgrep": ("--lockfile", "tools/semgrep-requirements.txt", "--config", "tools/osv-semgrep.toml"),
@@ -447,6 +449,27 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     a.only = list(dict.fromkeys(name for given in a.only or DEFAULT_CHECKS for name in GROUPS.get(given, (given,))))
     a.logs = a.logs or ROOT / "out" / "check-local" / dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
+    CHECK_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    # Hold one handle until even the pid has been removed. Never unlink the lock file:
+    # another process could otherwise lock a different inode in the same checkout.
+    with CHECK_LOCK.open("a+b") as lock:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            print(f"ERROR: cannot lock {CHECK_LOCK} for this checkout: {exc}", file=sys.stderr)
+            return 2
+        return _locked_run(a)
+
+
+def _locked_run(a: argparse.Namespace) -> int:
     if why := busy(a.logs):  # before the directory is made and any check runs
         print(f"ERROR: {why}", file=sys.stderr)
         return 2

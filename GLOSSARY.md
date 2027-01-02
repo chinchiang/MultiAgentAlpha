@@ -185,7 +185,7 @@ _中文_: 加權分數
 _Avoid_: consensus, weighted consensus, 共識分數, 加權共識 (the weighted score is one jury signal, not the agreement of the judges nor the jury outcome)
 
 **Lone judge family**:
-A judge family that votes, in both passes, the other way from every other judge family that votes on a finding (its independent judges whose replies were not voided). Policy P4 refuses judge weights under which a lone judge family decides the jury outcome; which sets of judges it reads, and when a vote decides, is in docs/adr/0015-lone-judge-family.md, and `mara.scoring.jury.lone_family_decisions` lists those decisions.
+A judge family that votes, in both passes, the other way from every other judge family that votes on a finding (every independent judge must supply a valid pair for an automatic decision). Policy P4 refuses judge weights under which a lone judge family decides the jury outcome; which sets of judges it reads, and when a vote decides, is in docs/adr/0015-lone-judge-family.md, and `mara.scoring.jury.lone_family_decisions` lists those decisions.
 _中文_: 單獨異議 judge 家族
 _Avoid_: dissenter, minority judge, outlier family (it is one family against all the others, not a minority of several)
 
@@ -381,6 +381,23 @@ _Avoid_: weekly report, private check, governance job (no workflow runs it)
 
 ## Calibration and model evaluation
 
+**Evidence assessment**
+A summary of consistency between a finding, its verified citations, tool corroboration and the recorded challenge.
+_中文_ 證據評估
+
+**Model identity conflict**
+A live identifier shared across families, an empty model identifier or multiple served identifiers on a seat.
+_中文_ 模型身分衝突
+
+**Review partition**
+A group of registered samples reserved for regression, calibration, validation or blind measurement.
+Each project, target and content digest belongs to one group. See docs/review-quality.md.
+_中文_ 審查資料分組
+
+**Gate label**
+An independently assigned expected outcome for one review. A critical label is a block whose miss is tracked separately.
+_中文_ 閘門標籤
+
 **Evidence record**:
 The dated file a live calibration or evaluation leaves for a policy or governance check to read: `calib/latest.json` (policy P8), the front matter of `docs/garak-*.md` and `docs/cyberseceval-*.md` (check G-8) and the front matter of `docs/calibration-*.md` (checks G-9 and G-14). It says its date, its mode (live, mock or dry-run) and the families it covers; `calib/latest.json` has named its families since they were added, and policy P8 asks it for none. It stands when it is not dated in the future, is at most 90 days old, is live (the mode is written `live`, in lower case) and covers the families asked of it; `mara.evidence` says whether it stands, and each problem it finds is the reader's to word.
 _中文_: 證據紀錄
@@ -541,3 +558,21 @@ _Avoid_: notes, summary, status file (the progress record is a review's, not a s
 A file or a row that records what held on its date, and is not edited after it, such as a calibration report, an assessment, a governance check or a CHANGELOG row. It is not reworded when a rule or a term changes, nor held to a rule written after it; a search for a wording lists it apart, as what held on its date (`docs/agents/issue-tracker.md`, "Every place a rule or a concept is described"). Which paths are dated records is `scripts/wording_search.py`'s docstring.
 _中文_: 日期紀錄
 _Avoid_: snapshot (a dated record keeps what held on its date; it is not a copy of the current state made to be refreshed), history (`calib/history.json` is a living file a calibration appends to)
+
+**Exchange reservation**:
+The input and output allowance charged before one exchange. An unreported amount stays charged after interruption.
+See [review operations](docs/review-operations.md).
+
+**Recovery journal**:
+A private SQLite record of exchange reservations and replies for one CLI review. Replaying a reply still runs
+the exchange's screening and the review's decision rules.
+
+**Release gate**:
+The check of a candidate against independently approved evidence, current governance and the approved history head.
+_中文_: 發布准入檢查
+
+**Serving receipt**:
+A signed, time-limited record binding the effective review configuration and each seat to the served model, deployment and weight digest.
+
+**Release approval**:
+A signed manifest binding a candidate and revision to a governance history and the digests of the evidence for that candidate.

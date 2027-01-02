@@ -84,17 +84,22 @@ python -m pip install --no-deps --no-build-isolation -e .                       
 
 `tools/dev-requirements.txt` was resolved on CPython 3.11 / Linux x86_64 and carries only that platform's wheel hashes. On CPython 3.12 / Linux x86_64 use `tools/dev-requirements-py312.txt` instead (the same versions as the 3.11 closure, only the wheels and hashes differ; the CI job `tests (CPython 3.12)` installs it); the other two lines stay the same. On CPython 3.13 / Linux x86_64 likewise use `tools/dev-requirements-py313.txt` (the CI job `tests (CPython 3.13)` installs it; neither that job nor `tests (CPython 3.12)` is a required check, `GLOSSARY.md`, **Required check**). On any other platform or Python version `--require-hashes` fails because the wheels differ; that is expected, use section 2.3.
 
-### 2.3 一般安裝（macOS、Windows、其他 Python 版本）/ Plain install (macOS, Windows, other Python versions)
+### 2.3 Windows x64、macOS（CPython 3.11–3.13）
+
+啟用乾淨的虛擬環境後，依序安裝已鎖定的執行與開發依賴、建置工具和本機專案。缺少相符的 wheel 時停止安裝。
+本節只涵蓋 Python 套件，L0 工具另見第 3 節。
+
+Activate a clean virtual environment. Install the locked dependencies and build tools before the local package.
+Stop if a matching wheel is unavailable. Section 3 covers L0 tools separately.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate            # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install --require-hashes --only-binary=:all: -r tools/desktop-requirements.txt
+python -m pip install --require-hashes --only-binary=:all: -r tools/build-requirements.txt
+python -m pip install --no-deps --no-build-isolation -e .
+python -m pip check
 ```
-
-這樣安裝失去 hash 保護，pip 會在 `pyproject.toml` 宣告的版本範圍內自行解析（上限怎麼定見該檔的註解），仍可能裝到 CI 沒跑過的版本。適合個人試用，不適合當作受控環境。要在其他平台得到同等保護，可在該平台上執行 `python scripts/relock_requirements.py --from-pyproject dev --any-platform --out <檔名>` 自行產生該平台的閉包。
-
-This loses the hash protection: pip resolves within the version ranges `pyproject.toml` declares (its comments say how the upper bounds are set), so it can still pick versions CI has not run. Fine for trying the tool out, not for a controlled environment. For the same protection elsewhere, run `python scripts/relock_requirements.py --from-pyproject dev --any-platform --out <file>` on that platform to produce its own closure.
 
 ### 2.4 驗證 / Verification
 

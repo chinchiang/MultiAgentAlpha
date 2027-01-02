@@ -191,3 +191,29 @@ def test_the_shipped_corpora_are_pinned_to_full_commit_ids():
     assert {c.name for c in corpora.CORPORA} == {"juice-shop", "WebGoat"}
     assert all(corpora.COMMIT_RE.match(c.commit) and c.tag for c in corpora.CORPORA)
     assert "fetch_calib_corpora.py" in (ROOT / "scripts" / "fetch_calib_corpora.sh").read_text()
+
+
+def test_download_tries_another_registry_when_the_first_database_is_stale(fake_trivy, monkeypatch):
+    tools, cache = fake_trivy
+    repos = ["one.invalid/db:2", "two.invalid/db:2"]
+    monkeypatch.setattr(trivy_db_script, "load_config", lambda: {"repositories": repos, "max_age_hours": 48})
+
+    def manifest(ref):
+        _fake_trivy(tools, _now_iso(53 if ref == repos[0] else 1))
+        return {"manifest_digest": DIGEST, "layer_digest": DIGEST, "created": "unknown"}
+
+    monkeypatch.setattr(trivy_db_script, "head_manifest", manifest)
+    assert trivy_db_script.main(["--cache-dir", str(cache), "download"]) == 0
+    assert tdb.read_record(cache)["repository"] == repos[1]
+    assert tdb.check(cache, 48)[0]
+
+
+def test_stale_databases_from_all_sources_leave_the_cache_intact(fake_trivy, monkeypatch):
+    tools, cache = fake_trivy
+    monkeypatch.setattr(trivy_db_script, "head_manifest",
+                        lambda ref: {"manifest_digest": DIGEST, "layer_digest": DIGEST, "created": "unknown"})
+    assert _download(cache) == 0
+    record = tdb.read_record(cache)
+    _fake_trivy(tools, _now_iso(53))
+    assert trivy_db_script.main(["--cache-dir", str(cache), "download"]) == 1
+    assert tdb.check(cache, 48)[0] and tdb.read_record(cache) == record

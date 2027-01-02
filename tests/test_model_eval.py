@@ -1736,3 +1736,31 @@ def test_a_signal_to_model_eval_run_stops_the_garak_it_runs_and_its_group(tmp_pa
         err = driver.stderr.read()
         assert driver.returncode != 0 and sig in err and f"the child {child}" in err, err
         assert not (tmp_path / "run" / "run.json").exists(), "a stopped run wrote its run record"
+
+
+def test_evaluation_receives_only_its_credentials(tmp_path):
+    for target in _garak_targets():
+        inv = _invocation(dataclasses.replace(target, ca_bundle=""), out=tmp_path)
+        parent = {"GH_TOKEN": "unrelated", "AWS_PROFILE": "profile", "LANGSMITH_API_KEY": "unrelated", "PATH": "/bin"}
+        parent.update({k.source: "needed" for k in inv.key_variables.values()})
+        _, env = me.prepare(inv, parent)
+        assert "unrelated" not in env.values() and env["PATH"] == "/bin"
+        assert ("AWS_PROFILE" in env) == (target.provider == "bedrock")
+        assert all(env[k] == "needed" for k in inv.key_variables)
+
+
+def test_evaluation_invocation_cleans_its_private_temporary_directory(monkeypatch):
+    import model_eval as script
+
+    folders = []
+
+    def run(argv, **kwargs):
+        env = kwargs["env"]
+        assert env["TEMP"] == env["TMPDIR"] == env["TMP"]
+        folders.append(Path(env["TMP"]))
+        assert folders[-1].is_dir() and kwargs["timeout"] == 90
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(script.process_group, "run_child", run)
+    assert script._evaluate(["tool"], {}, 90) == 0
+    assert not folders[0].exists()

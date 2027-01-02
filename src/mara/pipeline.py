@@ -19,6 +19,7 @@ from .audit import Audit, Count, log_tags
 from .config import MaraConfig
 from .context import repo_map
 from .context.repo_map import RepoContext, build_context, bundle_cost, restrict_to_increment
+from .deadline import timed
 from .decisions import Selection
 from .invocation import ProviderMode, calibration_answer_key, check_base, check_increment_head, check_provider_mode
 from .progress import Progress
@@ -87,6 +88,11 @@ class Pipeline:
         self.tool_dir = self.out_dir / "tool-runs" / uuid.uuid4().hex if report_dir else self.out_dir
         self.providers: dict[str, Provider] = {m.name: make_provider(m, mock_fixtures) for m in cfg.models}
         # the exchanges this review may make (GLOSSARY.md: exchange limit); run() puts every provider under it
+        from threading import Event
+
+        self.cancel = Event()
+        self.receipt: dict = {}
+        self.checkpoint: Path | None = None
         self.budget = ExchangeBudget(cfg.limits.max_exchanges)
         # Counters (default 0) and the jury's statistics; becomes the report's bias_audit (GLOSSARY.md: bias audit)
         self.audit = Audit()
@@ -173,12 +179,14 @@ class Pipeline:
             return True
         return False
 
+    @timed
     def run(self, target: str | Path, *, sarif_dir: Path | None = None, provider_mode: ProviderMode = ProviderMode.live,
             base_ref: str | None = None, calibration_sample: bool = False, psirt_event: dict | None = None,
             fail_on_gate: bool = False) -> ReviewReport:
         # the providers it will call, not the config's models: tests replace self.providers after Pipeline(cfg)
         check_provider_mode({p.spec.provider for p in self.providers.values()}, provider_mode)
-        if self.budget.limit is not None:
+        controlled = self.checkpoint is not None or self.cfg.limits.model_dump(exclude_none=True, exclude={"max_exchanges"})
+        if self.budget.limit is not None or controlled:
             # here, not in __init__: the providers a review calls are the ones in place when it starts, and every call
             # of each then counts against the one budget, whoever makes it (mara.providers.budget)
             self.providers = {n: p if isinstance(p, Limited) else Limited(p, self.budget) for n, p in self.providers.items()}
@@ -190,10 +198,32 @@ class Pipeline:
         # before anything runs: the tools come from, and P8/the backlog were read from, the MARA
         # workspace; none of it may be supplied by the repository under review
         check_outside(target, workspace=self.workspace)
+        from .journal import validate_storage
+
+        validate_storage(self.checkpoint, target, self.out_dir, self.cfg.limits.daily_cost_microusd,
+                         strict=provider_mode == ProviderMode.live and self.cfg.rollout.phase == "blocking")
         answer_key = calibration_answer_key(target, self.root) if calibration_sample else None
         if base_ref:  # an empty one is no base; a refused one leaves no output directory behind
             check_base(target, base_ref)
         self.out_dir.mkdir(parents=True, exist_ok=True)
+        signed: bool | None = None
+        deployment: dict = {}
+        signature: str | None = None  # the report's ml_bom_signature
+        if self.cfg.ml_bom.require_signature:
+            # P7 checked offline that the bundle belongs to the BOM; here cosign verifies the signature and its signer
+            from .mlbom import verify_signature
+
+            if self.cfg.ml_bom.deployments:
+                from .mlbom import verify_deployments
+
+                deployment = verify_deployments(self.cfg, self.root)
+                signed, why = True, ""
+            else:
+                signed, why = verify_signature(self.cfg, self.root)
+            signature = "verified" if signed else f"failed: {why}"
+        from .attestation import serving
+
+        self.receipt = serving(self.cfg, deployment, dt.datetime.now(dt.UTC)) if provider_mode == ProviderMode.live else {}
         ctx = self._bundle(target, base_ref)
         tools, egress = self._tools(target, sarif_dir, provider_mode, answer_key)
         if base_ref:
@@ -201,27 +231,46 @@ class Pipeline:
         # The context calls and the reviewer round are counted before any is made: a round asked in part leaves some
         # of the bundle unread by some reviewer, at the cost of every exchange it did make. What the ballot round needs
         # depends on the findings, so it is held by the budget alone, call by call.
+        if controlled and signed is not False and not egress.blocked:
+            import hashlib
+
+            from . import __version__
+            from .providers.controls import Controls
+
+            fixtures = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for provider in self.providers.values()
+                        if isinstance(provider, Limited) and hasattr(provider.inner, "fixtures")
+                        for path in provider.inner.fixtures.glob("*.json")}
+            identity = [__version__, fixtures, self.cfg.model_dump(mode="json"), str(ReviewedContent.of_bundle(ctx)), str(target), base_ref,
+                        str(provider_mode), calibration_sample, exchange.EXCHANGE_VERSION, deployment, self.receipt]
+            self.budget.controls = Controls(self.budget, self.cfg.limits, self.checkpoint, identity)
+        if self.cfg.limits.daily_cost_microusd is not None and self.budget.controls:
+            ledger = self.budget.controls.daily
+            if ledger.resolve() != ledger or ledger.is_relative_to(target) or ledger.is_relative_to(self.out_dir.resolve()):
+                raise ValueError("daily ledger must be separate from target and reports")
         planned = reviewer_round.planned_exchanges(ctx, self.cfg)
-        over_limit = not egress.blocked and not self.budget.covers(planned)
+        controls = self.budget.controls
+        over_limit = not egress.blocked and not (controls and controls.resuming) and not self.budget.covers(planned)
         if over_limit:
             self._say(f"L2: the context and reviewer calls need {planned} exchange(s), the exchange limit is {self.budget.limit}: none is made")
-        if not egress.blocked and not over_limit:  # only a review that will send its bundle asks
-            if self._context_windows(ctx):
-                planned = reviewer_round.planned_exchanges(ctx, self.cfg)
-                if not self.budget.covers(planned):
-                    over_limit = True
-                    self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
-                              f"the exchange limit is {self.budget.limit}: none is made")
-        context_view = self._context(ctx, egress, over_limit)
-        reviewed = reviewer_round.run(ctx, context_view, cfg=self.cfg, providers=self.providers, audit=self.audit, say=self._say,
-                                      progress=self.progress, egress_blocked=egress.blocked, over_exchange_limit=over_limit)
+        if signed is False:
+            self.progress.skip("context", "ML-BOM signature unverified")
+            self.progress.skip("reviewers", "ML-BOM signature unverified")
+            context_view = None
+            reviewed = ReviewerFindings(raw_count=0, findings=[])
+        else:
+            context_view, reviewed, over_limit = self._review_models(ctx, egress, planned, over_limit)
         ballots = ballot_round.run(ctx, reviewed.findings, cfg=self.cfg, providers=self.providers, audit=self.audit,
                                    say=self._say, progress=self.progress)
+        if self.receipt and serving(self.cfg, deployment, dt.datetime.now(dt.UTC)) != self.receipt:
+            raise ValueError("serving identity changed during review")
+        if controls:
+            controls.check()
         if self.budget.refused:
             self.audit.set(Count.EXCHANGES_REFUSED_AT_LIMIT, self.budget.refused)
-            self._say(f"L5: {self.budget.refused} exchange(s) refused: the exchange limit of {self.budget.limit} was reached")
+            why = str(dict(controls.reasons)) if controls else f"the exchange limit of {self.budget.limit} was reached"
+            self._say(f"L5: {self.budget.refused} exchange(s) refused: {why}")
         stages = self._score(ctx, tools, egress, context_view, reviewed, ballots, base_ref, over_limit)
-        assessment, signature = self._assess(stages, fail_on_gate)
+        assessment = self._assess(stages, fail_on_gate, signed)
         self.progress.begin("report")
         report = assemble(stages, assessment, self._metadata(signature), cfg=self.cfg, target=target, provider_mode=provider_mode,
                           generated_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
@@ -237,6 +286,14 @@ class Pipeline:
                 else ""
             )
         )
+        if controls:
+            report.execution = controls.summary()
+        if self.receipt:
+            report.execution["serving"] = self.receipt
+        if self.identity_conflicts:
+            report.execution["identity_conflicts"] = self.identity_conflicts
+        if deployment:
+            report.execution["deployments"] = deployment
         if report.ml_bom:
             self._say("L0: ML-BOM: " + ", ".join(f"{n} {v.status}" for n, v in report.ml_bom.items()))
         self._say(f"L5: PSIRT hand-off: {len(report.psirt)} finding(s)" if self.cfg.psirt.enabled else "L5: PSIRT hand-off disabled")
@@ -244,6 +301,20 @@ class Pipeline:
         return report
 
     # ------------------------------------------------------------------ stages
+    def _review_models(self, ctx: RepoContext, egress: SecretPreflight, planned: int, over_limit: bool
+                       ) -> tuple[ContextView | None, ReviewerFindings, bool]:
+        if not egress.blocked and not over_limit:  # only a review that will send its bundle asks
+            if self._context_windows(ctx):
+                planned = reviewer_round.planned_exchanges(ctx, self.cfg)
+                if not (self.budget.controls and self.budget.controls.resuming) and not self.budget.covers(planned):
+                    over_limit = True
+                    self._say(f"L2: the context and reviewer calls need {planned} exchange(s), "
+                              f"the exchange limit is {self.budget.limit}: none is made")
+        context_view = self._context(ctx, egress, over_limit)
+        reviewed = reviewer_round.run(ctx, context_view, cfg=self.cfg, providers=self.providers, audit=self.audit, say=self._say,
+                                      progress=self.progress, egress_blocked=egress.blocked, over_exchange_limit=over_limit)
+        return context_view, reviewed, over_limit
+
     def _bundle(self, target: Path, base_ref: str | None) -> RepoContext:
         prog = self.progress
         prog.begin("bundle")
@@ -317,7 +388,26 @@ class Pipeline:
         findings = reviewed.findings
         content = ReviewedContent.of_bundle(ctx)
         self._triage_tools(ctx, tools, content)  # before scoring: an alert ruled a false positive corroborates nothing
-        scoring = jury.score(findings, ballots, tools.results, jury=self.jury, policy=self.outcome_policy,
+        from dataclasses import replace
+        from urllib.parse import urlsplit
+
+        from .bias.diversity import identity_conflicts
+
+        seats = self._provider_manifest()
+        for seat in seats:
+            provider = self.providers[seat["name"]]
+            seat["host"] = urlsplit(provider.spec.base_url or "").hostname
+            seat["identity_missing"] = getattr(provider, "identity_missing", False)
+            if receipt := self.receipt.get(seat["name"]):
+                seat.update(deployment=receipt["deployment"], weights=receipt["weights"])
+                if any(model != receipt["served"] for model in seat["served_models"]):
+                    seat["identity_missing"] = True
+            elif provider.model in self.cfg.ml_bom.deployments and any(name != provider.model for name in seat["served_models"]):
+                seat["identity_missing"] = True
+        conflicts = identity_conflicts(seats)
+        self.identity_conflicts = sorted(conflicts)
+        panel = replace(self.jury, identity_conflicts=frozenset(conflicts))
+        scoring = jury.score(findings, ballots, tools.corroborating_results, jury=panel, policy=self.outcome_policy,
                              tool_path_prefix=ctx.repo_prefix, internet_exposed=self.cfg.gate.internet_exposed)
         self.audit.set(Count.POSITION_FLIPS, scoring.position_flips)
         self.audit.set(Count.FINDER_CORROBORATED_QUORUMS, sum(c.finder_corroborated for c in scoring.rows))
@@ -373,22 +463,17 @@ class Pipeline:
         self._say(f"L0: tool triage: {applied.triaged} alert(s) triaged, {sum(applied.not_usable.values())} entr(ies) not usable, "
                   f"{applied.stale} stale")
 
-    def _assess(self, stages: Stages, fail_on_gate: bool) -> tuple[Assessment, str | None]:
+    def _assess(self, stages: Stages, fail_on_gate: bool, signed: bool | None) -> Assessment:
         """The review facts the stages handed in, the ML-BOM signature check among them, and the review status and gate
-        decided from them; with the signature check's result for the report."""
+        decided from them."""
         tools = stages.tools
-        signed: bool | None = None
-        signature: str | None = None  # the report's ml_bom_signature
-        if self.cfg.ml_bom.require_signature:
-            # P7 checked offline that the bundle belongs to the BOM; here cosign verifies the signature and its signer
-            from .mlbom import verify_signature
-
-            signed, why = verify_signature(self.cfg, self.root)
-            signature = "verified" if signed else f"failed: {why}"
+        incomplete = tuple(self.audit.incomplete_reasons())
+        if self.identity_conflicts:
+            incomplete += ("model_identity_conflict",)
         facts = ReviewFacts(context_complete=stages.ctx.complete, egress_blocked=stages.egress.blocked,
                             required_tools_ran=tools.complete_for(self.cfg.dimensions), ml_bom_signature=signed,
                             context_view_missing=bool(self.cfg.roles.context) and stages.context_view is None,
-                            incomplete_counters=tuple(self.audit.incomplete_reasons()),  # audit.INCOMPLETE_COUNTERS: the one list
+                            incomplete_counters=incomplete,
                             rollout_phase=self.cfg.rollout.phase, fail_on_gate=fail_on_gate,
                             exchange_limit_reached=stages.over_exchange_limit or self.budget.refused > 0)
         consensus = stages.scoring.rows
@@ -399,7 +484,7 @@ class Pipeline:
         for k, v in stages.scoring.family_agreement.items():
             self.audit.set_pair(Count.JUDGE_AGREEMENT, k, v)
         self.progress.done("scoring", f"review {assessment.review_status}, gate {'passed' if assessment.gate_passed else 'blocked'}")
-        return assessment, signature
+        return assessment
 
     def _metadata(self, signature: str | None) -> ReportMetadata:
         """The report metadata (GLOSSARY.md) as this review ran under them."""

@@ -180,9 +180,16 @@ class OpenAICompatibleProvider(Provider):
         if not self.spec.send_temperature:
             del body["temperature"]
         for attempt in range(1, self.max_attempts + 1):
+            if attempt > 1:
+                from .attempt import current
+
+                if reserve := current.get():
+                    reserve()
             last = attempt == self.max_attempts
             try:
-                r = self.client.post("/chat/completions", json=body)
+                from .attempt import post
+
+                r = post(self.client, "/chat/completions", body)
             except httpx.HTTPError:  # connect/read timeouts, connection refused, protocol errors; no message leaks
                 if last:
                     raise RuntimeError("provider_connection_failed") from None

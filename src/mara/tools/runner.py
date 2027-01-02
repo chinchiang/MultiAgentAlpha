@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 
 from ..context.repo_map import git_safe_env
 from . import pins
-from .sarif import NotShapedAsSarif, ToolResult, read_sarif, scan_complete
+from .sarif import NotShapedAsSarif, ToolResult, bounded_bytes, bounded_document, results_from, scan_complete
 
 if TYPE_CHECKING:
     from ..workspace import Workspace
@@ -159,11 +159,35 @@ class ToolRun:
     note: str = ""
 
 
+def limited_command(cmd: list[str], seconds: int) -> list[str]:
+    """Optional Linux resource profile for the real scanner and its descendants. Refuse unsupported hosts."""
+    if os.environ.get("MARA_LIMIT_SCANNERS") != "1":
+        return cmd
+    limit = "/usr/bin/prlimit"
+    if not sys.platform.startswith("linux") or not Path(limit).is_file():
+        raise OSError("MARA_LIMIT_SCANNERS requires Linux prlimit")
+    return [limit, f"--cpu={seconds}", "--core=0", "--nofile=1024", "--fsize=536870912", "--as=8589934592", "--", *cmd]
+
+
 def _run(cmd: list[str], cwd: Path, timeout: int = 600, env: dict | None = None) -> subprocess.CompletedProcess:
     """Run a tool; without an explicit `env`, with tool_env() - never the full parent environment."""
     env = tool_env() if env is None else env
+    from .. import deadline
+
+    cmd = limited_command(cmd, timeout)
+    if (remaining := deadline.remaining()) is not None:
+
+        from ..process_group import run_child
+
+        left = min(timeout, remaining)
+        if left <= 0:
+            raise SystemExit("review deadline expired")
+        return run_child(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                         timeout=left, env=env, stdin=subprocess.DEVNULL, close_fds=True)
+    isolation: dict = {"stdin": subprocess.DEVNULL, "close_fds": True, "start_new_session": os.name == "posix"}
     try:
-        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False, env=env)
+        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, check=False, env=env, **isolation)
     except OSError as e:
         # WinError 193: not a Windows executable (a shell-script tool). Only an interpreter named explicitly by
         # MARA_WINDOWS_SH may run it - the test suite sets it for its shell-script fakes. PATH is never searched for
@@ -171,7 +195,7 @@ def _run(cmd: list[str], cwd: Path, timeout: int = 600, env: dict | None = None)
         sh = os.environ.get("MARA_WINDOWS_SH", "")
         if sys.platform == "win32" and getattr(e, "winerror", None) == 193 and sh and Path(sh).is_file():
             return subprocess.run([sh, *cmd], cwd=cwd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace", timeout=timeout, check=False, env=env)
+                                  encoding="utf-8", errors="replace", timeout=timeout, check=False, env=env, **isolation)
         raise
 
 
@@ -304,7 +328,7 @@ def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, wo
                                         f"{tools_dir(workspace=workspace) / 'semgrep-rules'} (scripts/install_tools.py); no registry fallback"))
                     continue
                 cp = _run(semgrep_args(exe, configs, sarif) + SEMGREP_TARGET_FLAGS + ["."], target, env=scan_env())
-                if sarif.exists() and sarif.read_text(encoding="utf-8").strip():
+                if sarif.exists() and bounded_bytes(sarif).strip():
                     normalize_sarif(sarif)
             elif tool == "gitleaks":
                 secret_config = out_dir / "gitleaks-preflight.toml"
@@ -379,19 +403,19 @@ def run_all(target: Path, out_dir: Path, enabled: list[str] | None = None, *, wo
                 # SARIF is written by the wrapper itself (node runs the driver inside the package dir).
                 from .csp_eval import run_csp_eval
                 cp = run_csp_eval(target, sarif, version=version, workspace=workspace)
-            if not sarif.exists() or not sarif.read_text(encoding="utf-8").strip():
+            if not sarif.exists() or not bounded_bytes(sarif).strip():
                 tail = " ".join((cp.stderr or cp.stdout).strip().splitlines()[-2:])[:300]
                 note = f"exit {cp.returncode}, no SARIF produced" + (f": {tail}" if tail else "")
                 runs.append(ToolRun(tool=tool, ran=False, note=note))
                 continue
-            doc = json.loads(sarif.read_text(encoding="utf-8"))
+            doc = bounded_document(sarif)
             allowed = {"semgrep": {0}, "gitleaks": {0, 1}, "osv-scanner": {0, 1}, "zizmor": {0, 11, 12, 13, 14},
                        "trivy": {0}, "csp-evaluator": {0}}
             if cp.returncode not in allowed[tool] or not scan_complete(doc):
-                runs.append(ToolRun(tool=tool, ran=False, results=read_sarif(sarif, tool), note="scanner_incomplete"))
+                runs.append(ToolRun(tool=tool, ran=False, results=results_from(doc, sarif, tool), note="scanner_incomplete"))
                 continue
-            runs.append(ToolRun(tool=tool, ran=True, results=read_sarif(sarif, tool), note=f"pinned {version}" if version else "pinned"))
-        except (subprocess.TimeoutExpired, json.JSONDecodeError, NotShapedAsSarif, OSError) as e:
+            runs.append(ToolRun(tool=tool, ran=True, results=results_from(doc, sarif, tool), note=f"pinned {version}" if version else "pinned"))
+        except (subprocess.TimeoutExpired, UnicodeDecodeError, json.JSONDecodeError, NotShapedAsSarif, OSError) as e:
             runs.append(ToolRun(tool=tool, ran=False, note=f"failed: {e}"))
     return runs
 
@@ -402,8 +426,8 @@ def load_prerecorded(sarif_dir: Path) -> list[ToolRun]:
     runs = []
     for p in sorted(sarif_dir.glob("*.sarif")):
         try:
-            doc = json.loads(p.read_text(encoding="utf-8"))
-            results = read_sarif(p, p.stem)
+            doc = bounded_document(p)
+            results = results_from(doc, p, p.stem)
         except (NotShapedAsSarif, json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
             # a scan that did not complete, or a file that is not JSON or cannot be read: the review goes on without
             # its results and the tool did not run, as run_all treats the same failures of a scan it started

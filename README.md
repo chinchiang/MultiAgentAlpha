@@ -692,7 +692,8 @@ semgrep's virtual environment and csp-evaluator's package directory are checked 
 nor the CI scans take a tool's binary from PATH (only `scripts/actions_inventory.py` runs a zizmor it finds there,
 offline); the programs the installer and a review do take from the host are listed in `docs/tools-provenance.md` §3 with
 why they are trusted. `docs/tools-provenance.md` records source, licence, what each verification
-proves and the remaining gaps (gitleaks, semgrep and csp-evaluator publish no signature). CI's L0 job installs and verifies
+proves and the remaining gaps. The Semgrep wheel has a PyPI publishing attestation. The installer checks its hash.
+CI's L0 job installs and verifies
 the whole set on every run; the `tests + mock review` job installs gitleaks, semgrep, semgrep-rules and csp-evaluator,
 and with `MARA_REQUIRE_LOCKED_TOOLS` set a test that needs a locked tool fails there when it is missing, instead of
 being skipped (`tests/locked_tools.py`). The lock also has a `git` kind: `semgrep-rules` is a checkout of
@@ -740,8 +741,8 @@ differs from the lock:
 
 - `scripts/semgrep_ci.py --target fixtures/vuln-sample --expect fixtures/vuln-sample-sarif/semgrep.sarif`
   scans the seeded fixture with the pinned rulesets and fails on any drift from the recording
-  (which is real semgrep 1.179.0 output, 15 findings — identical to the 1.177.0 recording it replaced,
-  rule ids normalised to the registry form).
+  (14 findings from Semgrep 1.190.0, rule IDs normalised to the registry form). The mutable action tag
+  on line 16 of deploy.yml still triggers a finding. The previous recording had two rules reporting that line.
 - `scripts/semgrep_ci.py --target . --triage tools/semgrep-triage.yaml` scans the repository
   (minus the seeded `fixtures/` and `calib/samples/`); every finding must be covered by a triage
   entry with a reason or the job fails, covered findings are uploaded with a SARIF `suppressions`
@@ -1142,3 +1143,5 @@ labels without human decisions; adopting computed weights waits for human decisi
 started and read from the local workbench (`mara serve`); its end-to-end tests and browser walkthrough use the mock
 providers. A live review started from the page runs the same `mara review` command, but none has yet been run against
 the production panel.
+
+[審查預算、中斷恢復與正式部署治理](docs/review-operations.md)

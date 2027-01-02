@@ -104,6 +104,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # gh attestation verify
         run: |
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
+          python3 scripts/install_tools.py --only cosign
+          env -u GH_TOKEN python3 scripts/verify_wheel.py
           python3 scripts/install_tools.py
           cat .mara-tools/manifest.json
       - name: zizmor (locked CLI) on the real workflows; any finding fails the job
@@ -140,7 +142,7 @@ jobs:
       - name: osv-scanner must report the seeded fixture's known-vulnerable dependency (requests==2.19.0)
         run: python3 scripts/osv_ci.py --target fixtures/vuln-sample --report fixture-osv.sarif --expect-package requests
       - name: osv-scanner on the hash-locked closures this repository installs; any un-ignored advisory fails the job
-        run: python3 scripts/osv_ci.py --lockfile tools/bootstrap-requirements.txt --lockfile tools/dev-requirements.txt --lockfile tools/dev-requirements-py312.txt --lockfile tools/dev-requirements-py313.txt --lockfile tools/typecheck-requirements.txt --lockfile tools/build-requirements.txt --config tools/osv-scanner.toml --report osv.sarif
+        run: python3 scripts/osv_ci.py --lockfile tools/bootstrap-requirements.txt --lockfile tools/dev-requirements.txt --lockfile tools/dev-requirements-py312.txt --lockfile tools/dev-requirements-py313.txt --lockfile tools/typecheck-requirements.txt --lockfile tools/build-requirements.txt --lockfile tools/desktop-requirements.txt --config tools/osv-scanner.toml --report osv.sarif
       - name: osv-scanner on the isolated model-evaluation closure only
         if: ${{ !cancelled() }}  # scanned even when an earlier closure's scan failed
         run: python3 scripts/osv_ci.py --lockfile tools/model-eval-requirements.txt --config tools/osv-model-eval.toml --report osv-model-eval.sarif
@@ -152,7 +154,7 @@ jobs:
         run: python3 scripts/osv_ci.py --lockfile tools/semgrep-requirements.txt --config tools/osv-semgrep.toml --report osv-semgrep.sarif
       - name: trivy offline database — fetch once, record its digests, refuse a stale or tampered copy
         run: |
-          python3 scripts/trivy_db.py download
+          python3 scripts/trivy_db.py download --require-agreement
           python3 scripts/trivy_db.py status
       - name: trivy (offline database) must report the seeded fixture's known-vulnerable dependency (requests==2.19.0)
         run: python3 scripts/trivy_ci.py --target fixtures/vuln-sample --report fixture-trivy.sarif --expect-package requests
@@ -254,6 +256,8 @@ jobs:
         # grades it with this csp-evaluator (docs/adr/0006-local-web-workbench.md). No token needed.
         run: |
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
+          python3 scripts/install_tools.py --only cosign
+          python3 scripts/verify_wheel.py
           python3 scripts/install_tools.py --only gitleaks semgrep semgrep-rules csp-evaluator
       - name: Lint
         run: ruff check src tests scripts
@@ -294,6 +298,8 @@ jobs:
           fi
           mara review fixtures/vuln-sample --provider mock --sarif-dir fixtures/vuln-sample-sarif --out out-incremental --base "$BASE_SHA"
           test -s out-incremental/report.sarif
+      - name: Check scoped exceptions and generate the software SBOM from the locks
+        run: python3 scripts/supply_chain.py --out out
       - name: ML-BOM validates against CycloneDX 1.6 and matches its manifest (G-7)
         run: python3 scripts/ml_bom.py validate --bom sbom/ml-bom.cdx.json --manifest sbom/models.yaml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -361,6 +367,34 @@ jobs:
           python3 -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation -e .
       - name: Unit and end-to-end tests (mock providers, no network)
         run: pytest -q -rs
+
+  desktop-install:
+    name: Desktop install (${{ matrix.os }}, ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Verify desktop wheels in a clean environment
+        shell: bash
+        run: |
+          python -m venv .venv
+          if [[ "$RUNNER_OS" == Windows ]]; then source .venv/Scripts/activate; else source .venv/bin/activate; fi
+          python -m pip install --require-hashes --only-binary=:all: -r tools/desktop-requirements.txt -r tools/build-requirements.txt
+          python -m pip install --no-deps --no-build-isolation -e .
+          python -m pip check
+          python -m mara.cli --help
 
   human-queue:
     name: human queue → tickets (G-11)

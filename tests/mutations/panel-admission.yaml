@@ -83,7 +83,7 @@ mutations:
   - name: a review made now is marked with the exchange version before reviewer_items
     file: src/mara/exchange.py
     caught_by: tests/test_calibration.py::test_label_driven_mock_and_calibrate
-    old: 'EXCHANGE_VERSION = 8'
+    old: 'EXCHANGE_VERSION = 9'
     new: 'EXCHANGE_VERSION = 7'
   - name: G-14 judges by a judge refusal threshold of its own
     file: scripts/governance_check.py

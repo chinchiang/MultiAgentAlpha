@@ -190,7 +190,7 @@ def test_the_cyberseceval_closure_keeps_the_floors_that_fix_its_advisories():
     floors = {name: floor for name, (floor, _) in _floors(ROOT / "tools/cyberseceval-requirements.in").items()}
     above_pin = sorted(f"{name} {floor} > {pins[name]}" for name, floor in floors.items() if floor > pins[name])
     assert not above_pin, above_pin
-    fixed_in = {"pillow": "13.0.0", "pypdf": "7.2.0", "paramiko": "5.0.0", "langchain-core": "1.3.3", "urllib3": "2.8.0"}
+    fixed_in = {"pillow": "13.1.0", "pypdf": "7.2.0", "paramiko": "5.0.0", "langchain-core": "1.3.3", "urllib3": "2.8.0"}
     for name, version in fixed_in.items():
         assert floors.get(name, Version("0")) >= Version(version), f"{name}: no floor at the fixed release {version}"
         assert pins[name] >= Version(version), f"{name} {pins[name]} in the lockfile is below the fixed release {version}"
@@ -305,3 +305,25 @@ def test_the_model_eval_lockfile_pins_every_floor_or_later():
     floors = _floors(ROOT / "tools/model-eval-requirements.in")
     below = {name: f"pin {pins[name]} < floor {floor}" for name, (floor, _) in floors.items() if name in pins and pins[name] < floor}
     assert not below, below
+
+
+def test_desktop_wheels_follow_the_linux_versions_and_add_windows_colorama():
+    from packaging.utils import canonicalize_name
+
+    linux = {canonicalize_name(n): v for n, v, _ in _parse_lock((ROOT / "tools/dev-requirements.txt").read_text())}
+    desktop = (ROOT / "tools/desktop-requirements.txt").read_text()
+    rows = re.findall(r"^([\w.-]+)==(\S+).*\n    --hash=sha256:[a-f0-9]{64}", desktop, re.M)
+    assert {canonicalize_name(n): v for n, v in rows} == {**linux, "colorama": "0.4.6"}
+    assert "colorama==0.4.6 ; sys_platform == 'win32'" in desktop
+
+
+def test_evaluation_tools_do_not_reintroduce_orjson_or_the_old_telemetry_api():
+    from packaging.version import Version
+
+    for group in ("model-eval", "cyberseceval", "semgrep"):
+        text = (ROOT / f"tools/{group}-requirements.txt").read_text()
+        pins = {name: Version(v) for name, v, _ in _parse_lock(text)}
+        assert "orjson" not in pins
+        assert pins["opentelemetry-api"] >= Version("1.45.2")
+        if group != "semgrep":
+            assert "meteorjson" in pins

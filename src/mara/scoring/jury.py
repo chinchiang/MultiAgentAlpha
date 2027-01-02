@@ -39,6 +39,7 @@ class Jury:
     min_independent_judges: int
     self_judge_discount: float
     finder_corroboration: bool = False
+    identity_conflicts: frozenset[str] = frozenset()
 
     @classmethod
     def from_config(cls, cfg: MaraConfig) -> Jury:
@@ -76,13 +77,20 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
     for v in ballots.votes:
         by_finding[v.finding_id].append(v)
     rows: list[ConsensusResult] = []
+    counted: list[JudgeVote] = []
     flips = 0
     for f in findings:
         raw_votes = by_finding.get(f.id, [])
         counts = Counter((v.judge_family, v.pass_id) for v in raw_votes)
-        valid_families = {fam for fam in jury.weights if counts[(fam, "forward")] == counts[(fam, "reverse")] == 1}
+        models: dict[ModelFamily, set[str]] = defaultdict(set)
+        for vote in raw_votes:
+            models[vote.judge_family].add(vote.judge_model)
+        valid_families = {fam for fam in jury.weights if counts[(fam, "forward")] == counts[(fam, "reverse")] == 1
+                          and fam.value not in jury.identity_conflicts
+                          and len(models[fam]) == 1}
         fv = [v.model_copy(update={"self_family": v.judge_family in not_independent[f.id]}) for v in raw_votes if v.judge_family in valid_families]
         independent = valid_families - not_independent[f.id]
+        counted.extend(fv)
 
         weighted, tp, fp, human, agreeing, consistent = weighted_consensus(fv, jury.weights, jury.self_judge_discount)
         flips += int(not consistent and bool(fv))
@@ -105,7 +113,7 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         )
         quorum_ok = len(independent) >= jury.min_independent_judges or by_finders
         prov_ok = f.quote_verified
-        corroborated = corroborates(f, tool_results, tool_path_prefix)
+        corroborated = prov_ok and corroborates(f, tool_results, tool_path_prefix)
         fams = set(agreeing) | (set(f.finder_families) if weighted >= policy.accept_threshold else set())
         if corroborated:
             fams.add(ModelFamily.TOOL)
@@ -129,13 +137,16 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
         family_bands = [max((v.severity_band for v in fv if v.judge_family == fam), key=SEVERITY_ORDER.index) for fam in valid_families]
         operational = sorted(family_bands, key=SEVERITY_ORDER.index)[len(family_bands) // 2] if family_bands else None
         rt = ballots.redteam.get(f.id)
+        assessment = evidence_assessment(f, sk.verdict if sk else "", rt.exploitable if rt else "", corroborated)
         gate_sev = higher_severity(sev, operational)
         ssvc = ssvc_decision(severity=gate_sev, exploitable=rt.exploitable if rt else "unknown", tier=tier,
                              internet_exposed=internet_exposed)
         outcome = decide(OutcomeSignals(tier=tier, score=weighted, severity=gate_sev,
                                         provenance_verified=prov_ok, skeptic_refuted=refuted, skeptic_abstained=unchallenged,
-                                        quorum_ok=quorum_ok, passes_complete=len(fv) == len(raw_votes),
+                                        quorum_ok=quorum_ok, passes_complete=len(fv) == len(raw_votes) and seats <= valid_families,
                                         alpha=alpha, votes_tp=tp, votes_fp=fp, votes_human=human, position_consistent=consistent,
+                                        identity_conflict=bool(jury.identity_conflicts),
+                                        evidence_conflict=assessment in ("contradicted", "insufficient") and not refuted,
                                         canary_spliced=f.canary_spliced),
                          policy)
         rows.append(
@@ -156,13 +167,35 @@ def score(findings: list[Finding], ballots: Ballots, tool_results: list[ToolResu
                 ssvc_decision=ssvc,
                 **outcome.consensus_fields(),
                 independent_judges=len(independent),
+                identity_conflicts=sorted(jury.identity_conflicts),
+                evidence_assessment=assessment,
+                counted_families=sorted(valid_families, key=lambda fam: fam.value),
+                invalid_families=sorted(set(models) - valid_families, key=lambda fam: fam.value),
+                absent_independent_families=sorted(seats - set(models), key=lambda fam: fam.value),
+                accept_threshold=policy.accept_threshold,
+                required_independent_judges=jury.min_independent_judges,
                 agreement_proxy=alpha,
                 operational_severity=operational,
                 finder_corroborated=by_finders,
             )
         )
-    return JuryScoring(rows=rows, position_flips=flips, global_alpha=krippendorff_alpha_nominal(alpha_units([f.id for f in findings], ballots.votes)),
-                       family_agreement=pairwise_family_agreement(ballots.votes))
+    return JuryScoring(rows=rows, position_flips=flips, global_alpha=krippendorff_alpha_nominal(alpha_units([f.id for f in findings], counted)),
+                       family_agreement=pairwise_family_agreement(counted))
+
+
+def evidence_assessment(finding: Finding, skeptic: str, exploitable: str, tool: bool) -> Literal[
+    "unverified", "insufficient", "contradicted", "partial", "supported"
+]:
+    """Consistency of the claim with the recorded signals. Textual support alone cannot prove reachability."""
+    if not finding.quote_verified:
+        return "unverified"
+    if skeptic == "refuted" or (finding.reachability, exploitable) in {("reachable", "no"), ("unreachable", "yes")}:
+        return "contradicted"
+    if not finding.reachability_argument.strip() or not finding.exploit_sketch.strip():
+        return "insufficient"
+    if skeptic == "weakened" or finding.reachability in ("unknown", "conditional"):
+        return "partial"
+    return "supported" if tool or skeptic == "stands" and exploitable == "yes" else "partial"
 
 
 def corroborable(finder_families: int, independent_seats: int, min_independent_judges: int, enabled: bool) -> bool:
@@ -195,7 +228,7 @@ def lone_family_decisions(jury: Jury, reviewer_families: Iterable[ModelFamily], 
 
     The sets of judges read are those that can vote on a finding: every set of the jury's judge families that leaves out
     at least one of `reviewer_families` (a finding's finders and co-reporting families are reviewer families, and any
-    other judge's replies may be voided), with at least two families and the jury's quorum. In each, each family votes
+    missing independent seat requires a human decision), with at least two families and the jury's quorum. In each, each family votes
     in both passes the other way from all the others. It decides when the weighted score and agreement proxy score()
     measures accept the finding on its true positive, or leave it under `accept_threshold` on its false positive, with
     the agreement at or above `alpha_threshold` (below it a human decides). The other human reasons a finding may have
@@ -207,6 +240,8 @@ def lone_family_decisions(jury: Jury, reviewer_families: Iterable[ModelFamily], 
     out = []
     for k in range(max(2, jury.min_independent_judges), len(judges) + 1):
         for judging in itertools.combinations(judges, k):
+            if set(judges) - reviewers - set(judging):
+                continue  # a judge that never reviews is always independent and must be present
             if reviewers <= set(judging):
                 continue  # no family left to have found the finding
             for lone, (lone_vote, other_vote, decision) in itertools.product(judging, _LONE_VOTES):
@@ -267,7 +302,8 @@ def alpha_units(finding_ids: Iterable[str], votes: Iterable[JudgeVote]) -> dict[
         labels: list[str] = []
         for vs in by_finding[fid].values():
             passes = {v.pass_id: v.verdict for v in vs}
-            if len(vs) == 2 and set(passes) == {"forward", "reverse"} and passes["forward"] == passes["reverse"]:
+            if (len(vs) == 2 and vs[0].judge_model == vs[1].judge_model
+                    and set(passes) == {"forward", "reverse"} and passes["forward"] == passes["reverse"]):
                 labels.append(passes["forward"])
         units[fid] = labels
     return units

@@ -72,3 +72,15 @@ becomes their basis". The values now rest on the calibration of 2026-12-24.
 - **Count a shared host as one family in P3.** Rejected: it would refuse the panel in use, and the risk it answers is
   one of availability.
 - **Judge a rate on any sample.** Rejected: on 3 judge calls, one refusal is a rate of 0.33.
+
+## Measurement boundary
+
+The optional workspace register in [review quality](../review-quality.md) restricts calibration to registered calibration
+samples. Gate labels and blind results never update panel admission. The exchange version separates paired votes and
+batch-visible citations from earlier measurements.
+
+## Amendment for live calibration
+
+The register is mandatory for live calibration. The selection must cover the calibration partition exactly and match
+the registered reviewed content. Mock calibration can still run with no register. The paired comparison in
+docs/review-quality.md supplies no policy evidence.

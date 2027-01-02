@@ -56,7 +56,6 @@ def render_markdown(r: ReviewReport) -> str:
         lines.append("_None._")
     for f in accepted:
         c = cons[f.id]
-        p = f.provenance[0]
         lines += [
             f"### {f.id} · {literal(f.title)}",
             f"- Dimension: {DIMENSION_LABELS[f.dimension]} · {f.cwe} · refs: {', '.join(f.standard_refs) or '-'}",
@@ -68,7 +67,8 @@ def render_markdown(r: ReviewReport) -> str:
             # how it met its quorum with fewer independent judges than the jury asks for (GLOSSARY.md: finder corroboration)
             + (f" · quorum by finder corroboration ({c.independent_judges} independent judge(s))" if c.finder_corroborated else "")
             + f" · skeptic refuted: {c.skeptic_refuted} · position-consistent: {c.position_consistent}",
-            f"- Evidence: {code(f'{p.file}:{p.line}')} — {code(p.quote[:160])}",
+            *[f"- Evidence: {code(f'{p.file}:{p.line}')} — {code(p.quote[:160])}"
+              + ("" if p.verified else f" ({p.verification_issue or 'unverified'})") for p in f.provenance],
             f"- Reachability ({f.reachability}): {literal(f.reachability_argument)}",
             f"- Attacker path: {literal(f.exploit_sketch)}",
             *([f"- Human decision: {_decided(c)}"] if c.resolved_by_human else []),
@@ -98,7 +98,7 @@ def render_markdown(r: ReviewReport) -> str:
             _decided(c)
             if c.resolved_by_human
             else "provenance unverified"
-            if c.tier.value == "D" and not any(p.verified for p in f.provenance)
+            if not f.quote_verified
             else f"awaiting human decision: {', '.join(c.human_reasons) or 'no reason recorded'}"
             if c.final_outcome == "needs_human"
             else ("skeptic refuted" if c.skeptic_refuted else f"weighted score {c.weighted_score} below threshold")
@@ -106,6 +106,18 @@ def render_markdown(r: ReviewReport) -> str:
             + (" · rejection review queued" if c.in_rejection_review else "")
         )
         lines.append(f"- {f.id} · {literal(f.title)} · {f.source_family.value} · tier {c.tier.value} · {why}")
+    if any(c.accept_threshold is not None for c in r.consensus):
+        lines += ["", "## Jury decisions", ""]
+        for c in r.consensus:
+            if c.accept_threshold is None:
+                continue
+            counted = ", ".join(x.value for x in c.counted_families) or "none"
+            invalid = ", ".join(x.value for x in c.invalid_families) or "none"
+            absent = ", ".join(x.value for x in c.absent_independent_families) or "none"
+            lines.append(f"- {literal(c.finding_id)} · jury {c.jury_outcome} · final {c.final_outcome} · score {c.weighted_score}"
+                         f" · threshold {c.accept_threshold} · independent judges {c.independent_judges}/{c.required_independent_judges}"
+                         f" · counted {counted} · invalid {invalid} · absent independent {absent}"
+                         f" · evidence {c.evidence_assessment or 'unknown'} · conflicts {literal(', '.join(c.identity_conflicts)) or 'none'}")
     lines += ["", "## Human queue", ""]
     if r.human_queue:
         lines.append(f"{len(r.human_queue)} finding(s) need a human decision (see `human_queue.md`; tickets carry label from config):")

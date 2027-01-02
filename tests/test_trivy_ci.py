@@ -87,7 +87,13 @@ def test_repo_mode_fails_on_findings_and_passes_clean(tmp_path):
 
 
 def test_stale_or_missing_database_blocks_the_scan(tmp_path):
-    tools, cache = _setup(tmp_path, _sarif(), hours_old=80)
+    tools, cache = _setup(tmp_path, _sarif())
+    metadata = tdb.read_metadata(cache)
+    record = tdb.read_record(cache)
+    metadata["UpdatedAt"] = _now_iso(80)
+    record["metadata"] = metadata
+    tdb.metadata_path(cache).write_text(json.dumps(metadata))
+    tdb.record_path(cache).write_text(json.dumps(record))
     r = _run(tools, cache, "--target", ".", "--report", str(tmp_path / "r.sarif"))
     assert r.returncode == 2 and "older than the 48 h limit" in r.stdout and "trivy Version" not in r.stdout, "no scan with a stale database"
     r = _run(tools, tmp_path / "nowhere", "--target", ".", "--report", str(tmp_path / "r.sarif"))

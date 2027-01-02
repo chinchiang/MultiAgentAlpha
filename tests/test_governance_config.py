@@ -48,7 +48,8 @@ def test_g7_judges_the_ml_bom_the_config_names_not_any_bom_in_sbom(tmp_path):
     assert r.status == gc.FAIL and "sbom/configured.cdx.json" in r.evidence
     (root / "sbom" / "configured.cdx.json").write_text((root / "sbom" / "other.cdx.json").read_text(encoding="utf-8"), encoding="utf-8")
     r = gc.check_g7(root, cfg)
-    assert r.status == gc.PASS and "example/model-7b" in r.evidence
+    assert r.status == gc.FAIL and "example/model-7b" in r.evidence and "ml_bom.require_signature" in r.evidence
+    assert "元件不完整" not in r.evidence and "沒有 machine-learning-model" not in r.evidence
 
 
 def test_g11_reads_a_config_without_a_human_queue_block_by_the_defaults_the_review_uses(tmp_path):

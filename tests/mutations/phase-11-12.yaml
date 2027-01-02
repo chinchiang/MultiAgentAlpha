@@ -1,0 +1,75 @@
+focused:
+  - tests/test_operations.py::test_cost
+  - tests/test_operations.py::test_settle
+  - tests/test_operations.py::test_breaker
+  - tests/test_operations.py::test_crash
+  - tests/test_operations.py::test_resume
+  - tests/test_operations.py::test_journal
+  - tests/test_operations.py::test_lock
+  - tests/test_operations.py::test_deployment
+  - tests/test_operations.py::test_history
+  - tests/test_operations.py::test_governance
+mutations:
+  - name: no reservation for outputs
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_operations.py::test_cost
+    old: self.cost += cost
+    new: self.cost += 0
+    error: Failed
+  - name: unlimited tokens
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_operations.py::test_settle
+    old: self.tokens + inputs + outputs > limits.max_total_tokens
+    new: 'False'
+    error: Failed
+  - name: open circuits allow more calls
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_operations.py::test_breaker
+    old: self.errors[model] >= limits.max_consecutive_errors
+    new: 'False'
+    error: TimeoutError
+  - name: lost charges after interruption
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_operations.py::test_crash
+    old: self.models.update(state["models"])
+    new: pass
+    error: Failed
+  - name: no replay
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_operations.py::test_resume
+    old: 'if restored:'
+    new: 'if False:'
+  - name: duplicate prompts collapse
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_operations.py::test_journal
+    old: self.sequence[prompt] += 1
+    new: pass
+  - name: ignore journal tampering
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_operations.py::test_journal
+    old: 'if not hmac.compare_digest(journal.tag(self.key, digest([self.identity, key, row[0]])), row[1]):'
+    new: 'if False:'
+    error: Failed
+  - name: publish twice
+    file: src/mara/recovery.py
+    caught_by: tests/test_operations.py::test_lock
+    old: 'if (directory / "published").exists():'
+    new: 'if False:'
+    error: Failed
+  - name: skip drift check
+    file: src/mara/mlbom.py
+    caught_by: tests/test_operations.py::test_deployment
+    old: 'if baseline.is_symlink() or not baseline.is_file() or json.loads(baseline.read_text(encoding="utf-8")) != record:'
+    new: 'if False:'
+    error: Failed
+  - name: accept modified history
+    file: scripts/governance_check.py
+    caught_by: tests/test_operations.py::test_history
+    old: 'or checksum != actual:'
+    new: 'or False:'
+    error: Failed
+  - name: deployment is optional
+    file: scripts/governance_check.py
+    caught_by: tests/test_operations.py::test_governance
+    old: PASS if records else FAIL
+    new: PASS

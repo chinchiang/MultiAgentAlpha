@@ -36,12 +36,29 @@ jobs:
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/dev-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/build-requirements.txt
           python3 -m pip install --quiet --disable-pip-version-check --no-deps --no-build-isolation -e .
+      - name: Verify the current database from both configured registries
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check --require-hashes --only-binary=:all: -r tools/bootstrap-requirements.txt
+          python3 scripts/install_tools.py --only cosign
+          python3 scripts/install_tools.py --only trivy
+          python3 scripts/trivy_db.py download --require-agreement
       - name: Run the governance checks
+        if: ${{ !cancelled() }}
         id: check
         run: |
           set +e
-          python3 scripts/governance_check.py --out governance-check.md
+          python3 scripts/governance_check.py --out governance-check.md --operations-history operations --risk-register risks.json
           echo "rc=$?" >> "$GITHUB_OUTPUT"
+      - name: Retain this observation for independent verification
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: governance-observation
+          path: |
+            operations/*.json
+            risks.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Post the result to the tracking issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

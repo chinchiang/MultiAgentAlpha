@@ -147,6 +147,11 @@ def p2_deepseek_on_prem(cfg: MaraConfig) -> PolicyResult:
 
 
 def p3_panel_size(cfg: MaraConfig) -> PolicyResult:
+    from .bias.diversity import identity_conflicts
+
+    entries = [{"family": m.family.value, "model": m.model, "type": m.provider} for m in cfg.models]
+    if collisions := identity_conflicts(entries):
+        return PolicyResult("P3", "panel-size", False, f"ambiguous model identity across families {sorted(collisions)}")
     rev = {cfg.model_by_name(n).family for n in cfg.roles.reviewers}
     jud = {cfg.model_by_name(n).family for n in cfg.roles.judges}
     n_rev, n_jud = len(rev), len(jud)

@@ -75,9 +75,16 @@ class GeminiProvider(Provider):
         }
         path = f"/models/{quote(self.spec.model, safe='')}:generateContent"
         for attempt in range(1, self.max_attempts + 1):
+            if attempt > 1:
+                from .attempt import current
+
+                if reserve := current.get():
+                    reserve()
             last = attempt == self.max_attempts
             try:
-                r = self.client.post(path, json=body)
+                from .attempt import post
+
+                r = post(self.client, path, body)
             except httpx.HTTPError:
                 if last:
                     raise RuntimeError("provider_connection_failed") from None

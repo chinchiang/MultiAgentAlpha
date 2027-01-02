@@ -1,0 +1,99 @@
+focused:
+  - tests/test_release_safety.py::test_reply_deleted
+  - tests/test_release_safety.py::test_hardlink
+  - tests/test_release_safety.py::test_retirement
+  - tests/test_release_safety.py::test_publication_crash
+  - tests/test_release_safety.py::test_deadline
+  - tests/test_release_safety.py::test_shared
+  - tests/test_release_safety.py::test_retry
+  - tests/test_release_safety.py::test_output_bounds
+  - tests/test_release_safety.py::test_semantic
+  - tests/test_release_safety.py::test_contamination
+  - tests/test_release_safety.py::test_generated_identity
+  - tests/test_release_safety.py::test_record
+  - tests/test_release_safety.py::test_reassessment
+  - tests/test_release_safety.py::test_truncation
+  - tests/test_release_safety.py::test_release
+mutations:
+  - name: reply deletion goes undetected
+    file: src/mara/providers/controls.py
+    caught_by: tests/test_release_safety.py::test_reply_deleted
+    old: state["inventory"] != journal.inventory(db)
+    new: 'False'
+    error: Failed
+  - name: allow shared inodes
+    file: src/mara/journal.py
+    caught_by: tests/test_release_safety.py::test_hardlink
+    old: st.st_nlink != 1
+    new: 'False'
+    error: Failed
+  - name: do not retire old journals
+    file: src/mara/recovery.py
+    caught_by: tests/test_release_safety.py::test_retirement
+    old: '            p.unlink()'
+    new: '            pass'
+  - name: publish completed review again
+    file: src/mara/recovery.py
+    caught_by: tests/test_release_safety.py::test_publication_crash
+    old: 'if previous and previous.id == identity:'
+    new: 'if False:'
+    error: Failed
+  - name: forget elapsed time
+    file: src/mara/deadline.py
+    caught_by: tests/test_release_safety.py::test_deadline
+    old: left = float(clock.read_text(encoding="ascii")) - time.time()
+    new: left = float(seconds)
+    error: Failed
+  - name: exceed the shared allowance
+    file: src/mara/journal.py
+    caught_by: tests/test_release_safety.py::test_shared
+    old: 'if total > maximum:'
+    new: 'if False:'
+  - name: retry skips its reservation
+    file: src/mara/providers/openai_compatible.py
+    caught_by: tests/test_release_safety.py::test_retry
+    old: 'if attempt > 1:'
+    new: 'if False:'
+  - name: accept oversized output
+    file: src/mara/providers/base.py
+    caught_by: tests/test_release_safety.py::test_output_bounds
+    old: '> 4 << 20:'
+    new: '> 8 << 20:'
+    error: Failed
+  - name: trust parameterised SQL as supporting evidence
+    file: src/mara/evidence_checks.py
+    caught_by: tests/test_release_safety.py::test_semantic
+    old: if cwe == "CWE-89"
+    new: if False
+  - name: forward hidden controls
+    file: src/mara/evidence_checks.py
+    caught_by: tests/test_release_safety.py::test_contamination
+    old: 'return INVISIBLE.sub(lambda m: ascii(m[0])[1:-1], text)'
+    new: return text
+  - name: count shared hosts separately
+    file: src/mara/bias/diversity.py
+    caught_by: tests/test_release_safety.py::test_generated_identity
+    old: 'if host:'
+    new: 'if False:'
+  - name: trust files with unchanged size
+    file: scripts/supply_chain.py
+    caught_by: tests/test_release_safety.py::test_record
+    old: entry.hash.value != encoded
+    new: 'False'
+  - name: ignore changed deployment
+    file: src/mara/mlbom.py
+    caught_by: tests/test_release_safety.py::test_reassessment
+    old: binding = [records,
+    new: binding = [None,
+  - name: allow a truncated history
+    file: scripts/governance_check.py
+    caught_by: tests/test_release_safety.py::test_truncation
+    old: 'if expected is not None and (not expected or head != expected):'
+    new: 'if False:'
+    error: Failed
+  - name: accept expired release approval
+    file: scripts/release_gate.py
+    caught_by: tests/test_release_safety.py::test_release
+    old: <= today <= dt.date.fromisoformat(record["expires"])
+    new: <= today
+    error: Failed

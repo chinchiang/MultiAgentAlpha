@@ -44,7 +44,12 @@ accepted:
       - 00ced2437e2c244e0f85e8aa6305f2512b809502f6940fdb6529a107c33b3582  # scripts/install_tools.py
       - 2981b437c888311d8f4d276aa6a176b7f33a49171633219c81c30ae05e320590  # scripts/install_tools.py
       - 9e6496bcdd20d978ef19b85b1d54562c26ff2193608480946e322958492620c2  # scripts/ml_bom.py
-      - 83166a4cd526abe94e8a6c8a6e16df386f9d34329cce0131137a00c3cf31f56f  # scripts/model_eval.py
+      - f73a8c9c36b6e7857e16ec7c9daf66c9950ec50652a9393010b882201160f379  # scripts/eval_proxy.py
+      - dbc8cce924e7cc15ba942eaf6c0825e5513df7e2d5422ce5e65b549f35986ced  # scripts/model_eval.py
+      - 93ace469af99ea7f1a3cabade155b362ed8b7c541e180af77a52359f2e08e6c0  # scripts/supply_chain.py
+      - bfd9e99efe28f248a328b07924e23780ab01393a4e03c02c1de69d0d217e20a5  # scripts/trivy_db.py
+      - d147af00f36d57f78cf351e3464a9a24158916c01155fb7d840ffbeffce86bf7  # scripts/verify_wheel.py
+      - c8d72378ff4d15ddbf8816ba0f8500115bc55e249af5d045968891e06a9b461e  # scripts/verify_wheel.py
       - d779caaedd570b7f24ff305d2ae9fc05c94b9316137fac2a81784b4e1bd205e0  # scripts/model_eval.py
       - 6d8d44ed6de789f7c305b721271897ee5e4ee1633d1e2ca2def8f0768e5995c4  # scripts/mutate.py
       - 9425376df65998e274228d6bd33148ebe94df686f3a2990406408e520a2a7d9f  # scripts/mutate.py
@@ -63,12 +68,18 @@ accepted:
       - 7ab4d0caed715bfefb2c138bd2e4c9fe7bd112961e50a36469e0139f2642dadd  # scripts/version_files.py
       - 9b838856c3a872ee60b1f6589337e073a23f5210f69327525bef997cf14fe8de  # scripts/version_files.py
       - 141a5ee2d35233431b3e298b8c306f3b1fcf48d771157c276b0030a7c8dae232  # src/mara/tools/csp_eval.py
-      - 1d3753ead32878e4eb28a101138b3e6380ec1bb8d592111934d793776164ab13  # src/mara/tools/csp_eval.py
+      - e75af452db2d42897d47d7cd4166c483f0ea9c6ca38acd058183a2733dd382c8  # src/mara/tools/csp_eval.py
       - 4af4b25193baabda59c14b78b51be65a0b0131926b50e6bcbd08c74dc38d901a  # src/mara/tools/csp_eval.py
       - 7d439d2b5a5c5d88babc968c52d61e36a5a1b39e5874455140953fcff2ca4a03  # src/mara/tools/csp_eval.py
-      - 59b332bdb155adad112b0d88282696bfd69e0c47a9c9e41833ca001bf669ce5b  # src/mara/tools/runner.py
-      - e646a2b4085055ae7919a54fed0a0e308493a0f77922972e4d76251afff65589  # src/mara/tools/runner.py
+      - de3893be5d51f3c5fa51984b668983e963ebcae4919abcee0b71c6abd14d9927  # src/mara/tools/runner.py
+      - 1eb3632ec21aa236ae2e6c2bf297a5c6f014eb12ce445db68adaed67bf59255d  # src/mara/tools/runner.py
     reason: >
+      Trivy downloads use the verified binary and distinct arguments for the selected repository and staging directory.
+      Linux scanner limits use the fixed /usr/bin/prlimit path and a separator before the configured executable.
+      The evaluation relay runs the evaluation argv built by model_eval in its isolated namespace, without a shell.
+      The version check executes the selected interpreter directly or under the fixed Linux sandbox launcher.
+      supply_chain invokes the repository OSV adapter with lock paths. verify_wheel runs pip download with a pinned
+      SHA-256 and invokes cosign after verifying its binary digest, with a fixed publisher and predicate.
       Audit-only rule (LOW confidence) that fires on every subprocess call whose argv is not a literal.
       Every call passes an argv list (never shell=True). The executable is a locked tool installed from
       tools/versions.lock (cosign among them), git, gh (or a test's stand-in via --gh), sys.executable or
@@ -124,10 +135,11 @@ accepted:
     paths: [scripts/model_eval.py, tests/test_model_eval.py]
     expired_at: 2027-06-23
     snippet_sha256:
+      - dbc8cce924e7cc15ba942eaf6c0825e5513df7e2d5422ce5e65b549f35986ced  # scripts/model_eval.py
       - 752db8ff4efe386e33c5ba2d07e57da407d6bbf1eaf602a7c5e7844d78ce80a3  # tests/test_model_eval.py
     reason: >
-      run gives garak and CyberSecEval the operator's own environment (PATH, the cloud credentials, and the keys
-      prepare() read from it) plus the invocation's SSL_CERT_FILE. argv is the list invocations() built, never a
+      The version check uses a filtered environment without provider credentials. Each invocation receives the keys
+      prepare() selected plus the invocation's SSL_CERT_FILE. argv is the list invocations() built, never a
       shell line. The test runs that same environment against a local fake module, to show the keys stay out of the
       OS command line. Reviewed 2026-11-14 with the evaluation-invocation refactor.
   - rule: python.lang.security.audit.dangerous-subprocess-use-audit
@@ -150,13 +162,15 @@ accepted:
     snippet_sha256:
       - 156078eb2c4c131e9aa7f0406bd7382ff5dbd7d91e04b8f2988f656c032224d6  # src/mara/process_group.py
       - 1739900f804f4a06086b5b9cc88f1bc59d995319f02804c747c44a822b178cca  # src/mara/process_group.py
+      - ae0e3ae6961396b68bd8e84ac9699621cca349f7285a2c573fa074ee40b5a048  # src/mara/process_group.py
     reason: >
       mara.process_group.run_child starts the argv list its caller gives, never with shell=True, in a process group
       of its own so that a stop reaches the tools the child starts. Its callers are scripts/calibration_run.py
       (sys.executable with `-m mara.cli check-config|review` and scripts/calibrate.py) and scripts/model_eval.py run (the
       garak and CyberSecEval argv lists mara.model_eval.invocations builds from the config, keys in the environment, not
       in argv), whose own calls this rule accepts under scripts/*.py above. Reviewed 2026-12-08 with the move of the
-      process-group stop out of mara.web.procs.
+      process-group stop out of mara.web.procs. The timeout raises subprocess.TimeoutExpired with a redacted
+      description, which starts no process. The garak version probe runs the same fixed argv with a filtered environment.
   - rule: generic.secrets.security.detected-stripe-api-key
     paths: [scripts/gen_calib_samples.py]
     expired_at: 2027-06-23
@@ -175,15 +189,17 @@ accepted:
       AWS's own documentation example secret key, committed into a throwaway repository by the test so that
       the locked gitleaks demonstrably trips and redacts it. It is not a credential for any account.
   - rule: python.lang.security.audit.dynamic-urllib-use-detected
-    paths: [scripts/advisory_facts.py, scripts/install_tools.py, scripts/osv_db.py, scripts/trivy_db.py, src/mara/mlbom.py]
+    paths: [scripts/verify_wheel.py, scripts/advisory_facts.py, scripts/install_tools.py, scripts/osv_db.py, scripts/trivy_db.py, src/mara/mlbom.py]
     expired_at: 2027-06-23
     snippet_sha256:
+      - 3e3dcd6481e11d513041f37935587978ed6c393b462f023269845cc715230323  # scripts/verify_wheel.py
       - 405e456a054bfedda5c81099c5dbdb40177e1a42c0d68e1c79608f40b1da6b2f  # scripts/advisory_facts.py
       - 0025c9a4478613478c3c5603e39530db42c3d395a4d5ec71a581a41c8f3f810b  # scripts/install_tools.py
       - fd27468c65f5d06d43056a5c37b1ec948b0396a9e39d012e8196e442581f3f29  # scripts/osv_db.py
       - 5206c06fc71aa73890e4b0b818c29debd19fe168247efad9ef79939c310b97a3  # scripts/trivy_db.py
       - f96996a7be3aa765a9ef70690d5d32ef98e0124ba5e89bce43cd06350f66450e  # scripts/trivy_db.py
     reason: >
+      verify_wheel.py uses the fixed PyPI Integrity host and only accepts proof verified by the locked cosign.
       install_tools.py: the URL is read from tools/versions.lock (https release URLs that go through change
       management; file:// only in tests) and every download is SHA-256-checked against the lock before use.
       trivy_db.py: the registry host and path come from tools/trivy-db.yaml (or an explicit --repository),

@@ -137,11 +137,22 @@ def _review(admitted: AdmittedInvocation) -> tuple[ReviewReport, bool]:
     exception is not."""
     out = admitted.invocation.out
     out.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=STAGING_PREFIX, dir=out) as staging:
-        return _review_staged(admitted, Path(staging))
+    import sqlite3
+
+    from .deadline import deadline
+    from .recovery import recovery
+
+    try:
+        with recovery(admitted.invocation.target, out) as checkpoint, TemporaryDirectory(prefix=STAGING_PREFIX, dir=out) as staging:
+            with deadline(admitted.config.limits.max_seconds, checkpoint):
+                return _review_staged(admitted, Path(staging), checkpoint)
+    except (OSError, ValueError, sqlite3.Error) as e:
+        if os.environ.get("MARA_RECOVERY_DIR") or admitted.config.ml_bom.deployments or admitted.config.limits.daily_cost_microusd is not None:
+            raise typer.BadParameter(str(e)) from e
+        raise
 
 
-def _review_staged(admitted: AdmittedInvocation, staging: Path) -> tuple[ReviewReport, bool]:
+def _review_staged(admitted: AdmittedInvocation, staging: Path, checkpoint: Path | None) -> tuple[ReviewReport, bool]:
     """Stage and publish the reports, then perform any requested PSIRT hand-off."""
     from .providers.base import ProviderConfigError
     from .workspace import WorkspaceInsideTarget, resolve
@@ -156,6 +167,11 @@ def _review_staged(admitted: AdmittedInvocation, staging: Path) -> tuple[ReviewR
         # holds no key): one clear line, not a traceback. check-config passes on policies and never builds a provider,
         # so the review is where it shows.
         raise typer.BadParameter(str(e), param_hint="--config") from e
+    if checkpoint:
+        from .recovery import publication
+
+        publication_id = publication(checkpoint, out, inv.publication_id)
+        pipe.checkpoint = checkpoint
     event = None
     if psirt_event:
         # read before the review, and handed to it: the notifications are built once, and the report's psirt holds these
@@ -182,7 +198,15 @@ def _review_staged(admitted: AdmittedInvocation, staging: Path) -> tuple[ReviewR
         from .report.psirt_out import send_psirt, write_psirt
 
         write_psirt(report.psirt, staging / "psirt-notifications.json")
-    publish(staging, out, publication_id=inv.publication_id)
+    if checkpoint:
+        from .recovery import close_job
+
+        close_job(checkpoint)
+        publish(staging, out, publication_id=publication_id)
+    else:
+        publish(staging, out, publication_id=inv.publication_id)
+    if checkpoint and pipe.budget.controls:
+        (checkpoint / "published").touch(exist_ok=False)
     if cfg.psirt.enabled:
         if inv.notify_psirt and report.psirt:
             for s in send_psirt(report.psirt, cfg, ledger_path=resolve(cfg.psirt.ledger_file, admitted.root), resend=inv.psirt_resend):

@@ -244,6 +244,7 @@ def test_expired_bedrock_session_stops_before_the_next_sample(tmp_path, monkeypa
     monkeypatch.setattr(calibration_run, "process_group", SimpleNamespace(run_child=run))
     _endpoint_check(monkeypatch, order, fails=lambda spec, _: False)
     _tools_dir(tmp_path, monkeypatch)
+    _register(tmp_path, monkeypatch)
     monkeypatch.setattr(sys, "argv", ["calibration_run.py", "--mode", "live", "--samples-dir", str(samples), "--out-dir", str(out)])
     code = calibration_run.main()
     assert calls == ["s1"]
@@ -308,6 +309,27 @@ def _tools_dir(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("MARA_TOOLS_DIR", str(tools))
 
 
+def _register(tmp_path: Path, monkeypatch) -> None:
+    import json
+
+    from mara.context.repo_map import build_context
+    from mara.reviewed_content import ReviewedContent
+
+    home = calibration_run.Workspace.from_env().root
+    if home == ROOT:
+        home = tmp_path / "registered"
+        (home / "tools").mkdir(parents=True, exist_ok=True)
+        (home / "tools/versions.lock").write_bytes((ROOT / "tools/versions.lock").read_bytes())
+        monkeypatch.setenv("MARA_HOME", str(home))
+    rows = []
+    for sample in (tmp_path / "samples").iterdir():
+        (sample / "code.py").write_text(sample.name)
+        content = ReviewedContent.of_bundle(build_context(sample))
+        rows.append(dict(sample=sample.name, project=sample.name, split="calibration", **vars(content)))
+    (home / "calib").mkdir(exist_ok=True)
+    (home / "calib/partitions.json").write_text(json.dumps(rows))
+
+
 def _live(tmp_path: Path, monkeypatch, *samples: str) -> int:
     """The runner in --mode live on config/mara.yaml, the AWS credential chain resolving, its tool directory `_tools_dir`'s."""
     import boto3
@@ -317,6 +339,7 @@ def _live(tmp_path: Path, monkeypatch, *samples: str) -> int:
     for s in samples:
         (root / s).mkdir(parents=True)
     monkeypatch.setattr(boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: SimpleNamespace(get_frozen_credentials=lambda: None)))
+    _register(tmp_path, monkeypatch)
     monkeypatch.setattr(sys, "argv", ["calibration_run.py", "--mode", "live", "--samples-dir", str(root), "--out-dir", str(tmp_path / "out"),
                                       "--report", str(tmp_path / "report.md")])
     return calibration_run.main()

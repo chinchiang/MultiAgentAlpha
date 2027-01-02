@@ -43,13 +43,10 @@ def decided_alone(cfg: MaraConfig) -> list[str]:
     dropped on its false positive, with no human)."""
     judges = [cfg.model_by_name(n).family for n in cfg.roles.judges]
     reviewers = sorted({cfg.model_by_name(n).family for n in cfg.roles.reviewers}, key=POOL.index)
-    out, seen = [], set()
+    out = []
     for finders in (c for k in range(1, len(reviewers) + 1) for c in itertools.combinations(reviewers, k)):
         independent = [f for f in judges if f not in finders]
         for voting in (c for k in range(2, len(independent) + 1) for c in itertools.combinations(independent, k)):
-            if voting in seen:  # the same judges voting decide the same, whoever found it
-                continue
-            seen.add(voting)
             (finding,) = scored_rows.found_by([scored_rows.finding("F-1")], *finders)
             for lone, (lone_vote, other_vote) in itertools.product(
                     voting, [("true_positive", "false_positive"), ("false_positive", "true_positive")]):

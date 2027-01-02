@@ -14,6 +14,8 @@
       schema validation (vendored CycloneDX 1.6 schema) and, with --manifest, drift check.
   python3 scripts/ml_bom.py verify --bom sbom/ml-bom.cdx.json --model-id deepseek-v3.2 --weights /srv/models/deepseek-v3.2
       re-hash the directory and compare with the BOM (run on the inference host before serving).
+  python3 scripts/ml_bom.py verify-deployment --config CONFIG --model-id MODEL --revision REVISION --weights DIRECTORY
+      check the configured self-hosted model against its signed BOM, the deployment revision and the files to serve.
   python3 scripts/ml_bom.py verify-signature --bom ... --bundle ... --certificate-identity ... --certificate-oidc-issuer ...
       cosign verify-blob with the locked cosign from tools/versions.lock.
   python3 scripts/ml_bom.py sign-command --bom sbom/ml-bom.cdx.json
@@ -114,6 +116,28 @@ def cmd_verify(a: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def cmd_verify_deployment(a: argparse.Namespace) -> int:
+    """Check one local deployment before serving. The gateway supplies its model id and immutable source revision."""
+    from mara.config import load_config
+
+    root = a.workspace.root
+    cfg = load_config(a.config, a.workspace)
+    mb = cfg.ml_bom
+    if not (mb.required and mb.require_signature):
+        raise ValueError("deployment needs ml_bom.required and ml_bom.require_signature")
+    if a.model_id not in {model.model for model in mlbom.self_hosted_models(cfg)}:
+        raise ValueError("model id is not configured for self-hosting")
+    record = mlbom.deployment_record(cfg, root, a.model_id, a.revision, a.weights)
+    if baseline := getattr(a, "baseline", None):
+        if record != json.loads(baseline.read_text(encoding="utf-8")):
+            raise ValueError("deployment drift from the approved baseline")
+    if save := getattr(a, "save_baseline", None):
+        with save.open("x", encoding="utf-8") as output:
+            output.write(json.dumps(record, sort_keys=True) + "\n")
+    print(json.dumps(record))
+    return 0
+
+
 def cmd_verify_signature(a: argparse.Namespace) -> int:
     cmd = mlbom.cosign_verify_blob_cmd(a.bom, a.bundle, a.certificate_identity, a.certificate_oidc_issuer, a.workspace.tools_dir)
     print("+ " + " ".join(cmd))
@@ -170,6 +194,14 @@ def main() -> int:
     s.add_argument("--bom", type=Path, required=True)
     s.add_argument("--model-id", required=True)
     s.add_argument("--weights", type=Path, required=True)
+    s = sub.add_parser("verify-deployment")
+    s.add_argument("--config", type=Path, required=True)
+    s.add_argument("--model-id", required=True)
+    s.add_argument("--revision", required=True)
+    s.add_argument("--weights", type=Path, required=True)
+    operation = s.add_mutually_exclusive_group()
+    operation.add_argument("--baseline", type=Path, help="refuse drift from the approved deployment record")
+    operation.add_argument("--save-baseline", type=Path, help="create a new deployment record without replacing an existing one")
     s = sub.add_parser("verify-signature")
     s.add_argument("--bom", type=Path, required=True)
     s.add_argument("--bundle", type=Path, required=True)
@@ -184,8 +216,9 @@ def main() -> int:
     a.workspace = Workspace.from_env()
     try:
         return {"hash-dir": cmd_hash_dir, "registry-hashes": cmd_registry_hashes, "build": cmd_build, "validate": cmd_validate, "verify": cmd_verify,
-                "verify-signature": cmd_verify_signature, "sign-command": cmd_sign_command, "check": cmd_check}[a.cmd](a)
-    except (mlbom.PickleWeightsError, FileNotFoundError, ValueError, KeyError) as e:
+                "verify-deployment": cmd_verify_deployment, "verify-signature": cmd_verify_signature,
+                "sign-command": cmd_sign_command, "check": cmd_check}[a.cmd](a)
+    except (mlbom.PickleWeightsError, OSError, ValueError, KeyError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 

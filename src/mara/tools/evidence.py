@@ -58,6 +58,11 @@ class ToolEvidence:
         return [r for run in self.runs for r in run.results]
 
     @property
+    def corroborating_results(self) -> list[ToolResult]:
+        """Only completed scans can raise evidence tier. Keep every alert in results for triage and review status."""
+        return [r for run in self.runs if run.ran for r in run.results if r.tool == run.tool]
+
+    @property
     def ran(self) -> frozenset[str]:
         """The tools whose run completed."""
         return frozenset(run.tool for run in self.runs if run.ran)

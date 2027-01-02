@@ -24,8 +24,8 @@ mutations:
   - name: a family whose two passes differ gives a finding a label
     file: src/mara/scoring/jury.py
     caught_by: tests/test_pooled_alpha.py::test_a_finding_s_alpha_units_are_one_label_per_family_whose_two_passes_agree
-    old: 'if len(vs) == 2 and set(passes) == {"forward", "reverse"} and passes["forward"] == passes["reverse"]:'
-    new: 'if len(vs) == 2 and set(passes) == {"forward", "reverse"}:'
+    old: 'and set(passes) == {"forward", "reverse"} and passes["forward"] == passes["reverse"]):'
+    new: 'and set(passes) == {"forward", "reverse"}):'
   - name: the pairwise agreement is compared only with a row that holds the pooled alpha
     file: scripts/calibrate.py
     caught_by: tests/test_pooled_alpha.py::test_section_8_compares_the_pairwise_agreement_with_the_last_row_of_the_version_whether_it_holds_the_pooled_alpha_or_not

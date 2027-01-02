@@ -176,3 +176,13 @@ def test_a_process_that_left_the_group_and_holds_its_pipes_cannot_keep_the_paren
         driver.send_signal(signal.SIGTERM)
         assert ended(driver), "the parent kept reading pipes a process outside the group held"
         assert wait_gone([child]) == [] and driver.returncode != 0
+
+
+def test_a_timeout_stops_the_child_instead_of_waiting_for_it():
+    import subprocess
+    import sys
+
+    from mara.process_group import run_child
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_child([sys.executable, "-c", "import time; time.sleep(4)"], timeout=0.1)

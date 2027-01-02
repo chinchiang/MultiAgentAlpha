@@ -36,7 +36,7 @@ mutations:
     caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
     old: '    for k in range(max(2, jury.min_independent_judges), len(judges) + 1):'
     new: '    for k in range(2, len(judges) + 1):'
-  - name: a set of judges that voided replies leave is not read, only sets short of one judge family
+  - name: a set left by multiple finders is not read, only sets short of one judge family
     file: src/mara/scoring/jury.py
     caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
     old: '    for k in range(max(2, jury.min_independent_judges), len(judges) + 1):'

@@ -6,7 +6,7 @@ from collections.abc import Collection
 
 from .. import exchange
 from ..audit import ReplyRecord
-from ..context.repo_map import RepoContext
+from ..context.repo_map import RepoContext, fence_safe, source_lines
 from ..providers.base import Provider
 from ..schemas import DIMENSION_LABELS, Finding, Provenance
 from ..scoring import cvss4
@@ -81,6 +81,10 @@ def review_dimension(provider: Provider, ctx: RepoContext, dimension: str, canar
         # by a separate context agent and quote-verified. It is derived data: fenced like the repository
         derived = (context_view.derived(),)
 
+    # A context item can cite a different batch. Its exact location and excerpt were shown, not that entire file.
+    shown = {(i.file, i.line, " ".join(i.quote.split())) for i in context_view.items} if derived and context_view else set()
+    snapshot = verify_ctx or ctx
+
     def read(data: dict) -> base.Read:
         if not isinstance(data.get("findings"), list):
             return base.Read(invalid=1, voided=True)
@@ -88,9 +92,45 @@ def review_dimension(provider: Provider, ctx: RepoContext, dimension: str, canar
         findings: list[Finding] = []
         for raw in data["findings"]:
             try:
-                prov = [Provenance(**p) for p in raw["provenance"]]
+                places = raw["provenance"]
+                if not isinstance(places, list) or not 1 <= len(places) <= 3 or len(raw.get("standard_refs", [])) > 6:
+                    raise ValueError("reviewer item exceeds schema limits")
+                # Trust only citation fields. Verification and policy fields come from this review.
+                prov = [Provenance.model_validate({key: place[key] for key in ("file", "line", "quote")}, strict=True)
+                        for place in places]
                 for p in prov:
                     p.verified = base.verify_quote(verify_ctx or ctx, p.file, p.line, p.quote)
+                    if not p.verified:
+                        if p.file not in snapshot.content:
+                            p.verification_issue = "missing_file"
+                        elif p.line > len(source_lines(snapshot.content[p.file])):
+                            p.verification_issue = "line_out_of_range"
+                        else:
+                            p.verification_issue = "quote_mismatch"
+                    elif ((p.file, p.line, " ".join(p.quote.split())) not in shown
+                          and ctx.content.get(p.file) != snapshot.content[p.file] and not base.verify_quote(ctx, p.file, p.line, p.quote)):
+                        p.verified = False
+                        p.verification_issue = "outside_view"
+                    if p.verified:
+                        from ..evidence_checks import contradicts
+
+                        lines = source_lines(snapshot.content[p.file])
+                        quote = " ".join(p.quote.split())
+                        nearby = lines[max(0, p.line - 4):p.line + 3]
+                        matches = (line for line in nearby if quote in " ".join(line.split()) or quote in " ".join(fence_safe(line).split()))
+                        if (any(contradicts(p.file, line, raw["title"], raw["cwe"]) for line in matches)
+                                or contradicts(p.file, p.quote, raw["title"], raw["cwe"])):
+                            p.verified = False
+                            p.verification_issue = "counterevidence"
+                if len({p.file for p in prov}) > 1:
+                    for p in prov:
+                        if p.verified:
+                            source = source_lines(snapshot.content[p.file])
+                            quote = " ".join(p.quote.split())
+                            window = source[max(0, p.line - 4):p.line + 3]
+                            if sum(quote in " ".join(line.split()) for line in window) > 1:
+                                p.verified = False
+                                p.verification_issue = "ambiguous_quote"
                 if not all(p.verified for p in prov):
                     unverified += 1
                 f = Finding(

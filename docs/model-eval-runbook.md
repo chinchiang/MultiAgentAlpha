@@ -1,5 +1,12 @@
 # Quarterly runbook: model red-team evaluation (G-8) and calibration (G-9)
 
+Each evaluation invocation receives its own temporary directory, removed when it ends. The default limit is
+86,400 seconds per invocation (`run --timeout` overrides it). The version check is limited to 60 seconds.
+Only the selected keys, process settings and, for Bedrock, AWS settings are forwarded. Use a separate restricted
+account and network policy on the evaluation host. Environment filtering does not restrict access to files in HOME.
+When the configuration requires a signed ML-BOM, verification precedes the evaluation tools.
+
+
 Two governance items need a host that can reach the three model families' endpoints and hold their
 keys. This repository ships the scripts, parsers, thresholds and report templates, and commits the
 reports of the runs once they have happened: G-9 has live calibrations, and G-8 has had no full live
@@ -75,7 +82,7 @@ pins versions but not hashes, and osv-scanner reports advisories against several
 langchain-core, urllib3, setuptools). `tools/cyberseceval-requirements.txt` is the hash-pinned closure of
 `tools/cyberseceval-requirements.in` (wheels only, resolved on CPython 3.11 / Linux x86_64 like the others). That file
 is upstream's with floors in place of the vulnerable pins (pillow, pypdf, paramiko, langchain-core, urllib3), `typing-extensions` relaxed to what
-`langchain-core` needs, `semgrep` 1.179.0 for 1.51.0 (CodeShield looks up `semgrep-core` when it is imported, and 1.51.0 holds
+`langchain-core` needs, `semgrep` 1.190.0 for 1.51.0 (CodeShield looks up `semgrep-core` when it is imported, and 1.51.0 holds
 urllib3 at 1.26.20) and `setuptools` 81.0.0, the last release with `pkg_resources`, which two benchmark modules import. What
 relocking cannot fix is a dated exception in `tools/osv-cyberseceval.toml` and `tools/trivyignore.yaml`. Install it in a
 virtual environment of its own: its pins disagree with the garak closure (boto3, openai).
@@ -296,3 +303,28 @@ The steps from the branch to its merge are `docs/agents/pr-flow.md`'s.
     `calib/model-eval-<date>.json`, and trial outputs are `dry-run` at best, which G-8 does not accept.
 - `fixtures/model-eval/` holds synthetic outputs used only to test the parsers; nothing generated from them
   is, or can be, labelled `live`.
+
+## Linux sandbox for live evaluations
+
+Use a dedicated non-root evaluation account, a self-contained venv and separate clean output directories per tool.
+The host needs Bubblewrap with user namespaces, setpriv and prlimit. Install the CyberSecEval package inside its
+own environment. The sandbox drops PYTHONPATH, user site packages, host AWS files and shared caches.
+Use short-lived credentials for the current provider. File-based SSO requires a separate credential broker.
+
+```bash
+python scripts/model_eval.py --config "$CONFIG" run --tool garak --out "$RUN" --sandbox \
+  --proxy-socket "$APPROVED_PROXY_SOCKET" --memory-mib 16384 --cpu-seconds 7200 --processes 512 --timeout 86400
+```
+
+Without a socket the sandbox is offline. Use a dedicated HTTP CONNECT proxy on a Unix socket which only permits
+the approved model destinations and rejects other destinations. The relay transports bytes and never decides
+which hosts are trusted. Clients that ignore HTTP_PROXY and HTTPS_PROXY cannot reach external services.
+For CyberSecEval also pass --datasets with a dedicated input directory. Use only trusted input paths.
+The evaluation sees system runtime files, the interpreter and venv, certificates and dataset read-only, private
+temporary storage and its writable output directory. Do not share that directory with other processes or store secrets there.
+The isolated version probe runs offline. Missing isolation prerequisites cause failure.
+
+The address space and CPU limits apply per process, the process count per user. Set aggregate limits on the host
+service or container as well. The wall timeout applies to each invocation. Without --sandbox, the original
+execution mode remains available for existing hosts. Only sandbox mode applies kernel resource and network limits.
+Run the opt-in test on a compatible host with MARA_TEST_BWRAP=1 and pytest tests/test_supply_chain.py.

@@ -65,6 +65,7 @@ from mara.evidence import header_fields  # noqa: E402
 from mara.identity import NEAR_LINES, norm_path, same_place  # noqa: E402
 from mara.panel_admission import Measurement  # noqa: E402
 from mara.policy import MIN_JUDGE_WEIGHT, PolicyResult, p4_gate_bounds  # noqa: E402
+from mara.review_quality import check_reports  # noqa: E402
 from mara.review_status import egress_blocked  # noqa: E402
 from mara.reviewed_content import ReviewedContent  # noqa: E402
 from mara.schemas import ConsensusResult, JudgeVote  # noqa: E402
@@ -1037,6 +1038,10 @@ def main() -> int:
     if args.mode == "live" and not families:
         raise SystemExit("--mode live refused: no family's reviewer was called and no family found anything in these reviews; "
                          "there is no family to record in calib/latest.json")
+    try:
+        check_reports(ws.root, runs, live=args.mode == "live")
+    except (OSError, ValueError) as exc:
+        raise SystemExit("invalid partition manifest or non-calibration report") from exc
     rates = audit_rates(runs, families)
     measured = admission_measurements(runs, families)
     refuted = refutation_rates(runs, families)

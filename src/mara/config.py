@@ -206,6 +206,13 @@ class HumanQueueConfig(BaseModel):
     queue_tier_c_min_severity: Literal["High", "Critical"] = Field(default="High", description="Tier C findings at or above this severity are queued")
 
 
+class Deployment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    weights: str = Field(min_length=1)
+    revision: str = Field(min_length=1)
+    baseline: str = Field(min_length=1)
+
+
 class MlBomConfig(BaseModel):
     """G-7: the self-hosted model weights are inference dependencies and must be listed in a
     CycloneDX 1.6 ML-BOM (source, licence, safetensors-only per-file SHA-256, signature). Policy P7
@@ -213,6 +220,14 @@ class MlBomConfig(BaseModel):
     show each self-hosted model's BOM status."""
 
     model_config = ConfigDict(extra="forbid")
+
+    deployments: dict[str, Deployment] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def signed_deployments(self) -> MlBomConfig:
+        if self.deployments and not (self.required and self.require_signature):
+            raise ValueError("deployments require a mandatory signed ML-BOM")
+        return self
 
     required: bool = Field(default=False, description="Policy P7: every self-hosted model must have a complete ML-BOM component")
     path: str = Field(default="sbom/ml-bom.cdx.json", description="Built by scripts/ml_bom.py from sbom/models.yaml")
@@ -282,6 +297,12 @@ def training_block(path: Path) -> TrainingConfig:
         raise ValueError(f"the training block of {path} cannot be read: {e}") from e
 
 
+class TokenRates(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    input: int = Field(gt=0)
+    output: int = Field(gt=0)
+
+
 class LimitsConfig(BaseModel):
     """What one review may spend (GLOSSARY.md: exchange limit)."""
 
@@ -293,6 +314,26 @@ class LimitsConfig(BaseModel):
         "null for no limit. A review that would pass it makes no reviewer call at all, and one that reaches it later "
         "has the calls left refused; either way the review is incomplete (exchange_limit_reached), never short of a check",
     )
+
+
+    model_rates: dict[str, TokenRates] | None = None
+    daily_cost_microusd: int | None = Field(default=None, ge=0, strict=True)
+    max_parallel: int | None = Field(default=None, ge=1, strict=True)
+    max_consecutive_errors: int | None = Field(default=None, ge=1, strict=True)
+    max_exchanges_per_model: int | None = Field(default=None, ge=0, strict=True)
+    max_seconds: int | None = Field(default=None, ge=1, strict=True)
+    max_total_tokens: int | None = Field(default=None, ge=0, strict=True)
+    output_tokens: int | None = Field(default=None, ge=1, strict=True)
+    max_cost_microusd: int | None = Field(default=None, ge=0, strict=True)
+    input_microusd_per_token: int | None = Field(default=None, ge=1, strict=True)
+    output_microusd_per_token: int | None = Field(default=None, ge=1, strict=True)
+
+    @model_validator(mode="after")
+    def rates(self) -> LimitsConfig:
+        if (self.max_cost_microusd is not None or self.daily_cost_microusd is not None) and not (
+                self.input_microusd_per_token and self.output_microusd_per_token):
+            raise ValueError("cost limits require both token rates")
+        return self
 
 
 class RolloutConfig(BaseModel):
@@ -452,8 +493,14 @@ def load_config(path: str | Path, workspace: Workspace, *, enforce_policies: boo
     scripts/governance_check.py): P1 to P6 when the config is built, then P7 and P8 against the files of `workspace`, P8 at
     `today` (the clock when not given). An empty file is a config with no keys and is refused for the fields it lacks. What can be
     wrong with the file is INVALID_FILE_ERRORS; any other exception is a bug."""
-    with open(path, encoding="utf-8") as fh:
-        cfg = MaraConfig.model_validate(yaml.safe_load(fh) or {}, context=None if enforce_policies else {"skip_policies": True})
+    from .safe_input import configuration
+
+    try:
+        with open(path, encoding="utf-8") as fh:
+            document = configuration(fh.read((2 << 20) + 1))
+        cfg = MaraConfig.model_validate(document or {}, context=None if enforce_policies else {"skip_policies": True})
+    except yaml.YAMLError as exc:
+        raise yaml.YAMLError(f"{path}: {exc}") from exc
     if enforce_policies:
         from .policy import workspace_policies
 

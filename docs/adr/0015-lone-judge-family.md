@@ -52,3 +52,10 @@ and the quorum are unchanged. `scripts/calibrate.py`'s suggested weights are hel
   how reviews end, where P4 refuses the config before any review, as ADR 0012 has every bound of the jury do.
 - **"No judge outweighs the sum of the others":** rejected. It reads the panel as a whole, and a finding's independent
   judges are fewer (above).
+
+## Amendment for missing independent judges
+
+ADR 0005 now requires a human decision when any independent judge is absent. P4 therefore considers only sets
+containing every judge family outside the reviewer pool. Only reviewer families can be excluded as finders or
+co-reporters. A voting subset alone no longer identifies the outcome in the exhaustive test. The same subset can
+represent a full independent panel on one finding and an incomplete panel on another.

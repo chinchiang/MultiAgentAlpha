@@ -1,7 +1,7 @@
 """Offline trivy vulnerability database: fetch once, record what was fetched, carry it to isolated runners.
 
-  python3 scripts/trivy_db.py download [--repository REF] [--pin-digest sha256:...] [--cache-dir DIR]
-      `trivy image --download-db-only` from the first repository in tools/trivy-db.yaml that answers (or
+  python3 scripts/trivy_db.py download [--reuse-fresh] [--repository REF] [--pin-digest sha256:...] [--cache-dir DIR]
+      `trivy image --download-db-only` from the first repository in tools/trivy-db.yaml with a fresh database (or
       REF), then write <cache>/mara-trivy-db.json: repository, OCI manifest + layer digest (read from the
       registry before the download), trivy's metadata.json (UpdatedAt, NextUpdate), the SHA-256 of
       trivy.db and the trivy version. --pin-digest fetches REPO@sha256:... for a reproducible fetch, and only
@@ -26,12 +26,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -91,24 +93,60 @@ def split_ref(ref: str) -> tuple[str, str, str]:
 def head_manifest(ref: str, timeout: int = 20) -> dict:
     """OCI manifest digest, layer digest and created annotation from the registry; 'unknown' when unreachable.
     Anonymous on mirror.gcr.io; ghcr.io hands out a pull token without credentials."""
+    from mara.safe_input import loads
+
     host, path, reference = split_ref(ref)
     out = {"manifest_digest": "unknown", "layer_digest": "unknown", "created": "unknown"}
     headers = {"Accept": OCI_ACCEPT, "User-Agent": "mara-trivy-db/1"}
     try:
         if host == "ghcr.io":
             with urllib.request.urlopen(urllib.request.Request(f"https://ghcr.io/token?scope=repository:{path}:pull", headers=headers), timeout=timeout) as r:
-                headers["Authorization"] = "Bearer " + json.loads(r.read().decode())["token"]
+                headers["Authorization"] = "Bearer " + loads(r.read(65536))["token"]
         req = urllib.request.Request(f"https://{host}/v2/{path}/manifests/{reference}", headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            out["manifest_digest"] = r.headers.get("Docker-Content-Digest", "unknown")
-            body = json.loads(r.read().decode())
+            raw = r.read(1048577)
+            digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+            if len(raw) > 1048576 or digest != r.headers.get("Docker-Content-Digest"):
+                raise ValueError("registry manifest digest mismatch or oversized manifest")
+            body = loads(raw)
         layers = body.get("layers") or []
-        if layers:
-            out["layer_digest"] = layers[0].get("digest", "unknown")
+        if (not isinstance(layers, list) or len(layers) != 1 or not isinstance(layers[0], dict)
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", layers[0].get("digest", ""))):
+            raise ValueError("invalid Trivy layer identity")
+        if reference.startswith("sha256:") and reference != digest:
+            raise ValueError("unexpected pinned manifest")
+        out["layer_digest"] = layers[0]["digest"]
+        out["manifest_digest"] = digest
         out["created"] = (body.get("annotations") or {}).get("org.opencontainers.image.created", "unknown")
-    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
-        out["error"] = str(e)[:200]
+    except (urllib.error.URLError, OSError, ValueError, KeyError, AttributeError, TypeError) as e:
+        return {"manifest_digest": "unknown", "layer_digest": "unknown", "created": "unknown", "error": str(e)[:200]}
     return out
+
+
+def reusable(cache: Path, repositories: list[str], max_age: float) -> bool:
+    """Only reuse intact, current data fetched by digest from a configured repository."""
+    rec = tdb.read_record(cache)
+    if not isinstance(rec, dict) or rec.get("repository") not in repositories or rec.get("provenance") != "digest":
+        return False
+    digest = rec.get("manifest_digest")
+    if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        return False
+    host, path, _ = split_ref(rec["repository"])
+    return rec.get("downloaded_ref") == f"{host}/{path}@{digest}" and tdb.check(cache, max_age)[0]
+
+
+def agreed(cache: Path, repositories: list[str], max_age: float) -> bool:
+    """Require the two-source observation on the exact database used for release."""
+    if not reusable(cache, repositories, max_age):
+        return False
+    rec = tdb.read_record(cache)
+    sources = rec.get("sources", {})
+    layer = rec.get("layer_digest")
+    return bool(isinstance(sources, dict) and set(sources) == set(repositories)
+                and len({split_ref(ref)[0] for ref in sources}) >= 2 and re.fullmatch(r"sha256:[0-9a-f]{64}", layer or "")
+                and all(item["layer_digest"] == layer and re.fullmatch(r"sha256:[0-9a-f]{64}", item["manifest_digest"])
+                        for item in sources.values())
+                and sources[rec["repository"]]["manifest_digest"] == rec["manifest_digest"])
 
 
 def cmd_download(a: argparse.Namespace) -> int:
@@ -123,9 +161,20 @@ def cmd_download(a: argparse.Namespace) -> int:
             print("ERROR: --pin-digest must be sha256: followed by 64 hex digits", file=sys.stderr)
             return 2
         repos = [f"{split_ref(r)[0]}/{split_ref(r)[1]}@{pin}" for r in repos]
+    verified = {}
+    if getattr(a, "require_agreement", False):
+        if len({split_ref(ref)[0] for ref in repos}) < 2 or a.allow_unknown_provenance:
+            raise ValueError("agreement needs independent registries and verified digests")
+        verified = {ref: head_manifest(ref) for ref in repos}
+        layers = {item["layer_digest"] for item in verified.values()}
+        if len(layers) != 1 or not re.fullmatch(r"sha256:[0-9a-f]{64}", next(iter(layers))):
+            raise ValueError("registries disagree on the database layer or are unavailable")
+    if not verified and getattr(a, "reuse_fresh", False) and not pin and not a.repository and reusable(cache, repos, cfg["max_age_hours"]):
+        print("Reusing verified, fresh Trivy database")
+        return 0
     last = ""
     for ref in repos:
-        info = head_manifest(ref)
+        info = verified.get(ref) or head_manifest(ref)
         print(f"registry {ref}: manifest {info['manifest_digest']} layer {info['layer_digest']} created {info['created']}"
               + (f" (registry query failed: {info['error']})" if "error" in info else ""))
         digest = info["manifest_digest"]
@@ -134,7 +183,7 @@ def cmd_download(a: argparse.Namespace) -> int:
             last = f"{ref}: the registry answered with manifest {digest}, not the pinned {pin}; refusing it"
             print(f"  {last}; trying the next repository" if ref != repos[-1] else f"  {last}")
             continue
-        if not digest.startswith("sha256:"):
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
             if not a.allow_unknown_provenance:
                 last = (f"{ref}: the registry did not name the manifest digest, so the record could not say what was "
                         "downloaded (pass --allow-unknown-provenance to accept that)")
@@ -146,24 +195,43 @@ def cmd_download(a: argparse.Namespace) -> int:
             # query and the download (upstream refreshes it every six hours) and the record would name another one
             host, path, _ = split_ref(ref)
             fetch_ref = f"{host}/{path}@{digest}"
-        argv = [str(exe), "--cache-dir", str(cache), "image", "--download-db-only", "--db-repository", fetch_ref]
-        print("+ " + " ".join(argv))
-        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        last = "\n".join(line for line in (r.stderr + r.stdout).splitlines() if "MiB /" not in line)[-1200:]
-        if r.returncode == 0 and tdb.db_path(cache).is_file():
-            meta = tdb.read_metadata(cache) or {}
-            ver = subprocess.run([str(exe), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
-            trivy_version = next((line.split()[-1] for line in ver.splitlines() if line.startswith("Version:")),
-                                 installed_version("trivy", workspace=a.workspace))
-            rec = {"repository": ref, "downloaded_ref": fetch_ref, "provenance": "digest" if digest.startswith("sha256:") else "unverified",
-                   **({"pinned_digest": pin} if pin else {}),
-                   "manifest_digest": info["manifest_digest"], "layer_digest": info["layer_digest"], "created": info["created"],
-                   "metadata": meta, "trivy_db_sha256": tdb.sha256_file(tdb.db_path(cache)), "trivy_db_bytes": tdb.db_path(cache).stat().st_size,
-                   "trivy_version": trivy_version, "downloaded_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
-            tdb.record_path(cache).write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
-            print(f"database UpdatedAt {meta.get('UpdatedAt')} NextUpdate {meta.get('NextUpdate')}; trivy.db sha256 {rec['trivy_db_sha256'][:16]}… "
-                  f"({rec['trivy_db_bytes']} bytes); record {tdb.record_path(cache)}")
-            return 0
+        with tempfile.TemporaryDirectory(dir=cache) as folder:
+            staged = Path(folder)
+            argv = [str(exe), "--cache-dir", str(staged), "image", "--download-db-only", "--db-repository", fetch_ref]
+            print("+ " + " ".join(argv))
+            try:
+                r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+                                   stdin=subprocess.DEVNULL)
+            except subprocess.TimeoutExpired:
+                last = f"database download timed out from {ref}"
+                print(last)
+                continue
+            last = "\n".join(line for line in (r.stderr + r.stdout).splitlines() if "MiB /" not in line)[-1200:]
+            if r.returncode == 0 and tdb.db_path(staged).is_file():
+                meta = tdb.read_metadata(staged) or {}
+                age = tdb.age_hours(meta)
+                if age is None or not -tdb.MAX_CLOCK_SKEW_HOURS <= age <= cfg["max_age_hours"]:
+                    last = f"{ref}: unusable database UpdatedAt {meta.get('UpdatedAt')}, limit {cfg['max_age_hours']:g} h"
+                    print(f"  {last}; trying the next repository" if ref != repos[-1] else f"  {last}")
+                    continue
+                ver = subprocess.run([str(exe), "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+                trivy_version = next((line.split()[-1] for line in ver.splitlines() if line.startswith("Version:")),
+                                     installed_version("trivy", workspace=a.workspace))
+                rec = {"repository": ref, "downloaded_ref": fetch_ref, "provenance": "digest" if digest.startswith("sha256:") else "unverified",
+                       "sources": verified, **({"pinned_digest": pin} if pin else {}),
+                       "manifest_digest": info["manifest_digest"], "layer_digest": info["layer_digest"], "created": info["created"],
+                       "metadata": meta, "trivy_db_sha256": tdb.sha256_file(tdb.db_path(staged)),
+                       "trivy_db_bytes": tdb.db_path(staged).stat().st_size,
+                       "trivy_version": trivy_version, "downloaded_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
+                tdb.record_path(staged).write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+                # Publish the record last. A stale mirror must leave a previously usable cache intact.
+                (cache / "db").mkdir(exist_ok=True)
+                for member in BUNDLE_MEMBERS:
+                    (staged / member).replace(cache / member)
+                print(f"database UpdatedAt {meta.get('UpdatedAt')} NextUpdate {meta.get('NextUpdate')}; "
+                      f"trivy.db sha256 {rec['trivy_db_sha256'][:16]}… "
+                      f"({rec['trivy_db_bytes']} bytes); record {tdb.record_path(cache)}")
+                return 0
         print(f"  download from {ref} failed (exit {r.returncode}); trying the next repository" if ref != repos[-1] else f"  exit {r.returncode}")
     print(f"ERROR: could not download the database from {repos}\n{last}", file=sys.stderr)
     return 1
@@ -258,6 +326,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cache-dir", type=Path, default=tdb.cache_dir(workspace=ws), help="default MARA_TRIVY_CACHE_DIR or MARA_TOOLS_DIR/trivy-cache")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("download")
+    s.add_argument("--require-agreement", action="store_true", help="require independent registries to name the same layer")
+    s.add_argument("--reuse-fresh", action="store_true", help="reuse a checked cache for the configured repositories")
     s.add_argument("--repository", help="OCI reference to use instead of tools/trivy-db.yaml")
     s.add_argument("--pin-digest", help="sha256:<hex> manifest digest to fetch instead of the tag")
     s.add_argument("--allow-unknown-provenance", action="store_true",
@@ -276,7 +346,13 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     a.workspace = ws
     try:
-        return {"download": cmd_download, "status": cmd_status, "export": cmd_export, "import": cmd_import}[a.cmd](a)
+        from mara.report.publication import _lock
+
+        if a.cache_dir.is_symlink() or (a.cache_dir / "db").is_symlink():
+            raise ValueError("unsafe Trivy cache")
+        a.cache_dir.mkdir(parents=True, exist_ok=True)
+        with _lock(a.cache_dir):
+            return {"download": cmd_download, "status": cmd_status, "export": cmd_export, "import": cmd_import}[a.cmd](a)
     except PinError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2

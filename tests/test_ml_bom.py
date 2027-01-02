@@ -297,7 +297,7 @@ def test_policy_p7_reads_a_bom_of_the_wrong_shape_as_listing_nothing(tmp_path, b
         _cfg_with(tmp_path, path, "example/model-7b", required=True)
 
 
-def test_repository_bom_is_pending_but_valid_and_governance_g7_says_why(tmp_path):
+def test_repository_bom_is_pending_but_valid_and_governance_g7_says_why(tmp_path, monkeypatch):
     import governance_check as gc
 
     bom = mlbom.load_bom(ROOT / "sbom" / "ml-bom.cdx.json")
@@ -318,6 +318,10 @@ def test_repository_bom_is_pending_but_valid_and_governance_g7_says_why(tmp_path
     raw = yaml.safe_load((ROOT / "config" / "examples" / "ml-bom-required.yaml").read_text(encoding="utf-8"))
     raw["ml_bom"].update({"path": "sbom/ml-bom.cdx.json", "require_signature": True, "bundle": "sbom/ml-bom.cdx.json.sigstore.json"})
     (root / "config" / "mara.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
+    monkeypatch.setattr(mlbom, "verify_signature", lambda cfg, root: (False, "bad signature"))
+    failed = gc.check_g7(root, root / "config" / "mara.yaml")
+    assert failed.status == gc.FAIL and "bad signature" in failed.evidence
+    monkeypatch.setattr(mlbom, "verify_signature", lambda cfg, root: (True, "verified"))
     r = gc.check_g7(root, root / "config" / "mara.yaml")
     assert r.status == gc.PASS and "example/model-7b" in r.evidence and "P7" in r.evidence
     (root / "sbom" / "ml-bom.cdx.json.sigstore.json").unlink()
@@ -434,3 +438,48 @@ def test_registry_hashes_cli_writes_files_and_revision_and_refuses_non_hf_source
     assert mlbom.component_problems(c) == [] and mlbom.validate_schema(bom) == []
     assert cli.cmd_registry_hashes(argparse.Namespace(model_id="m-ngc", revision=None, manifest=manifest, write_manifest=None)) == 2
     assert "not huggingface" in capsys.readouterr().err
+
+
+def test_deployment_requires_signed_revision_and_matching_files(tmp_path, monkeypatch, capsys):
+    import ml_bom
+
+    weights = _weights(tmp_path)
+    _signed_bom_in(tmp_path, weights)
+    bom = tmp_path / "sbom" / "ml-bom.cdx.json"
+    _cfg_with(tmp_path, bom, "example/model-7b", required=True, require_signature=True, bundle=str(bom) + ".sigstore.json")
+    args = argparse.Namespace(workspace=Workspace(tmp_path), config=tmp_path / "mara.yaml", model_id="example/model-7b",
+                              revision="abc", weights=weights)
+    monkeypatch.setattr(mlbom, "verify_signature", lambda cfg, root: (False, "signer mismatch"))
+    with pytest.raises(ValueError, match="signer mismatch"):
+        ml_bom.cmd_verify_deployment(args)
+    monkeypatch.setattr(mlbom, "verify_signature", lambda cfg, root: (True, "verified"))
+    assert ml_bom.cmd_verify_deployment(args) == 0
+    assert json.loads(capsys.readouterr().out)["bom_sha256"] == hashlib.sha256(bom.read_bytes()).hexdigest()
+    args.revision = "wrong"
+    with pytest.raises(ValueError, match="revision"):
+        ml_bom.cmd_verify_deployment(args)
+    args.revision = "abc"
+    (weights / "config.json").write_text("{}")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        ml_bom.cmd_verify_deployment(args)
+
+
+def test_verified_deployment_drift(tmp_path, monkeypatch):
+    import ml_bom
+
+    weights = _weights(tmp_path)
+    _signed_bom_in(tmp_path, weights)
+    bom = tmp_path / "sbom" / "ml-bom.cdx.json"
+    _cfg_with(tmp_path, bom, "example/model-7b", required=True, require_signature=True, bundle=str(bom) + ".sigstore.json")
+    record = tmp_path / "baseline.json"
+    args = argparse.Namespace(workspace=Workspace(tmp_path), config=tmp_path / "mara.yaml", model_id="example/model-7b",
+                              revision="abc", weights=weights, save_baseline=record)
+    monkeypatch.setattr(mlbom, "verify_signature", lambda cfg, root: (True, "verified"))
+    assert ml_bom.cmd_verify_deployment(args) == 0
+    with pytest.raises(FileExistsError):
+        ml_bom.cmd_verify_deployment(args)
+    args.save_baseline, args.baseline = None, record
+    assert ml_bom.cmd_verify_deployment(args) == 0
+    record.write_text(json.dumps(dict(json.loads(record.read_text()), bom_sha256="0" * 64)))
+    with pytest.raises(ValueError, match="deployment drift"):
+        ml_bom.cmd_verify_deployment(args)

@@ -1,0 +1,113 @@
+focused:
+  - tests/test_supply_chain.py::test_invalid_exceptions_keep_evidence
+  - tests/test_panel_integrity.py::test_visibility
+  - tests/test_panel_integrity.py::test_no_derived_view_or_partial_credit
+  - tests/test_panel_integrity.py::test_panel_matrix
+  - tests/test_review_quality.py::test_partition_alias
+  - tests/test_review_quality.py::test_calibration_guards
+  - tests/test_review_quality.py::test_report_provenance
+  - tests/test_review_quality.py::test_gate_matrix
+  - tests/test_review_quality.py::test_rates
+  - tests/test_review_quality.py::test_feedback
+  - tests/test_review_quality.py::test_mixed_or_missing_reports
+  - tests/test_panel_integrity.py::test_unverified_tool_match
+  - tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+mutations:
+  - name: an invalid register silently passes
+    file: scripts/supply_chain.py
+    caught_by: tests/test_supply_chain.py::test_invalid_exceptions_keep_evidence
+    old: |2-
+          if problem:
+              raise SystemExit(1)
+    new: |2-
+          if False:
+              raise SystemExit(1)
+    error: Failed
+  - name: a hidden batch is evidence
+    file: src/mara/agents/reviewer.py
+    caught_by: tests/test_panel_integrity.py::test_visibility
+    old: and ctx.content.get(p.file) != snapshot.content[p.file] and
+    new: and False and
+  - name: a boolean counts as a line
+    file: src/mara/agents/reviewer.py
+    caught_by: tests/test_panel_integrity.py::test_no_derived_view_or_partial_credit
+    old: '}, strict=True)'
+    new: '}, strict=False)'
+  - name: context from an unrelated dimension counts
+    file: src/mara/agents/reviewer.py
+    caught_by: tests/test_panel_integrity.py::test_no_derived_view_or_partial_credit
+    old: if derived and context_view else set()
+    new: if context_view else set()
+  - name: two models supply one vote
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_panel_matrix
+    old: and len(models[fam]) == 1}
+    new: and len(models[fam]) >= 1}
+  - name: a vacant independent seat is silent
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_panel_matrix
+    old: ' and seats <= valid_families,'
+    new: ','
+  - name: alpha combines two models
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_panel_matrix
+    old: ' and vs[0].judge_model == vs[1].judge_model'
+    new: ''
+  - name: an invalid pair disappears from the trace
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_panel_matrix
+    old: invalid_families=sorted(set(models) - valid_families
+    new: invalid_families=sorted(set()
+  - name: a second name admits the same project
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_partition_alias
+    old: ("project", "target_id", "content_hash")
+    new: ("target_id", "content_hash")
+    error: Failed
+  - name: blind runs tune the policy
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_calibration_guards
+    old: case.split != "calibration" or case.content() != ReviewedContent.of_report
+    new: case.content() != ReviewedContent.of_report
+    error: Failed
+  - name: an exposed answer key counts
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_report_provenance
+    old: '{"labels.json", "partitions.json"}'
+    new: '{"partitions.json"}'
+    error: Failed
+  - name: a refusal is a correct block
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_gate_matrix
+    old: |2-
+                  continue
+              if label.expected
+    new: |2-
+                  pass
+              if label.expected
+  - name: the interval is too narrow
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_rates
+    old: z = 1.959963984540054
+    new: z = 1.0
+  - name: a human reversal confirms the jury
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_feedback
+    old: counts["overridden"] += 1
+    new: counts["confirmed"] += 1
+  - name: a changed snapshot is scored
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_mixed_or_missing_reports
+    old: 'if ReviewedContent.of_report(report.model_dump()) != case.content():'
+    new: 'if False:'
+    error: Failed
+  - name: an unverified tool match corroborates a finding
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_unverified_tool_match
+    old: corroborated = prov_ok and corroborates
+    new: corroborated = corroborates
+  - name: a judge that never reviews can be silently absent
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_lone_judge_family.py::test_p4_admits_judge_weights_exactly_when_no_lone_judge_family_decides
+    old: 'if set(judges) - reviewers - set(judging):'
+    new: 'if False:'

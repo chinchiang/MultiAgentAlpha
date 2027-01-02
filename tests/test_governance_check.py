@@ -62,6 +62,7 @@ def test_g3_names_the_retention_approval_and_fails_a_retained_model_without_one(
 def test_render_has_fourteen_rows_and_nonzero_exit_signal(results):
     md = render(list(results.values()), root=ROOT, config_path=ROOT / "config" / "mara.yaml", date="2026-09-12")
     rows = [ln for ln in md.splitlines() if ln.startswith("| G-")]
+    assert "G-1 到 G-14" in md
     assert len(rows) == 14 and all(ln.count("|") == 6 for ln in rows)
     assert "結束碼 1" in md
 

@@ -495,10 +495,21 @@ def _file_text(f: InvocationFile) -> str:
     return pem
 
 
+def evaluation_env(environ: Mapping[str, str], *, bedrock: bool = False) -> dict[str, str]:
+    """Process settings for the evaluation tools. Only Bedrock uses the AWS credential chain."""
+    names = {"PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL",
+             "PYTHONPATH", "PYTHONUTF8", "VIRTUAL_ENV", "XDG_CACHE_HOME", "HF_HOME", "HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"}
+    if bedrock:
+        names.update({"AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE",
+                      "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
+                      "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN", "AWS_ROLE_SESSION_NAME", "AWS_CA_BUNDLE", "AWS_EC2_METADATA_DISABLED"})
+    return {name: value for name, value in environ.items() if name in names}
+
+
 def prepare(inv: EvalInvocation, environ: Mapping[str, str]) -> tuple[list[str], dict[str, str]]:
     """What `run` executes for `inv`: (argv, env). Reads its keys from `environ` (a RuntimeError names a variable that is
     empty), makes its output directory, writes its files, and gives an argv that runs it with this interpreter (the one whose garak
-    version was checked, not PATH's python3) and, when its command line holds key placeholders, through _through_shim; env is `environ`
+    version was checked, not PATH's python3) and, when its command line holds key placeholders, through _through_shim; env is evaluation_env
     with the invocation's environment and its keys."""
     keys = {name: _read_key(s.source, environ) if s.source else NO_KEY for name, s in inv.key_variables.items()}
     inv.out_dir.mkdir(parents=True, exist_ok=True)
@@ -509,7 +520,8 @@ def prepare(inv: EvalInvocation, environ: Mapping[str, str]) -> tuple[list[str],
     needs_bedrock = any(a.startswith("--llm-under-test=BEDROCK::") for a in argv)
     if placed or needs_bedrock:
         argv = _through_shim(argv, placed, bedrock=needs_bedrock)
-    return argv, {**environ, **inv.env, **keys}
+    bedrock = needs_bedrock or ("--target_type", "bedrock") in zip(argv, argv[1:], strict=False)
+    return argv, {**evaluation_env(environ, bedrock=bedrock), **inv.env, **keys}
 
 
 def target_key_env(target: EvalTarget) -> str:

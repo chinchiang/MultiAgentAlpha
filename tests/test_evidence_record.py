@@ -282,7 +282,12 @@ def test_a_live_calibration_leaves_a_latest_json_and_a_report_that_say_what_it_c
     report = root / "docs" / "calibration-2026-09-05.md"
     report.parent.mkdir()
     (root / "calib").mkdir()
-    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [_loaded_live_report(["deepseek", "anthropic"])])
+    run = _loaded_live_report(["deepseek", "anthropic"])
+    run[1]["target_id"] = "sample"
+    run[1]["coverage"]["content_hash"] = "digest"
+    (root / "calib/partitions.json").write_text(json.dumps([dict(sample=run[0], project="sample", split="calibration",
+                                                               target_id="sample", revision=run[1]["revision"], content_hash="digest")]))
+    monkeypatch.setattr(calibrate, "load_runs", lambda *_, **__: [run])
     monkeypatch.setattr(calibrate, "training_requirement", lambda *_: trained_register())
     monkeypatch.setattr(sys, "argv", ["calibrate", "--mode", "live", "--date", "2026-09-05", "--report", str(report),
                                       "--out-dir", str(root / "calib-out")])

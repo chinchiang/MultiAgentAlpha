@@ -184,11 +184,42 @@ def scan_complete(doc: dict) -> bool:
     return True
 
 
+def bounded_bytes(path: Path) -> bytes:
+    if path.is_symlink() or not path.is_file():
+        raise OSError("expected regular SARIF file")
+    limit = 64 << 20
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise OSError("oversized SARIF")
+    from ..bounded_json import check_depth
+
+    try:
+        check_depth(raw)
+    except ValueError as exc:
+        raise OSError("excessive SARIF nesting") from exc
+    return raw
+
+
+def bounded_document(path: Path) -> dict:
+    raw = bounded_bytes(path)
+    try:
+        from ..safe_input import loads
+
+        return loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise
+    except ValueError as exc:
+        raise OSError("ambiguous SARIF document") from exc
+    except RecursionError as exc:
+        raise OSError("excessive SARIF nesting") from exc
+
+
 def notifications(path: Path | str) -> list[dict]:
     """Every notification of the SARIF at `path`, of both kinds `scan_complete` reads, in the order it records them;
     none when the file cannot be read, is not JSON, or is not shaped as SARIF (shape_problem)."""
     try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        doc = bounded_document(Path(path))
     except (OSError, ValueError):
         return []
     if shape_problem(doc) is not None:
@@ -217,7 +248,10 @@ def read_sarif(path: str | Path, tool_hint: str = "") -> list[ToolResult]:
     """The results of the SARIF at `path`, but those its own triage suppressed. A file that cannot be read raises
     OSError; one that is not UTF-8, UnicodeDecodeError; one that is not JSON, JSONDecodeError; one not shaped as SARIF
     (shape_problem), NotShapedAsSarif naming the file and the part, and no result is returned."""
-    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    return results_from(bounded_document(Path(path)), path, tool_hint)
+
+
+def results_from(doc: dict, path: str | Path, tool_hint: str) -> list[ToolResult]:
     if (problem := shape_problem(doc)) is not None:
         raise NotShapedAsSarif(f"{path}: not shaped as SARIF ({problem})")
     out: list[ToolResult] = []

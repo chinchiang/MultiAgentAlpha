@@ -28,8 +28,8 @@ mutations:
   - name: ballot round runs judge families sequentially
     file: src/mara/ballot_round.py
     caught_by: tests/test_reviewer_round.py::test_ballot_judge_families_run_concurrently_and_preserve_order
-    old: "        if len(plans) > 1:\n            with ThreadPoolExecutor(max_workers=len(plans)) as pool:\n                results = list(pool.map(_run_judge, plans))"
-    new: "        if False:\n            with ThreadPoolExecutor(max_workers=len(plans)) as pool:\n                results = list(pool.map(_run_judge, plans))"
+    old: "        if len(plans) > 1:\n            with ThreadPoolExecutor(max_workers=len(plans)) as pool:\n                results = list(pool.map(propagated(_run_judge), plans))"
+    new: "        if False:\n            with ThreadPoolExecutor(max_workers=len(plans)) as pool:\n                results = list(pool.map(propagated(_run_judge), plans))"
   - name: runner runs L0 tools sequentially
     file: src/mara/tools/runner.py
     caught_by: tests/test_tool_env.py::test_run_all_runs_multiple_tools_concurrently_and_preserves_order

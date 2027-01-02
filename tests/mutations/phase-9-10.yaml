@@ -1,0 +1,105 @@
+focused:
+  - tests/test_supply_chain.py::test_installed_drift
+  - tests/test_supply_chain.py::test_additional_publishers
+  - tests/test_trivy_db.py::test_reuse_requires_fresh_verified_record
+  - tests/test_supply_chain.py::test_tool_process_isolation
+  - tests/test_tool_evidence.py::test_incomplete_alert_is_kept_without_corroboration
+  - tests/test_panel_integrity.py::test_deployment_identity
+  - tests/test_panel_integrity.py::test_identity_removes_votes
+  - tests/test_panel_integrity.py::test_evidence_conflicts
+  - tests/test_panel_integrity.py::test_generated_vote_permutations
+  - tests/test_review_quality.py::test_register_near_duplicates
+  - tests/test_review_quality.py::test_live_requires_manifest
+  - tests/test_review_quality.py::test_paired_regression
+  - tests/test_review_quality.py::test_family_refusal_measurement
+  - tests/test_review_quality.py::test_live_seat_drift
+mutations:
+  - name: a direct source is invisible
+    file: scripts/supply_chain.py
+    caught_by: tests/test_supply_chain.py::test_installed_drift
+    old: 'if dist.read_text("direct_url.json") is not None:'
+    new: 'if False:'
+  - name: IDNA uses the wrong publisher tag
+    file: scripts/verify_wheel.py
+    caught_by: tests/test_supply_chain.py::test_additional_publishers
+    old: deploy.yml@refs/tags/v{version}
+    new: deploy.yml@refs/tags/{version}
+  - name: an expired cache is reused
+    file: scripts/trivy_db.py
+    caught_by: tests/test_trivy_db.py::test_reuse_requires_fresh_verified_record
+    old: and tdb.check(cache, max_age)[0]
+    new: and True
+  - name: git inherits credentials
+    file: src/mara/context/repo_map.py
+    caught_by: tests/test_supply_chain.py::test_tool_process_isolation
+    old: env = {**parent, **git_safe_env(parent)}
+    new: env = {**os.environ, **git_safe_env(parent)}
+  - name: the scanner reads operator input
+    file: src/mara/tools/runner.py
+    caught_by: tests/test_supply_chain.py::test_tool_process_isolation
+    old: '"stdin": subprocess.DEVNULL'
+    new: '"stdin": None'
+  - name: incomplete scans promote evidence
+    file: src/mara/tools/evidence.py
+    caught_by: tests/test_tool_evidence.py::test_incomplete_alert_is_kept_without_corroboration
+    old: if run.ran for r in run.results
+    new: for r in run.results
+  - name: served aliases are ignored
+    file: src/mara/bias/diversity.py
+    caught_by: tests/test_panel_integrity.py::test_deployment_identity
+    old: 'for name in served | {configured}:'
+    new: 'for name in {configured}:'
+  - name: colliding judges still vote
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_identity_removes_votes
+    old: and fam.value not in jury.identity_conflicts
+    new: and True
+  - name: a contradictory note is ignored
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_evidence_conflicts
+    old: ("reachable", "no"), ("unreachable", "yes")
+    new: ("reachable", "invalid"), ("unreachable", "yes")
+  - name: an extra pass counts as valid
+    file: src/mara/scoring/jury.py
+    caught_by: tests/test_panel_integrity.py::test_generated_vote_permutations
+    old: counts[(fam, "forward")] == counts[(fam, "reverse")] == 1
+    new: counts[(fam, "forward")] >= 1 and counts[(fam, "reverse")] >= 1
+  - name: a near copy is admitted
+    file: scripts/register_reviews.py
+    caught_by: tests/test_review_quality.py::test_register_near_duplicates
+    old: '>= 0.9:'
+    new: '>= 1.0:'
+    error: Failed
+  - name: a live runner skips an absent register
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_live_requires_manifest
+    old: |-
+      if live or path.exists():
+              cases = read_partitions(path)
+              if live and {s.name
+    new: |-
+      if path.exists():
+              cases = read_partitions(path)
+              if live and {s.name
+    error: Failed
+  - name: too few projects support a verdict
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_paired_regression
+    old: 'if n >= min_projects:'
+    new: 'if n > 1:'
+  - name: negative changes are improvements
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_paired_regression
+    old: '"regression" if interval[1] < 0'
+    new: '"improvement" if interval[1] < 0'
+  - name: model drift goes unreported
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_family_refusal_measurement
+    old: if len(names) > 1
+    new: if len(names) > 2
+  - name: calibration pools different served versions
+    file: src/mara/review_quality.py
+    caught_by: tests/test_review_quality.py::test_live_seat_drift
+    old: or any(len(ids) > 1 for ids in seats.values())
+    new: or False
+    error: Failed

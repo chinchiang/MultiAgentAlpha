@@ -106,7 +106,22 @@ def hash_dir(directory: Path | str) -> list[FileEntry]:
     root = Path(directory)
     if not root.is_dir():
         raise FileNotFoundError(f"weights directory {root} does not exist")
-    files = sorted(p for p in root.rglob("*") if p.is_file())
+    if root.is_symlink():
+        raise ValueError("symlink in weights")
+    files = []
+
+    def abort(error: OSError) -> None:
+        raise error
+
+    for parent, folders, names in os.walk(root, onerror=abort):
+        if any((Path(parent) / folder).is_symlink() for folder in folders):
+            raise ValueError("symlink in weights")
+        for name in names:
+            entry = Path(parent) / name
+            if entry.is_symlink() or not entry.is_file():
+                raise ValueError("symlink or special file in weights")
+            files.append(entry)
+    files.sort()
     pickles = [str(p.relative_to(root)) for p in files if p.suffix.lower() in PICKLE_SUFFIXES]
     if pickles:
         raise PickleWeightsError(f"pickle-based checkpoint(s) refused: {', '.join(pickles)}; convert to safetensors first")
@@ -625,3 +640,55 @@ def status_for_config(cfg: MaraConfig, root: Path | str) -> dict[str, ModelStatu
         status = STATUS_COMPLETE if not pr else (STATUS_PENDING if props(c).get("status") == STATUS_PENDING else STATUS_INCOMPLETE)
         out[m.name] = ModelStatus(m.name, m.model, status, tuple(pr), str(c.get("name", "")), str(c.get("version", "")), digest)
     return out
+
+
+def deployment_record(cfg: MaraConfig, root: Path, model_id: str, revision: str, weights: Path) -> dict:
+    """Bind the signed source revision and every local file to one deployment."""
+    mb = cfg.ml_bom
+    path = root / mb.path
+    digest = sha256_file(path)
+    verified, reason = verify_signature(cfg, root)
+    if not verified:
+        raise ValueError(reason)
+    bom = load_bom(path)
+    if sha256_file(path) != digest:
+        raise ValueError("ML-BOM changed during verification")
+    problems = validate_schema(bom)
+    if problems:
+        raise ValueError("; ".join(problems))
+    comp = ml_components(bom)[model_id]
+    revisions = [ref.get("comment", "").split() for ref in comp.get("externalReferences", []) if ref["type"] == "distribution"]
+    if not any(tokens[-2:] == ["revision", revision] for tokens in revisions):
+        raise ValueError("deployment revision differs from the signed source revision")
+    problems = verify_dir(bom, model_id, weights)
+    if problems:
+        raise ValueError("; ".join(problems))
+    record = {"model_id": model_id, "revision": revision, "bom_sha256": digest,
+              "weights_sha256": next(h["content"] for h in comp["hashes"] if h["alg"] == "SHA-256")}
+    if sha256_file(path) != digest:
+        raise ValueError("ML-BOM changed while hashing weights")
+    return record
+
+
+def verify_deployments(cfg: MaraConfig, root: Path) -> dict:
+    mb = cfg.ml_bom
+    expected = {model.model for model in self_hosted_models(cfg)}
+    if not (mb.required and mb.require_signature and expected and set(mb.deployments) == expected):
+        raise ValueError("need signed deployments for every self-hosted model")
+    records = {}
+    digest = sha256_file(root / mb.path)
+    for model, spec in mb.deployments.items():
+        record = deployment_record(cfg, root, model, spec.revision, root / spec.weights)
+        baseline = root / spec.baseline
+        if baseline.is_symlink() or not baseline.is_file() or json.loads(baseline.read_text(encoding="utf-8")) != record:
+            raise ValueError("deployment drift from the approved baseline")
+        if digest != record["bom_sha256"]:
+            raise ValueError("ML-BOM changed between deployments")
+        records[model] = record
+    return records
+
+
+def deployment_digest(cfg: MaraConfig, records: dict) -> str:
+    """Bind a live evaluation to the checked files, serving configuration and evaluation settings."""
+    binding = [records, [m.model_dump(mode="json") for m in cfg.models], cfg.model_eval.model_dump(mode="json")]
+    return hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()

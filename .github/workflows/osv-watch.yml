@@ -45,3 +45,14 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: python3 scripts/osv_watch.py --repo "$REPO" --run-url "$RUN_URL"
+      - name: Check exceptions and identify fixed releases without suppressions
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m pip install --require-hashes --only-binary=:all: -r tools/build-requirements.txt
+          python3 scripts/supply_chain.py --audit --out audit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: raw-osv
+          path: audit/
+          retention-days: 14

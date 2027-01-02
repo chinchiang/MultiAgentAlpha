@@ -26,12 +26,13 @@ def test_the_jury_writes_only_its_own_human_reasons_in_their_order_and_can_write
     written: set[str] = set()
     order = {r: i for i, r in enumerate(JURY_HUMAN_REASONS)}
     for (verified, spliced, refuted, abstained, quorum, passes, alpha, votes, consistent, tier, severity,
-         excluded) in itertools.product((True, False), (True, False), (True, False), (True, False), (True, False), (True, False),
+         excluded, identity, evidence) in itertools.product((True, False), (True, False), (True, False), (True, False), (True, False), (True, False),
                                         (None, 0.0, 1.0), ((2, 0, 0), (0, 0, 2), (0, 0, 0)), (True, False), list(EvidenceTier),
-                                        ("High", "Low"), (True, False)):
+                                        ("High", "Low"), (True, False), (True, False), (True, False)):
         s = OutcomeSignals(tier=tier, score=0.9, severity=severity, provenance_verified=verified, skeptic_refuted=refuted,
                            skeptic_abstained=abstained, quorum_ok=quorum, passes_complete=passes, alpha=alpha, votes_tp=votes[0],
-                           votes_fp=votes[1], votes_human=votes[2], position_consistent=consistent, canary_spliced=spliced)
+                           votes_fp=votes[1], votes_human=votes[2], position_consistent=consistent, canary_spliced=spliced,
+                           identity_conflict=identity, evidence_conflict=evidence)
         reasons = decide(s, policy(exclude_tier_c=excluded)).reasons
         assert set(reasons) <= set(JURY_HUMAN_REASONS), reasons
         assert [order[r] for r in reasons] == sorted(order[r] for r in reasons), reasons
