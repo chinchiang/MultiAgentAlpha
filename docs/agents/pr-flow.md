@@ -139,10 +139,12 @@ sections after them, "Reading a catch" and "Rebuilding a branch", are what the s
    When semgrep's accepted count differs from `main`'s or from your local run, find out why before the body states a
    number. Against `main`, read the lines `pr_checks.py` prints under the semgrep line, the **Change run** and the
    **Reference run** (`GLOSSARY.md`) and the hits either scan holds that the other does not (the script's docstring says
-   when). Against your local run, compare `out/check-local/<time>/semgrep.sarif` with the job's (`gh run download <run>
-   -n l0-sarif`, `<run>` from the `Change run <run>` line, or, when the semgrep line is not clean and no such line is
-   printed, from the `/actions/runs/<run>/` of the job's link) by `scripts/semgrep_diff.py`, which names each timeout
-   of either: a rule that timed out on a file drops that rule's hits there.
+   when). Before taking a `+` or `-` line for the change's, read the line under the Reference run's line, when there is
+   one, that says the run is not of the merge base or that the merge base is not known. Against your local run, compare
+   `out/check-local/<time>/semgrep.sarif` with the job's (`gh run download <run> -n l0-sarif`, `<run>` from the
+   `Change run <run>` line, or, when the semgrep line is not clean and no such line is printed, from the
+   `/actions/runs/<run>/` of the job's link) by `scripts/semgrep_diff.py`, which names each timeout of either: a rule
+   that timed out on a file drops that rule's hits there.
    Every push to the branch after the first, while its pull request is open, is yours: a new commit with `git push
    origin <branch>`, a rebuilt or rebased branch with `git push --force-with-lease origin <branch>`. GitHub answers each
    with a `Bypassed rule violations` list, `Cannot update this protected ref` among its lines: the ruleset R1

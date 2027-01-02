@@ -810,8 +810,11 @@ and, for the Reference run, gh run list with
 main's runs only when given the arguments `reference_run` passes (`--workflow mara-review --branch main --event push
 --status completed --limit 10 --json databaseId,headSha`), gh run view <run> --json jobs with two jobs, a mock review
 job first (the run's times 100 plus 2, a job with no log) and the L0 job (the run's times 100 plus 1), so a reader of
-the first job meets an expired log, and gh run download <run> -n l0-sarif -D <dir> copying that run's artifact (failing
-for a run given none). Unless a test gives its own, main has one run, 21, whose semgrep line is the clean line CLEAN
+the first job meets an expired log, gh run download <run> -n l0-sarif -D <dir> copying that run's artifact (failing
+for a run given none), and gh api's compare of main with a head gh pr view gives
+(`repos/{owner}/{repo}/compare/main...<head> --jq .merge_base_commit.sha`, as `merge_base` asks) with the merge base
+the test gives (failing for "error"), by default the head of every run of main, so no line says the Reference run is
+of another commit. Unless a test gives its own, main has one run, 21, whose semgrep line is the clean line CLEAN
 holds, so a test whose pull request's semgrep line is that one prints CHANGE (the Change run, 1, read from
 the L0 check's link) and REFERENCE under it and downloads nothing, and the tests of the Reference run read the lines
 under the semgrep line (`_under_semgrep`). Successive calls of a kind take the next answer, the last one ever after; it
